@@ -72,7 +72,7 @@ def _apply_policy_to_analysis(res: dict[str, Any], pol: dict[str, Any]) -> dict[
     ti = res["intra_hits"][0]["score"] if res.get("intra_hits") else 0.0
     ta = res["ann_hits"][0]["score"] if res.get("ann_hits") else 0.0
     can_auto = bool(res.get("ai_answer_eligible"))
-    if not can_auto:
+    if not can_auto and not res.get("blocked_keyword"):
         if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not pol.get("block_high_risk_auto", True):
             can_auto = ti >= 0.30 or ta >= 0.24
         elif route == "C_공고모순_누락" and not pol.get("escalate_contradiction_c", True):
@@ -80,6 +80,8 @@ def _apply_policy_to_analysis(res: dict[str, Any], pol: dict[str, Any]) -> dict[
     if can_auto and pol.get("confidence_mode") == "strict":
         can_auto = ti >= 0.48 or ta >= 0.34
     res["ai_answer_eligible"] = can_auto
+    if not can_auto and not res.get("handoff_message"):
+        res["handoff_message"] = str(pol.get("handoff_message") or "")
     return res
 
 
@@ -93,6 +95,10 @@ async def preflight(request: Request) -> JSONResponse:
         str(payload.get("body") or ""),
         payload.get("slots"),
         prioritize_live_faq=bool(pol.get("prioritize_live_faq", True)),
+        allowed_sources=pol.get("allowed_sources"),
+        blocked_keywords=pol.get("blocked_keywords"),
+        custom_qa_pairs=pol.get("custom_qa_pairs"),
+        handoff_message=pol.get("handoff_message"),
     )
     return JSONResponse(_apply_policy_to_analysis(res, pol))
 
@@ -148,7 +154,15 @@ async def submit_question(request: Request) -> JSONResponse:
     )
     if auto_answer:
         pre = hub.analyze_question(
-            cid, title, body, slots, prioritize_live_faq=bool(pol.get("prioritize_live_faq", True))
+            cid,
+            title,
+            body,
+            slots,
+            prioritize_live_faq=bool(pol.get("prioritize_live_faq", True)),
+            allowed_sources=pol.get("allowed_sources"),
+            blocked_keywords=pol.get("blocked_keywords"),
+            custom_qa_pairs=pol.get("custom_qa_pairs"),
+            handoff_message=pol.get("handoff_message"),
         )
         _apply_policy_to_analysis(pre, pol)
         if not pre["ai_answer_eligible"]:
@@ -178,6 +192,10 @@ async def submit_question(request: Request) -> JSONResponse:
         cite_sources=bool(pol.get("cite_sources", True)),
         prioritize_live_faq=bool(pol.get("prioritize_live_faq", True)),
         allow_policy_auto=auto_answer,
+        allowed_sources=pol.get("allowed_sources"),
+        blocked_keywords=pol.get("blocked_keywords"),
+        custom_qa_pairs=pol.get("custom_qa_pairs"),
+        handoff_message=pol.get("handoff_message"),
     )
     bg = BackgroundTasks()
     if res.get("ai_pending"):

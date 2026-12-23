@@ -1082,20 +1082,34 @@ class CompetitionHub:
         body: str,
         slots: dict[str, Any] | None = None,
         prioritize_live_faq: bool = True,
+        allowed_sources: dict[str, bool] | None = None,
+        blocked_keywords: list[str] | None = None,
+        custom_qa_pairs: list[dict[str, str]] | None = None,
+        handoff_message: str | None = None,
     ) -> dict[str, Any]:
         """Run pre-flight RAG matching + 4-way triage + draft generation for a question."""
         with self._lock:
             comp = self.competitions[cid]
             idx = self.comp_indices[cid]
             query = f"{title}\n{body}".strip()
+            srcs = allowed_sources or {}
+            allow_ann = srcs.get("announcement", True)
+            allow_faq = srcs.get("live_faq", True)
+            allow_past = srcs.get("past_qa", True)
+            allow_cross = srcs.get("cross_comp", True)
 
             ann_hits: list[dict[str, Any]] = []
-            if idx["ann_vec"] is not None and query:
+            if idx["ann_vec"] is not None and query and (allow_ann or allow_faq):
                 qv = idx["ann_vec"].transform([query])
                 sims = cosine_similarity(qv, idx["ann_mat"])[0]
-                for i in np.argsort(sims)[::-1][:3]:
+                for i in np.argsort(sims)[::-1][:8]:
                     if sims[i] >= 0.08:
                         ch = idx["chunks"][i]
+                        is_faq_chunk = ch["section_key"] == "faq"
+                        if is_faq_chunk and not allow_faq:
+                            continue
+                        if not is_faq_chunk and not allow_ann:
+                            continue
                         ann_hits.append(
                             {
                                 "section": ch["section"],
@@ -1104,18 +1118,26 @@ class CompetitionHub:
                                 "score": round(float(sims[i]), 3),
                             }
                         )
+                        if len(ann_hits) >= 3:
+                            break
 
             intra_hits: list[dict[str, Any]] = []
             q_clean = strip_qa_boilerplate(query)
             q_toks = informative_tokens(query)
-            if idx["qa_vec"] is not None and q_clean:
+            scored_intra_items: list[dict[str, Any]] = []
+
+            if idx["qa_vec"] is not None and q_clean and (allow_past or allow_faq):
                 qv = idx["qa_vec"].transform([q_clean])
                 sims = cosine_similarity(qv, idx["qa_mat"])[0]
-                scored_intra: list[tuple[float, dict[str, Any]]] = []
                 for i, sim in enumerate(sims):
                     if sim < 0.10:
                         continue
                     qp = idx["qa_docs"][i]
+                    is_faq_doc = bool(qp.get("faq_synced") or str(qp.get("id", "")).startswith("live_"))
+                    if is_faq_doc and not allow_faq:
+                        continue
+                    if not is_faq_doc and not allow_past:
+                        continue
                     d_toks = informative_tokens(f"{qp['title']} {qp['body'][:250]}")
                     shared = len(q_toks & d_toks)
                     overlap = shared / max(1, min(len(q_toks), len(d_toks))) if (q_toks and d_toks) else 0.0
@@ -1125,24 +1147,52 @@ class CompetitionHub:
                         hybrid_score = float(sim) * 0.84
                     else:
                         hybrid_score = max(float(sim), 0.78 * float(sim) + 0.22 * overlap)
-                    if prioritize_live_faq and (qp.get("faq_synced") or str(qp.get("id", "")).startswith("live_")):
+                    if prioritize_live_faq and is_faq_doc:
                         hybrid_score = min(1.0, hybrid_score + 0.05)
-                    scored_intra.append((hybrid_score, qp))
-                scored_intra.sort(key=lambda x: x[0], reverse=True)
-                for h_score, qp in scored_intra[:3]:
-                    if h_score >= 0.12:
+                    if hybrid_score >= 0.12:
                         srep = next((r["text"] for r in qp["replies"] if r["is_staff"]), "")
-                        intra_hits.append(
+                        scored_intra_items.append(
                             {
                                 "post_id": qp["id"],
                                 "title": qp["title"],
                                 "answer": srep[:340],
-                                "score": round(float(h_score), 3),
+                                "score": round(float(hybrid_score), 3),
+                                "source_kind": "faq" if is_faq_doc else "past_qa",
                             }
                         )
 
+            # Custom Q&A pairs configured by host in agent console
+            if custom_qa_pairs and query:
+                from difflib import SequenceMatcher
+
+                q_low = query.lower()
+                for c_idx, pair in enumerate(custom_qa_pairs):
+                    cq = str(pair.get("question") or "").strip()
+                    ca = str(pair.get("answer") or "").strip()
+                    if not (cq and ca):
+                        continue
+                    c_toks = informative_tokens(cq)
+                    shared = len(q_toks & c_toks)
+                    tok_score = shared / max(1, min(len(q_toks), len(c_toks))) if (q_toks and c_toks) else 0.0
+                    seq_score = SequenceMatcher(None, q_low[:120], cq.lower()[:120]).ratio()
+                    sub_bonus = 0.25 if (cq.lower() in q_low or q_low in cq.lower()) else 0.0
+                    c_score = min(1.0, max(tok_score * 0.88, seq_score * 0.85) + sub_bonus)
+                    if c_score >= 0.34:
+                        scored_intra_items.append(
+                            {
+                                "post_id": str(pair.get("id") or f"custom_qa_{c_idx}"),
+                                "title": cq,
+                                "answer": ca[:360],
+                                "score": round(float(c_score), 3),
+                                "source_kind": "custom_qa",
+                            }
+                        )
+
+            scored_intra_items.sort(key=lambda x: x["score"], reverse=True)
+            intra_hits = scored_intra_items[:3]
+
             cross_hits: list[dict[str, Any]] = []
-            if self.cross_vectorizer is not None and query:
+            if allow_cross and self.cross_vectorizer is not None and query:
                 qv = self.cross_vectorizer.transform([query])
                 sims = cosine_similarity(qv, self.cross_matrix)[0]
                 for i in np.argsort(sims)[::-1][:8]:
@@ -1158,6 +1208,14 @@ class CompetitionHub:
             top_intra = intra_hits[0]["score"] if intra_hits else 0.0
             top_ann = ann_hits[0]["score"] if ann_hits else 0.0
 
+            blocked_hit: str | None = None
+            txt_low = txt.lower()
+            for kw in (blocked_keywords or []):
+                k = str(kw or "").strip()
+                if k and k.lower() in txt_low:
+                    blocked_hit = k
+                    break
+
             if CONTRADICTION_C_PAT.search(txt):
                 route = "C_공고모순_누락"
                 route_label = "C · 공고 모순·오류 경보"
@@ -1165,6 +1223,10 @@ class CompetitionHub:
             elif ACTION_D1_PAT.search(txt):
                 route = "D1_운영진직접개입"
                 route_label = "D1 · 개별·시스템 직접 개입"
+                deflectable = False
+            elif blocked_hit:
+                route = "D2a_유권해석_상황안내"
+                route_label = f"금칙 주제 차단 · '{blocked_hit}' (운영진 직접 확인)"
                 deflectable = False
             elif HIGH_RISK_HUMAN_PAT.search(txt):
                 route = "D2a_유권해석_상황안내"
@@ -1247,11 +1309,14 @@ class CompetitionHub:
 
             draft = self._build_draft(route, title, ann_hits, intra_hits, slots)
             patch_suggestion = self._suggest_patch(route, title, body, comp)
+            ai_eligible = (route == "A_B_공고기반_기답변") and deflectable and (not blocked_hit)
             return {
                 "route": route,
                 "route_label": route_label,
                 "deflectable": deflectable,
-                "ai_answer_eligible": route == "A_B_공고기반_기답변" and deflectable,
+                "ai_answer_eligible": ai_eligible,
+                "blocked_keyword": blocked_hit,
+                "handoff_message": (handoff_message or "") if not ai_eligible else "",
                 "storage_policy": storage_policy,
                 "ann_hits": ann_hits,
                 "intra_hits": intra_hits,
@@ -1401,17 +1466,32 @@ class CompetitionHub:
         cite_sources: bool = True,
         prioritize_live_faq: bool = True,
         allow_policy_auto: bool = False,
+        allowed_sources: dict[str, bool] | None = None,
+        blocked_keywords: list[str] | None = None,
+        custom_qa_pairs: list[dict[str, str]] | None = None,
+        handoff_message: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
-            analysis = self.analyze_question(cid, title, body, slots, prioritize_live_faq=prioritize_live_faq)
+            analysis = self.analyze_question(
+                cid,
+                title,
+                body,
+                slots,
+                prioritize_live_faq=prioritize_live_faq,
+                allowed_sources=allowed_sources,
+                blocked_keywords=blocked_keywords,
+                custom_qa_pairs=custom_qa_pairs,
+                handoff_message=handoff_message,
+            )
             post_id = f"live_{uuid.uuid4().hex[:8]}"
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             replies: list[dict[str, Any]] = []
             status = "unanswered"
             ai_pending = False
 
-            if auto_answer and (analysis.get("ai_answer_eligible") or allow_policy_auto):
+            will_auto = auto_answer and (analysis.get("ai_answer_eligible") or (allow_policy_auto and not analysis.get("blocked_keyword")))
+            if will_auto:
                 if async_ai and not bot_reply_text:
                     status = "ai_pending"
                     ai_pending = True
@@ -1458,6 +1538,10 @@ class CompetitionHub:
                         },
                     )
 
+            handoff_note = ""
+            if not will_auto and handoff_message:
+                handoff_note = str(handoff_message).strip()
+
             post = {
                 "id": post_id,
                 "title": title,
@@ -1471,12 +1555,14 @@ class CompetitionHub:
                 "replies": replies,
                 "faq_synced": False,
                 "slots": slots or {},
+                "handoff_note": handoff_note,
             }
             comp["posts"].insert(0, post)
             return {
                 "post_id": post_id,
                 "auto_answered": status == "ai_answered",
                 "ai_pending": ai_pending,
+                "handoff_message": handoff_note,
                 "analysis": analysis,
             }
 

@@ -207,7 +207,7 @@
       { "id": "AI-03", "title": "rule_linter & semantic_audit (결정적 교차검사 + LLM 문맥감사)", "code_ref": "agent_runtime.py:AgentRuntime.run_host_audit_agent" },
       { "id": "AI-04", "title": "llm_synthesis & grounded_fallback (근거 한정 합성 + 무중단 폴백)", "code_ref": "agent_runtime.py:AgentRuntime.run_participant_agent" },
       { "id": "AI-05", "title": "Pluggable LLM Runtime (Auto/Ollama/Gemini/OpenAI/Anthropic/Grounded)", "code_ref": "agent_runtime.py:AgentRuntime._generate" },
-      { "id": "AI-06", "title": "Host Policy Guard (실측 1,445건 기반 3대 프리셋 · 고위험 39.1% 차단 · 슬롯/FAQ/메일환류 제어)", "code_ref": "agent_runtime.py:AgentRuntime.policy" }
+      { "id": "AI-06", "title": "Host Policy Guard (실측 1,445건 기반 3대 프리셋 · 금칙어 차단 · 전환 멘트 · 참고자료 범위 · 커스텀 Q&A)", "code_ref": "agent_runtime.py:AgentRuntime.policy" }
     ],
     "Scenario": [
       { "id": "SCN-01", "title": "운영진 대회 오픈 전 공고 모순·누락 제거 (다중모순 dacon:235697 기본 탑재 / 신규 초안)", "actor": "Host" },
@@ -218,7 +218,7 @@
       { "id": "UI-01", "title": "상단 통합 내비게이션 (페르소나·플랫폼·대회 선택·AI 상태)", "dom_ids": ["btnPersonaHost", "btnPersonaUser", "platformFilter", "compSelect", "agentStatusBtn", "btnNewComp", "btnResetComp"] },
       { "id": "UI-02", "title": "운영진 탭 1: 공고 모순·누락 점검 (진단 2패널 + 3-Way 해소)", "dom_ids": ["host-linter", "lintScoreBadge", "btnRunHostAudit", "lintIssuesBox", "editMaxTeam", "editMaxDay", "editNumFinal", "editStartDate", "editEndDate", "editMergeDeadline", "editSectionText"] },
       { "id": "UI-03", "title": "운영진 탭 2: 문의 검토·공고 반영 (트리아지 인박스 + Diff 승인)", "dom_ids": ["host-triage", "triageFilter", "btnBatchTriage", "triageList", "tdDraftInput", "btnAiRedraft", "chkSyncFaq", "chkMailHandoff", "chkApplyPatch"] },
-      { "id": "UI-04", "title": "운영진 탭 3: 에이전트 정책·설정 (실측 데이터 기반 가드레일·프리셋 + LLM 백엔드)", "dom_ids": ["host-settings", "policyPresetRow", "polAutoAnswer", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polProvider", "polModel", "btnSaveHostSettings"] },
+      { "id": "UI-04", "title": "운영진 탭 3: 에이전트 정책·설정 (금칙어·전환멘트·참고자료범위·커스텀 Q&A·LLM 백엔드)", "dom_ids": ["host-settings", "policyPresetRow", "polAutoAnswer", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polBlockedKeywords", "polHandoffMessage", "polSrcAnn", "polSrcFaq", "polSrcPastQa", "polSrcCross", "newCustomQaQ", "newCustomQaA", "customQaList", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polProvider", "polModel", "btnSaveHostSettings"] },
       { "id": "UI-05", "title": "참가자 탭 1: 대회안내·실시간 FAQ (Living 공고 + 상태 시뮬레이터)", "dom_ids": ["user-announce", "userStateSim", "uaStateBanner", "uaSpecGrid", "uaSectionNav", "uaFaqList", "uaSections"] },
       { "id": "UI-06", "title": "참가자 탭 2: 토크·Q&A 게시판 (신뢰도 배지 분리 스레드)", "dom_ids": ["user-board", "ubFilterTabs", "ubList"] },
       { "id": "UI-07", "title": "참가자 탭 3: 질문 작성 (Pre-flight 실시간 매칭 + 동적 슬롯 + 알림)", "dom_ids": ["user-composer", "askIntentChips", "pfTitle", "pfBody", "pfSlotsBox", "pfMatchList", "submitQuestionBtn", "userNotifBtn", "notifPanel"] },

@@ -276,6 +276,71 @@ def run_tests() -> None:
     )
     client.post("/api/competitions/dacon:236771/reset")
 
+    # 12. Commercial bot customizations (#2 blocked_keywords + handoff_message, #3 allowed_sources + custom_qa_pairs)
+    client.post(
+        "/api/agent/config",
+        json={
+            "provider": "grounded",
+            "policy": {
+                "blocked_keywords": ["원천징수", "상금 계좌"],
+                "handoff_message": "세금 및 계좌 안내는 운영진이 확인 후 회신드립니다.",
+                "custom_qa_pairs": [
+                    {
+                        "id": "cqa_test_1",
+                        "question": "오프라인 시상식 주차 지원이 되나요?",
+                        "answer": "수상팀에 한해 당일 4시간 무료 주차권을 제공합니다.",
+                    }
+                ],
+                "allowed_sources": {"announcement": True, "live_faq": True, "past_qa": True, "cross_comp": False},
+            },
+        },
+    )
+    pf_blk = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "상금 원천징수는 몇 프로인가요?", "body": ""},
+    ).json()
+    assert pf_blk["ai_answer_eligible"] is False
+    assert pf_blk["blocked_keyword"] == "원천징수"
+    assert "운영진이 확인" in pf_blk["handoff_message"]
+    assert pf_blk["cross_hits"] == [], "cross_comp=False should suppress cross-competition hits"
+
+    pf_cqa = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "혹시 오프라인 시상식 주차 지원이 되나요?", "body": ""},
+    ).json()
+    assert pf_cqa["ai_answer_eligible"] is True
+    assert any(h.get("source_kind") == "custom_qa" and "4시간 무료" in h["answer"] for h in pf_cqa["intra_hits"])
+
+    sub_blk = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={"title": "원천징수 서류 제출", "body": "계좌 사본 문의"},
+    ).json()
+    assert sub_blk["submitted"]["auto_answered"] is False
+    assert "운영진이 확인" in sub_blk["submitted"]["handoff_message"]
+
+    # Restore default agent policy
+    client.post(
+        "/api/agent/config",
+        json={
+            "provider": "auto",
+            "model": "",
+            "policy": {
+                "preset": "recommended",
+                "auto_answer_enabled": True,
+                "block_high_risk_auto": True,
+                "escalate_contradiction_c": True,
+                "require_d1_slots": True,
+                "prioritize_live_faq": True,
+                "blocked_keywords": [],
+                "handoff_message": "해당 문의는 운영진 확인이 필요해 담당자에게 바로 전달했습니다. 확인 후 답변드리겠습니다.",
+                "allowed_sources": {"announcement": True, "live_faq": True, "past_qa": True, "cross_comp": True},
+                "custom_qa_pairs": [],
+                "bot_name": "DACON AI 봇",
+            },
+        },
+    )
+    client.post("/api/competitions/dacon:236771/reset")
+
     print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + host policy verified).")
 
 

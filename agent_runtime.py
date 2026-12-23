@@ -68,6 +68,15 @@ class AgentRuntime:
             "prioritize_live_faq": True,    # 사후 수정·실시간 FAQ 우선 인용
             "isolate_noise": True,          # 비-Q&A(66.4%)·스팸 자동 격리
             "mail_faq_feedback": True,      # 메일 회신 시 익명 FAQ 환류 기본 ON
+            "blocked_keywords": [],         # AI가 답하지 않고 바로 운영진으로 넘길 금칙 주제/단어
+            "handoff_message": "해당 문의는 운영진 확인이 필요해 담당자에게 바로 전달했습니다. 확인 후 답변드리겠습니다.",
+            "allowed_sources": {            # AI가 참고할 자료 범위
+                "announcement": True,
+                "live_faq": True,
+                "past_qa": True,
+                "cross_comp": True,
+            },
+            "custom_qa_pairs": [],          # 운영진이 직접 등록한 질문-모범답변 쌍
             "reply_tone": "polite",         # polite | concise
             "bot_name": "DACON AI 봇",
             "cite_sources": True,
@@ -138,6 +147,39 @@ class AgentRuntime:
                 self.policy["bot_name"] = str(pol["bot_name"]).strip()[:40]
             if "disclaimer" in pol:
                 self.policy["disclaimer"] = str(pol["disclaimer"]).strip()[:200]
+            if "handoff_message" in pol:
+                self.policy["handoff_message"] = str(pol["handoff_message"]).strip()[:300]
+            if "blocked_keywords" in pol:
+                raw_kw = pol["blocked_keywords"]
+                if isinstance(raw_kw, str):
+                    kw_list = [x.strip() for x in re.split(r"[,\n]+", raw_kw) if x.strip()]
+                elif isinstance(raw_kw, list):
+                    kw_list = [str(x).strip() for x in raw_kw if str(x).strip()]
+                else:
+                    kw_list = []
+                self.policy["blocked_keywords"] = kw_list[:30]
+            if isinstance(pol.get("allowed_sources"), dict):
+                cur_src = dict(self.policy.get("allowed_sources") or {})
+                for sk in ("announcement", "live_faq", "past_qa", "cross_comp"):
+                    if sk in pol["allowed_sources"]:
+                        cur_src[sk] = bool(pol["allowed_sources"][sk])
+                self.policy["allowed_sources"] = cur_src
+            if isinstance(pol.get("custom_qa_pairs"), list):
+                cleaned_pairs = []
+                for idx, pair in enumerate(pol["custom_qa_pairs"][:30]):
+                    if not isinstance(pair, dict):
+                        continue
+                    q_txt = str(pair.get("question") or "").strip()[:160]
+                    a_txt = str(pair.get("answer") or "").strip()[:600]
+                    if q_txt and a_txt:
+                        cleaned_pairs.append(
+                            {
+                                "id": str(pair.get("id") or f"cqa_{idx+1}"),
+                                "question": q_txt,
+                                "answer": a_txt,
+                            }
+                        )
+                self.policy["custom_qa_pairs"] = cleaned_pairs
         return await self.get_status()
 
     async def _resolve_provider(
@@ -291,6 +333,10 @@ class AgentRuntime:
             body,
             slots,
             prioritize_live_faq=bool(self.policy.get("prioritize_live_faq", True)),
+            allowed_sources=self.policy.get("allowed_sources"),
+            blocked_keywords=self.policy.get("blocked_keywords"),
+            custom_qa_pairs=self.policy.get("custom_qa_pairs"),
+            handoff_message=self.policy.get("handoff_message"),
         )
         if not self.policy.get("require_d1_slots", True):
             analysis["required_slots"] = []
@@ -322,7 +368,7 @@ class AgentRuntime:
         top_intra_score = top_intra["score"] if top_intra else 0.0
         top_ann_score = top_ann["score"] if top_ann else 0.0
         can_auto = bool(analysis.get("ai_answer_eligible")) and bool(self.policy.get("auto_answer_enabled", True))
-        if not can_auto and bool(self.policy.get("auto_answer_enabled", True)):
+        if not analysis.get("blocked_keyword") and not can_auto and bool(self.policy.get("auto_answer_enabled", True)):
             if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not self.policy.get("block_high_risk_auto", True):
                 can_auto = (top_intra_score >= 0.30) or (top_ann_score >= 0.24)
             elif route == "C_공고모순_누락" and not self.policy.get("escalate_contradiction_c", True):
@@ -342,8 +388,9 @@ class AgentRuntime:
         citations: list[dict[str, str]] = []
         evidence_lines: list[str] = []
         for h in (analysis.get("intra_hits") or [])[:2]:
-            citations.append({"kind": "faq_or_qa", "title": h["title"], "excerpt": h["answer"][:180]})
-            evidence_lines.append(f"[기답변/FAQ: {h['title']}]\n{h['answer']}")
+            kind_lbl = "운영진 등록 Q&A" if h.get("source_kind") == "custom_qa" else "기답변/FAQ"
+            citations.append({"kind": h.get("source_kind") or "faq_or_qa", "title": h["title"], "excerpt": h["answer"][:180]})
+            evidence_lines.append(f"[{kind_lbl}: {h['title']}]\n{h['answer']}")
         for a in (analysis.get("ann_hits") or [])[:2]:
             citations.append({"kind": "announcement", "title": a["section"], "excerpt": a["text"][:200]})
             evidence_lines.append(f"[공고 원문 - {a['section']}]\n{a['text']}")
