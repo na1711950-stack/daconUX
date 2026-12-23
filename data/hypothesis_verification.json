@@ -1,0 +1,569 @@
+{
+  "H1_eval_mode_impact": {
+    "summary": {
+      "ALL_elo_or_ai": {
+        "n_hackathons": 6,
+        "tot_part": 3658,
+        "tot_sub": 1647,
+        "tot_draft": 104,
+        "agg_sub_rate_pct": 45.0,
+        "mean_sub_rate_pct": 42.8,
+        "tot_user_q": 139,
+        "q_per_100_part": 3.8,
+        "tot_pf_eval_q": 58,
+        "pf_eval_per_100_part": 1.59
+      },
+      "ALL_upvote_only": {
+        "n_hackathons": 8,
+        "tot_part": 2317,
+        "tot_sub": 1185,
+        "tot_draft": 96,
+        "agg_sub_rate_pct": 51.1,
+        "mean_sub_rate_pct": 50.4,
+        "tot_user_q": 44,
+        "q_per_100_part": 1.9,
+        "tot_pf_eval_q": 7,
+        "pf_eval_per_100_part": 0.3
+      },
+      "ALL_judge_only": {
+        "n_hackathons": 4,
+        "tot_part": 1949,
+        "tot_sub": 1336,
+        "tot_draft": 40,
+        "agg_sub_rate_pct": 68.5,
+        "mean_sub_rate_pct": 67.1,
+        "tot_user_q": 57,
+        "q_per_100_part": 2.92,
+        "tot_pf_eval_q": 14,
+        "pf_eval_per_100_part": 0.72
+      },
+      "CLOSED_elo_or_ai": {
+        "n_hackathons": 4,
+        "tot_part": 1874,
+        "tot_sub": 830,
+        "tot_draft": 46,
+        "agg_sub_rate_pct": 44.3,
+        "mean_sub_rate_pct": 43.6,
+        "tot_user_q": 96,
+        "q_per_100_part": 5.12,
+        "tot_pf_eval_q": 33,
+        "pf_eval_per_100_part": 1.76
+      },
+      "CLOSED_non_elo (upvote+judge)": {
+        "n_hackathons": 12,
+        "tot_part": 4266,
+        "tot_sub": 2521,
+        "tot_draft": 136,
+        "agg_sub_rate_pct": 59.1,
+        "mean_sub_rate_pct": 55.9,
+        "tot_user_q": 101,
+        "q_per_100_part": 2.37,
+        "tot_pf_eval_q": 21,
+        "pf_eval_per_100_part": 0.49
+      }
+    },
+    "closed_only_perm_p_sub_rate": 0.3168,
+    "closed_only_perm_p_pf_eval_q_per_100": 0.0782,
+    "per_hackathon": [
+      {
+        "slug": "2026-finance-ai-challenge",
+        "title": "2026 금융 AI Challenge: 상상을 넘어 실제로, AI로 움직이는 금융의 미래",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 4,
+        "modes": [],
+        "group": "judge_only",
+        "part": 1388,
+        "sub": 1091,
+        "draft": 28,
+        "sub_rate_pct": 78.6,
+        "draft_share_of_attempts_pct": 2.5,
+        "user_q_total": 33,
+        "q_per_100_part": 2.38,
+        "preflight_q": 12,
+        "eval_q": 2,
+        "combined_pf_eval_q": 13,
+        "pf_eval_per_100_part": 0.94
+      },
+      {
+        "slug": "kic-ai-agent-competition",
+        "title": "국부펀드 KIC, AI 에이전트 공모전",
+        "status": "published",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "elo"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 1231,
+        "sub": 658,
+        "draft": 41,
+        "sub_rate_pct": 53.5,
+        "draft_share_of_attempts_pct": 5.9,
+        "user_q_total": 39,
+        "q_per_100_part": 3.17,
+        "preflight_q": 15,
+        "eval_q": 11,
+        "combined_pf_eval_q": 24,
+        "pf_eval_per_100_part": 1.95
+      },
+      {
+        "slug": "jeju-ai-bigdata-agent-challenge",
+        "title": "제주 AI·빅데이터 활용 AI Agent 개발 챌린지",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "elo"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 781,
+        "sub": 350,
+        "draft": 15,
+        "sub_rate_pct": 44.8,
+        "draft_share_of_attempts_pct": 4.1,
+        "user_q_total": 76,
+        "q_per_100_part": 9.73,
+        "preflight_q": 17,
+        "eval_q": 12,
+        "combined_pf_eval_q": 25,
+        "pf_eval_per_100_part": 3.2
+      },
+      {
+        "slug": "dacon-human-in-the-loop-2026",
+        "title": "월간 해커톤: HUMAN IN THE LOOP",
+        "status": "published",
+        "type": "development",
+        "maxTeamSize": 1,
+        "modes": [
+          "ai_council",
+          "elo"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 553,
+        "sub": 159,
+        "draft": 17,
+        "sub_rate_pct": 28.8,
+        "draft_share_of_attempts_pct": 9.7,
+        "user_q_total": 4,
+        "q_per_100_part": 0.72,
+        "preflight_q": 0,
+        "eval_q": 1,
+        "combined_pf_eval_q": 1,
+        "pf_eval_per_100_part": 0.18
+      },
+      {
+        "slug": "jb-fin-ai-challenge",
+        "title": "JB금융그룹 Fin:AI Challenge",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 519,
+        "sub": 298,
+        "draft": 10,
+        "sub_rate_pct": 57.4,
+        "draft_share_of_attempts_pct": 3.2,
+        "user_q_total": 16,
+        "q_per_100_part": 3.08,
+        "preflight_q": 1,
+        "eval_q": 1,
+        "combined_pf_eval_q": 2,
+        "pf_eval_per_100_part": 0.39
+      },
+      {
+        "slug": "4th-jump-ai-agentic-drug-challenge",
+        "title": "제  4회 인공지능(AI) 신약개발 경진대회(4th JUMP AI, fourth.py) 예선",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 3,
+        "modes": [
+          "elo"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 509,
+        "sub": 226,
+        "draft": 17,
+        "sub_rate_pct": 44.4,
+        "draft_share_of_attempts_pct": 7.0,
+        "user_q_total": 18,
+        "q_per_100_part": 3.54,
+        "preflight_q": 6,
+        "eval_q": 1,
+        "combined_pf_eval_q": 7,
+        "pf_eval_per_100_part": 1.38
+      },
+      {
+        "slug": "2026-k-health-unreleased-data-utilization-competit",
+        "title": "2026 K-Health 미개방 의료데이터 활용 경진대회",
+        "status": "closed",
+        "type": "idea",
+        "maxTeamSize": 3,
+        "modes": [],
+        "group": "judge_only",
+        "part": 417,
+        "sub": 131,
+        "draft": 6,
+        "sub_rate_pct": 31.4,
+        "draft_share_of_attempts_pct": 4.4,
+        "user_q_total": 4,
+        "q_per_100_part": 0.96,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "monthly-hackathon-emergency-handover-docs",
+        "title": "월간 해커톤 : 긴급 인수인계 해커톤 - 문서만 남기고 사라졌다",
+        "status": "closed",
+        "type": "idea",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 370,
+        "sub": 198,
+        "draft": 23,
+        "sub_rate_pct": 53.5,
+        "draft_share_of_attempts_pct": 10.4,
+        "user_q_total": 4,
+        "q_per_100_part": 1.08,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "hackathon-investment-data-skills-dashboard",
+        "title": "월간 해커톤 : 투자 데이터를 시각화하라- Skills 기반 대시보드 설계",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 321,
+        "sub": 199,
+        "draft": 15,
+        "sub_rate_pct": 62.0,
+        "draft_share_of_attempts_pct": 7.0,
+        "user_q_total": 6,
+        "q_per_100_part": 1.87,
+        "preflight_q": 4,
+        "eval_q": 0,
+        "combined_pf_eval_q": 4,
+        "pf_eval_per_100_part": 1.25
+      },
+      {
+        "slug": "media-stats-analysis-competition",
+        "title": "언론 통계 분석·활용 경진대회",
+        "status": "closed",
+        "type": "idea",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 312,
+        "sub": 85,
+        "draft": 5,
+        "sub_rate_pct": 27.2,
+        "draft_share_of_attempts_pct": 5.6,
+        "user_q_total": 4,
+        "q_per_100_part": 1.28,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "ai-platform-build-challenge-prelims",
+        "title": "2026 AI 플랫폼 구축 경진대회 : AI Platform Build Challenge",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 3,
+        "modes": [
+          "elo",
+          "upvote"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 307,
+        "sub": 182,
+        "draft": 13,
+        "sub_rate_pct": 59.3,
+        "draft_share_of_attempts_pct": 6.7,
+        "user_q_total": 1,
+        "q_per_100_part": 0.33,
+        "preflight_q": 1,
+        "eval_q": 0,
+        "combined_pf_eval_q": 1,
+        "pf_eval_per_100_part": 0.33
+      },
+      {
+        "slug": "monthly-hackathon-web-minigame-challenge",
+        "title": "월간 해커톤 : 10분 안에 중독시켜라 - 웹 미니게임 챌린지",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 280,
+        "sub": 145,
+        "draft": 14,
+        "sub_rate_pct": 51.8,
+        "draft_share_of_attempts_pct": 8.8,
+        "user_q_total": 5,
+        "q_per_100_part": 1.79,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "csafcas",
+        "title": "월간 해커톤: 마약류 문제 예방과 피해 감소를 위한 아이디어 챌린지",
+        "status": "closed",
+        "type": "idea",
+        "maxTeamSize": 5,
+        "modes": [
+          "ai_council"
+        ],
+        "group": "elo_or_ai_council",
+        "part": 277,
+        "sub": 72,
+        "draft": 1,
+        "sub_rate_pct": 26.0,
+        "draft_share_of_attempts_pct": 1.4,
+        "user_q_total": 1,
+        "q_per_100_part": 0.36,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "vibe-coding-improvement-ai-idea-competition",
+        "title": "월간 해커톤: 바이브 코딩 개선 AI 아이디어 공모전",
+        "status": "closed",
+        "type": "idea",
+        "maxTeamSize": 2,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 195,
+        "sub": 103,
+        "draft": 16,
+        "sub_rate_pct": 52.8,
+        "draft_share_of_attempts_pct": 13.4,
+        "user_q_total": 0,
+        "q_per_100_part": 0.0,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "2026-smart-factory-ai-platform-mvp-hackathon",
+        "title": "2026 스마트 공장 운영 시스템 MVP 개발 해커톤",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 2,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 161,
+        "sub": 56,
+        "draft": 6,
+        "sub_rate_pct": 34.8,
+        "draft_share_of_attempts_pct": 9.7,
+        "user_q_total": 5,
+        "q_per_100_part": 3.11,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      },
+      {
+        "slug": "world-cup-manager-tactics-web-challenge",
+        "title": "월간 해커톤: 내가 축구 감독이라면 - 월드컵 전술 웹서비스 챌린지",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [
+          "upvote"
+        ],
+        "group": "upvote_only",
+        "part": 159,
+        "sub": 101,
+        "draft": 7,
+        "sub_rate_pct": 63.5,
+        "draft_share_of_attempts_pct": 6.5,
+        "user_q_total": 4,
+        "q_per_100_part": 2.52,
+        "preflight_q": 0,
+        "eval_q": 1,
+        "combined_pf_eval_q": 1,
+        "pf_eval_per_100_part": 0.63
+      },
+      {
+        "slug": "quantum-service-innovation-challenge-megazonecloud",
+        "title": "Quantum Reframing Challenge 2026",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 5,
+        "modes": [],
+        "group": "judge_only",
+        "part": 72,
+        "sub": 78,
+        "draft": 1,
+        "sub_rate_pct": 108.3,
+        "draft_share_of_attempts_pct": 1.3,
+        "user_q_total": 11,
+        "q_per_100_part": 15.28,
+        "preflight_q": 0,
+        "eval_q": 1,
+        "combined_pf_eval_q": 1,
+        "pf_eval_per_100_part": 1.39
+      },
+      {
+        "slug": "2026-materials-ai-hackathon",
+        "title": "소재연구데이터 AI 활용 해커톤",
+        "status": "closed",
+        "type": "development",
+        "maxTeamSize": 4,
+        "modes": [],
+        "group": "judge_only",
+        "part": 72,
+        "sub": 36,
+        "draft": 5,
+        "sub_rate_pct": 50.0,
+        "draft_share_of_attempts_pct": 12.2,
+        "user_q_total": 9,
+        "q_per_100_part": 12.5,
+        "preflight_q": 0,
+        "eval_q": 0,
+        "combined_pf_eval_q": 0,
+        "pf_eval_per_100_part": 0.0
+      }
+    ]
+  },
+  "H2_preventability_breakdown": {
+    "total_daker_user_posts": 255,
+    "union_target_posts": 85,
+    "union_pct_of_all_daker_user_posts": 33.3,
+    "subcategories": {
+      "A_데모URL_호스팅_접속장애_제출형식": {
+        "count": 18,
+        "pct_of_all_255": 7.1,
+        "median_views": 186.0,
+        "total_views": 4071,
+        "sample_titles": [
+          "[국부펀드 KIC, AI 에이전트 ] v=620 | 기존 개발물 활용·데이터·제출물 공개 범위 문의",
+          "[2026 금융 AI Challen] v=495 |  MVP·AI 기능의 실제 평가 방식 설명 및 참가팀 이용 기록 확인 요청",
+          "[국부펀드 KIC, AI 에이전트 ] v=377 |  설치형 프로그램 제출 가능 여부 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=346 | 예선 기획서 최종 제출 후 마감 전 수정본 교체 가능 여부 문의",
+          "[2026 금융 AI Challen] v=318 | 웹서비스 유지 기간 문의드립니다."
+        ]
+      },
+      "B_제출후교체_임시저장_수정불가": {
+        "count": 11,
+        "pct_of_all_255": 4.3,
+        "median_views": 152,
+        "total_views": 1916,
+        "sample_titles": [
+          "[국부펀드 KIC, AI 에이전트 ] v=406 | [문의] 상호평가 최소 투표·기획서 부록 분량·제출 후 파일 교체 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=346 | 예선 기획서 최종 제출 후 마감 전 수정본 교체 가능 여부 문의",
+          "[2026 금융 AI Challen] v=190 | 안녕하세요. 2026 금융 AI Challenge 팀원 합류와 관련하여 문의드립니다.",
+          "[2026 금융 AI Challen] v=187 | 제출작 데모 링크 정정 요청",
+          "[국부펀드 KIC, AI 에이전트 ] v=153 | 제출 완료 기획서 PDF 10페이지 제한 해석 및 기존 제출물 교체 문의 (Agnuxo)"
+        ]
+      },
+      "C_문서양식_분량제한_부록해석": {
+        "count": 43,
+        "pct_of_all_255": 16.9,
+        "median_views": 135,
+        "total_views": 7361,
+        "sample_titles": [
+          "[국부펀드 KIC, AI 에이전트 ] v=472 | 기획서 분량 관련 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=447 | [문의] 기획서 분량 — 표지·Summary·부록을 포함하면 전체 몇 페이지까지인가요?",
+          "[국부펀드 KIC, AI 에이전트 ] v=406 | [문의] 상호평가 최소 투표·기획서 부록 분량·제출 후 파일 교체 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=382 | 외부 데이터 라이선스 관련 문의드립니다",
+          "[국부펀드 KIC, AI 에이전트 ] v=347 | ELO 상호평가 시 팀명/작성자 노출 관련"
+        ]
+      },
+      "D_블라인드위반_팀명개인정보노출": {
+        "count": 3,
+        "pct_of_all_255": 1.2,
+        "median_views": 347,
+        "total_views": 925,
+        "sample_titles": [
+          "[국부펀드 KIC, AI 에이전트 ] v=406 | [문의] 상호평가 최소 투표·기획서 부록 분량·제출 후 파일 교체 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=347 | ELO 상호평가 시 팀명/작성자 노출 관련",
+          "[제주 AI·빅데이터 활용 AI A] v=172 | ELO 상호평가 리더보드 공개 및 팀명 노출 관련 문의"
+        ]
+      },
+      "E_제출시_팀잠금_팀병합충돌": {
+        "count": 4,
+        "pct_of_all_255": 1.6,
+        "median_views": 164.0,
+        "total_views": 659,
+        "sample_titles": [
+          "[2026 금융 AI Challen] v=190 | 안녕하세요. 2026 금융 AI Challenge 팀원 합류와 관련하여 문의드립니다.",
+          "[국부펀드 KIC, AI 에이전트 ] v=183 | 팀 만들기 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=145 | [문의] 팀 잠금 이슈로 팀원 참여불가",
+          "[2026 금융 AI Challen] v=141 | 팀 빌딩 관련 질문드립니다."
+        ]
+      },
+      "F_ELO_AI심사규칙_공정성_피드백부재": {
+        "count": 29,
+        "pct_of_all_255": 11.4,
+        "median_views": 172,
+        "total_views": 5325,
+        "sample_titles": [
+          "[2026 금융 AI Challen] v=495 |  MVP·AI 기능의 실제 평가 방식 설명 및 참가팀 이용 기록 확인 요청",
+          "[국부펀드 KIC, AI 에이전트 ] v=406 | [문의] 상호평가 최소 투표·기획서 부록 분량·제출 후 파일 교체 문의",
+          "[국부펀드 KIC, AI 에이전트 ] v=382 | 외부 데이터 라이선스 관련 문의드립니다",
+          "[국부펀드 KIC, AI 에이전트 ] v=347 | ELO 상호평가 시 팀명/작성자 노출 관련",
+          "[제주 AI·빅데이터 활용 AI A] v=301 | 평가 방식, 센터 PC 실행 환경, CSV 형식과 보고서 반출 기준 문의"
+        ]
+      }
+    }
+  },
+  "H4_impact_views_and_unresolved": {
+    "target_n": 85,
+    "target_median_views": 152,
+    "target_mean_views": 175.4,
+    "target_no_staff_reply_pct": 20.0,
+    "other_n": 170,
+    "other_median_views": 109.5,
+    "other_mean_views": 144.2,
+    "other_no_staff_reply_pct": 25.9,
+    "views_diff_perm_p": 0.0481
+  },
+  "H5_dacon_to_daker_paradigm_shift": {
+    "Dacon_legacy_talkboard": {
+      "n_posts": 494,
+      "demo_url_hosting_pct": 0.2,
+      "elo_blind_voting_pct": 0.2,
+      "temp_save_lock_replace_pct": 0.0,
+      "legacy_docker_csv_score_pct": 1.4
+    },
+    "Daker_new_hackathon": {
+      "n_posts": 255,
+      "demo_url_hosting_pct": 15.3,
+      "elo_blind_voting_pct": 9.4,
+      "temp_save_lock_replace_pct": 3.9,
+      "legacy_docker_csv_score_pct": 9.0
+    }
+  }
+}

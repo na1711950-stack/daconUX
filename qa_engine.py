@@ -1,0 +1,1334 @@
+"""Core Q&A Triage, Pre-launch Announcement Linter, RAG Retrieval, and Living Rule Diff engine.
+
+Prioritizes Dacon.io competitions (296 announcements, 35 talkboards) alongside Daker.ai hackathons (25 boards).
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+import threading
+from typing import Any
+import uuid
+
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+STAFF_PAT = re.compile(r"DACON|DAKER|^D\.|운영진|관리자|ADMIN|HOST", re.I)
+TEAM_PAT = re.compile(r"팀원|팀\s*모집|팀\s*구합|팀구해|팀원\s*구|합류|병합\s*하실|모집합니다|구인")
+DIGEST_PAT = re.compile(r"^요약:|수상자\s*인터뷰|수상\s*인터뷰|수상\s*소감|수상소감|2차\s*평가\s*제출|\[AWARDS", re.I)
+SPAM_PAT = re.compile(r"online\s*casino|αδειοδοτημένη|καζίνο|slot\s*machine|viagra|telegram\s*@|카지노|바카라", re.I)
+
+ACTION_D1_PAT = re.compile(
+    r"임시저장|정정\s*요청|변경\s*부탁|삭제\s*부탁|팀\s*병합\s*취소|팀원\s*합류|오류|에러|error|실패|접속|안\s*됨|안\s*됩|안되|재채점|(?:심사|대상|명단)\s*제외|팀원\s*누락|데이터\s*누락|권한|인증번호|잠금|메일\s*(?:문의|확인|발급)|발급|인증서|수료증|확인서|대기\s*시간|채점\s*환경|인증\s*만료|제출\s*취소|재제출|업로드.*되지\s*않|수신되지\s*않|파일\s*수정합니다",
+    re.I,
+)
+CONTRADICTION_C_PAT = re.compile(
+    r"다르게|답변이\s*달라|모순|상충|불일치|재질의|명확하지|헷갈|모호|안내와\s*다르|규정과\s*다르|공고에는|명시되어\s*있지|언급이\s*없|(?:공고|안내|규정|일정|명세|패키지).{0,15}(?:오타|누락|잘못\s*기재)|탈락한거\s*맞|소속.*권리|비독점|규약.{0,65}적용되나요|공통\s*규정"
+)
+# High-risk personal/exception topics that must NEVER be auto-answered by announcement similarity alone
+HIGH_RISK_HUMAN_PAT = re.compile(r"외국인|미성년자|졸업\s*유예|대리\s*수상|저작권|재발송|메일\s*수신")
+
+BOILERPLATE_RE = re.compile(
+    r"\[(?:DACON|데이콘)\s*답변\s*요청\]|\[문의\]|\[질문\]|안녕하세요[.,!]?|감사합니다[.,!]?|문의\s*드립니다[.,!]?|질문\s*드립니다[.,!]?|부탁\s*드립니다[.,!]?",
+    re.I,
+)
+GENERIC_QA_TOKENS = {
+    "문의", "질문", "답변", "요청", "확인", "대회", "관련", "가능", "여부", "기준",
+    "방법", "진행", "경우", "내용", "아래", "제출", "참가", "공고", "사항", "규칙",
+}
+
+
+def strip_qa_boilerplate(text: str) -> str:
+    return re.sub(r"\s+", " ", BOILERPLATE_RE.sub(" ", text or "")).strip()
+
+
+def informative_tokens(text: str) -> set[str]:
+    cleaned = strip_qa_boilerplate(text).lower()
+    toks = re.findall(r"[가-힣]{2,}|[a-z0-9]{2,}", cleaned)
+    out: set[str] = set()
+    for t in toks:
+        if t in GENERIC_QA_TOKENS:
+            continue
+        out.add(t[:2] if re.match(r"^[가-힣]+$", t) and len(t) > 2 else t)
+    return out
+# D2-b: 공고에서 미처 챙기지 못한 보편 규칙/자격/제출규격/평가기준 누락 -> 공고 원문 반영 대상
+GAP_UNIVERSAL_D2B_PAT = re.compile(
+    r"계산\s*기준|졸업\s*후|미취업자|재학생|표지|부록|페이지|분량|Private\s*점수|최종\s*선택\s*외|마감\s*전\s*수정|교체\s*가능|팀\s*병합\s*시|제출\s*횟수\s*기준|양식\s*변경|HWP|PDF|코드\s*검증|재현|사전\s*학습|pretrained|\bweights?\b|가중치|연습\s*대회",
+    re.I,
+)
+# D2-a: 공고 외 특정 케이스 유권해석 / 운영 상황 / 권장 가이드 -> FAQ 저장 대상
+POLICY_CASE_D2A_PAT = re.compile(
+    r"예외|추후|별도|인정되나요|감점|불이익|가상\s*데이터|합성\s*데이터|LLM|증강|도메인\s*지식|후처리|차원\s*축소|포트폴리오|공개\s*여부|해외|대리|미성년|유예|상금\s*수령|원천징수|기존\s*개발|비공개\s*코드|반응형|PoC|완성도|대기\s*시간|채점\s*환경|특정\s*패키지|내국인\s*한정|상용\s*api|테스트\s*후\s*제출|\bmlx\b|외부\s*데이터.{0,12}(?:사용|가능|허용)",
+    re.I,
+)
+
+AMBIGUITY_CHECKS = [
+    {
+        "id": "code_repro_weights",
+        "title": "2차 코드 검증 시 사전학습 가중치(weight)·중간산출물 재현 기준",
+        "pattern": re.compile(r"(재현|코드\s*검증).{0,35}(학습|가중치|weight|추론)", re.I),
+        "trigger_pattern": re.compile(r"코드\s*제출|코드\s*검증|2차\s*평가|Private", re.I),
+        "suggestion": "사전 학습 weight/OOF 사용 시 전체 학습 재현 코드 포함 필수 여부를 명시하세요. (K리그·항만 대회 빈출 질의)",
+        "patch_section": "rules",
+        "patch_text": "\n• [코드 검증 기준] 2차 평가 시 최종 Private 점수를 재현할 수 있는 전처리~학습~추론 전체 코드를 제출해야 하며, 사전 학습 모델 사용 시 출처를 명시해야 합니다.",
+    },
+    {
+        "id": "llm_aug_and_genai",
+        "title": "LLM 데이터 증강·외부 API 및 가상 데이터 허용 범위",
+        "pattern": re.compile(r"(데이터\s*증강|가상\s*데이터|합성\s*데이터|생성형\s*AI|LLM).{0,30}(허용|가능|불가|제한|명시)", re.I),
+        "trigger_pattern": re.compile(r"데이터|AI|모델|LLM|Agent|에이전트", re.I),
+        "suggestion": "제공 train 데이터 기반 LLM 증강, 외부 API, 가상 데이터 허용 범위와 검증 시 코드 제출 의무를 명시하세요.",
+        "patch_section": "dataDescription",
+        "patch_text": "\n• [데이터 증강·LLM 허용 기준] 제공된 train 데이터 범위 내 증강 및 적법한 사전학습 모델 활용이 가능하나, 코드 검증 시 생성·전처리·학습 전체 코드를 제출해야 합니다.",
+    },
+    {
+        "id": "team_merge_submit_quota",
+        "title": "팀 병합 시 일일 제출 횟수 합산·초기화 및 병합 마감 기준",
+        "pattern": re.compile(r"팀\s*병합.{0,35}(제출\s*횟수|합산|마감|기준)", re.I),
+        "trigger_pattern": re.compile(r"팀\s*병합|팀\s*구성|팀\s*최대", re.I),
+        "suggestion": "팀 병합 시 기존 팀원들의 제출 횟수 합산 여부와 병합 마감일시를 명시하세요. (항만·K리그 대회 실질의)",
+        "patch_section": "rules",
+        "patch_text": "\n• [팀 병합 기준] 팀 병합은 안내된 병합 마감 기한 전까지만 가능하며, 병합 후 일일 제출 횟수는 팀 단위로 통합 관리됩니다.",
+    },
+    {
+        "id": "private_unselected_score",
+        "title": "최종 선택 외 제출물의 Private 점수 공개 및 연습대회 전환 여부",
+        "pattern": re.compile(r"(최종\s*선택|연습\s*대회).{0,35}(Private|비공개|확인)", re.I),
+        "trigger_pattern": re.compile(r"Private|Public|최종\s*제출|리더보드", re.I),
+        "suggestion": "최종 선택한 제출물 외 다른 제출물의 Private 점수 확인 가능 여부와 종료 후 연습대회 운영 여부를 명시하세요.",
+        "patch_section": "evaluationCriteria",
+        "patch_text": "\n• [최종 평가 안내] 최종 선택 제출물 외 미선택 제출물의 Private 점수 확인 및 별도 연습 대회는 제공되지 않습니다.",
+    },
+    {
+        "id": "pdf_page_scope",
+        "title": "기획서/보고서 분량 계산 기준 (표지·목차·부록 포함 여부)",
+        "pattern": re.compile(r"(표지|목차|부록).{0,25}(제외|포함)", re.I),
+        "trigger_pattern": re.compile(r"기획서|보고서|페이지|분량|PDF|HWP", re.I),
+        "suggestion": "기획서/보고서 분량 제한 시 표지·목차·부록 제외 여부와 양식 변경 허용 범위를 명시하세요.",
+        "patch_section": "rules",
+        "patch_text": "\n• [분량·양식 기준] 제시된 페이지 제한은 표지 및 부록을 제외한 본문 기준이며, 필수 구성 항목을 유지하는 범위 내 서식 조정이 가능합니다.",
+    },
+    {
+        "id": "certificate_policy",
+        "title": "대회 종료 후 참가확인서 / 수료증 발급 기준 및 일정",
+        "pattern": re.compile(r"(수료증|참가\s*확인서|참가\s*인증서)", re.I),
+        "trigger_pattern": re.compile(r".", re.I),
+        "suggestion": "대회 종료 후 참가확인서/수료증 발급 조건(유효 제출 완료 등)과 발급 일정을 사전 공지하세요. (미답변 최다 유형)",
+        "patch_section": "description",
+        "patch_text": "\n• [참가 확인서/수료증] 정상 제출 및 평가를 완료한 참가자에 한해 대회 종료 후 마이페이지에서 발급 가능합니다.",
+    },
+]
+
+
+def is_staff(name: str | None) -> bool:
+    return bool(name and STAFF_PAT.search(name))
+
+
+def normalize_ts(ts: str | None) -> str:
+    if not ts:
+        return ""
+    return str(ts).replace("T", " ")[:19]
+
+
+def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
+    """Run deterministic cross-field contradiction & ambiguity checks on an announcement."""
+    meta = payload.get("meta") or {}
+    sections = payload.get("sections") or {}
+    full_text = "\n".join(str(v or "") for v in sections.values())
+
+    issues: list[dict[str, Any]] = []
+
+    # 1. Team size metadata vs body text
+    max_team = meta.get("maxTeamSize")
+    if max_team is not None and str(max_team).strip() != "":
+        try:
+            max_team_int = int(max_team)
+        except (TypeError, ValueError):
+            max_team_int = None
+        if max_team_int is not None:
+            for m in re.finditer(
+                r"팀\s*최대\s*인원\s*[:：]?\s*(\d+)\s*명|최대\s*(\d+)\s*(?:명|인)\s*(?:이하|까지|로\s*제한)?|(\d+)\s*인\s*이하",
+                full_text,
+            ):
+                nums = [int(g) for g in m.groups() if g is not None]
+                if nums and max_team_int not in nums:
+                    issues.append(
+                        {
+                            "id": f"team_mismatch_{m.start()}",
+                            "severity": "error",
+                            "category": "수치 충돌 (시스템 설정 ↔ 공고 본문)",
+                            "title": f"시스템 최대 팀원({max_team_int}명)과 본문('{m.group(0).strip()}') 불일치",
+                            "detail": f"참가자가 팀 병합 시 시스템 제한({max_team_int}명)과 공고 문구가 달라 문의/오류가 발생합니다.",
+                            "snippet": m.group(0),
+                            "fix": {
+                                "label": f"시스템 최대 팀원을 {nums[0]}명으로 동기화",
+                                "meta_patch": {"maxTeamSize": nums[0]},
+                            },
+                        }
+                    )
+                    break
+
+    # 2. Daily submission limit metadata vs body text
+    max_day = meta.get("maxSubmitPerDay")
+    if max_day is not None and str(max_day).strip() != "":
+        try:
+            max_day_int = int(max_day)
+        except (TypeError, ValueError):
+            max_day_int = None
+        if max_day_int and max_day_int > 0:
+            m = re.search(
+                r"1일\s*(?:최대\s*)?제출\s*(?:횟수|가능\s*횟수)?\s*[:：]?\s*(\d+)\s*회|일일\s*(?:최대\s*)?제출[^\n]{0,15}?(\d+)\s*회",
+                full_text,
+            )
+            if m:
+                nums = [int(g) for g in m.groups() if g is not None]
+                if nums and max_day_int not in nums:
+                    issues.append(
+                        {
+                            "id": "daily_submit_mismatch",
+                            "severity": "error",
+                            "category": "수치 충돌 (일일 제출 횟수)",
+                            "title": f"시스템 1일 제출 제한({max_day_int}회)과 본문('{m.group(0).strip()}') 불일치",
+                            "detail": f"플랫폼 제출 제한({max_day_int}회)과 규칙 안내({nums[0]}회)가 다릅니다.",
+                            "snippet": m.group(0),
+                            "fix": {
+                                "label": f"시스템 1일 제출 제한을 {nums[0]}회로 동기화",
+                                "meta_patch": {"maxSubmitPerDay": nums[0]},
+                            },
+                        }
+                    )
+
+    # 3. End date metadata vs schedule text
+    end_date = str(meta.get("endDate") or "")[:10]
+    sched_text = str(sections.get("schedule") or "")
+    if re.match(r"\d{4}-\d{2}-\d{2}", end_date) and sched_text:
+        ey, em, ed = map(int, end_date.split("-"))
+        for dm in re.finditer(
+            r"(?:대회\s*종료|최종\s*(?:산출물\s*)?제출\s*마감)[^\n]{0,30}?(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})",
+            sched_text,
+        ):
+            y, mo, da = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
+            if (y, mo, da) != (ey, em, ed):
+                found_str = f"{y:04d}-{mo:02d}-{da:02d}"
+                issues.append(
+                    {
+                        "id": "end_date_mismatch",
+                        "severity": "error",
+                        "category": "일정 충돌 (시스템 설정 ↔ 일정표)",
+                        "title": f"시스템 종료일({end_date})과 일정 본문({found_str}) 불일치",
+                        "detail": f"본문 표현 '{dm.group(0).strip()}'과 시스템 마감 설정이 다릅니다.",
+                        "snippet": dm.group(0),
+                        "fix": {
+                            "label": f"시스템 종료일을 {found_str}로 동기화",
+                            "meta_patch": {"endDate": found_str},
+                        },
+                    }
+                )
+                break
+
+    # 4. Final submission selection count mismatch
+    num_final = meta.get("numFinalSub")
+    if num_final is not None and str(num_final).strip() != "":
+        try:
+            nf_int = int(num_final)
+        except (TypeError, ValueError):
+            nf_int = None
+        if nf_int and nf_int > 0:
+            m = re.search(r"최종\s*(?:평가\s*)?(?:제출물|파일)\s*(?:선택)?\s*[:：]?\s*(?:최대\s*)?(\d+)\s*개", full_text)
+            if m and int(m.group(1)) != nf_int:
+                issues.append(
+                    {
+                        "id": "final_sub_mismatch",
+                        "severity": "error",
+                        "category": "수치 충돌 (최종 선택 개수)",
+                        "title": f"시스템 최종 선택 수({nf_int}개)와 본문({m.group(1)}개) 불일치",
+                        "detail": f"본문: '{m.group(0)}'",
+                        "snippet": m.group(0),
+                        "fix": {
+                            "label": f"시스템 최종 선택 수를 {m.group(1)}개로 동기화",
+                            "meta_patch": {"numFinalSub": int(m.group(1))},
+                        },
+                    }
+                )
+
+    # 5. True IP ownership conflict across rules & agreement (exclude '현재 소속 기재' false positives)
+    rules_txt = str(sections.get("rules") or "")
+    agree_txt = str(sections.get("agreement") or "")
+    ip_owner_pat = re.compile(
+        r"(?:결과물|산출물|저작권|지식재산|지적재산|소유권|수상작)[^\n]{0,30}(?:소속|귀속|양도)|(?:주최측|센터|기관)에\s*(?:소속|귀속)"
+    )
+    has_ownership = bool(ip_owner_pat.search(rules_txt))
+    has_non_excl = bool(re.search(r"비독점|이용\s*허락", agree_txt))
+    year_match = re.search(r"(\d+)\s*년", agree_txt)
+    if has_ownership and has_non_excl:
+        issues.append(
+            {
+                "id": "ip_conflict",
+                "severity": "error",
+                "category": "문서 간 권리 충돌 (규칙 ↔ 동의사항)",
+                "title": "규칙('결과물 소속/귀속')과 동의사항('비독점 이용 허락') 문구 상충",
+                "detail": (
+                    f"규칙 탭의 소유권 표현과 동의사항의 비독점 조건({year_match.group(0) if year_match else '기간 명시'})이 "
+                    "서로 다르게 해석되어 참가자 법적 문의가 발생합니다."
+                ),
+                "snippet": "결과물 소속/귀속 vs 비독점 이용 허락",
+                "fix": {
+                    "label": "규칙 탭에 비독점 이용 허락 기준 명시 추가",
+                    "section_patch": {
+                        "rules": rules_txt
+                        + "\n• [권리 관계 명확화] 제출 결과물의 저작권은 참가자에게 있으며, 주최측은 심사·운영 목적의 비독점적 이용 권한을 보유합니다."
+                    },
+                },
+            }
+        )
+
+    # 6. Empirical ambiguity checklist
+    checklist: list[dict[str, Any]] = []
+    for chk in AMBIGUITY_CHECKS:
+        relevant = bool(chk["trigger_pattern"].search(full_text))
+        covered = bool(chk["pattern"].search(full_text))
+        checklist.append(
+            {
+                "id": chk["id"],
+                "title": chk["title"],
+                "relevant": relevant,
+                "covered": covered,
+                "suggestion": chk["suggestion"],
+                "patch_section": chk["patch_section"],
+                "patch_text": chk["patch_text"],
+            }
+        )
+        if relevant and not covered:
+            issues.append(
+                {
+                    "id": f"missing_{chk['id']}",
+                    "severity": "warning",
+                    "category": "빈출 누락·모호성",
+                    "title": f"누락 감지: {chk['title']}",
+                    "detail": chk["suggestion"],
+                    "snippet": "",
+                    "fix": {
+                        "label": f"[{chk['patch_section']}] 섹션에 표준 안내 문구 삽입",
+                        "section_patch": {
+                            chk["patch_section"]: str(sections.get(chk["patch_section"]) or "") + chk["patch_text"]
+                        },
+                    },
+                }
+            )
+
+    err_cnt = sum(1 for i in issues if i["severity"] == "error")
+    warn_cnt = sum(1 for i in issues if i["severity"] == "warning")
+    score = max(0, 100 - err_cnt * 22 - warn_cnt * 7)
+
+    # Pre-publish Question Prevention: predict exact Q&As that will arise if warnings remain
+    predicted_questions: list[dict[str, str]] = []
+    combined_patch: dict[str, str] = {}
+    for iss in issues:
+        if iss["severity"] == "warning":
+            predicted_questions.append(
+                {
+                    "issue_id": iss["id"],
+                    "predicted_q": f"예상 질문: {iss['title'].replace('누락 감지: ', '')} 기준이 어떻게 되나요?",
+                    "prevention": iss["fix"]["label"] if iss.get("fix") else iss["detail"],
+                }
+            )
+            sp = (iss.get("fix") or {}).get("section_patch") or {}
+            for sec_k, sec_val in sp.items():
+                base_val = combined_patch.get(sec_k, str(sections.get(sec_k) or ""))
+                added = sec_val.replace(str(sections.get(sec_k) or ""), "")
+                if added not in base_val:
+                    combined_patch[sec_k] = (base_val + added).strip()
+
+    return {
+        "score": score,
+        "error_count": err_cnt,
+        "warning_count": warn_cnt,
+        "issues": issues,
+        "checklist": checklist,
+        "predicted_questions": predicted_questions,
+        "apply_all_warnings_fix": {"label": f"질문 예방 문구 {len(predicted_questions)}건 공고에 일괄 반영", "section_patch": combined_patch} if combined_patch else None,
+    }
+
+
+def chunk_announcement(sections: dict[str, str], faqs: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Split competition announcement and live FAQs into citable passages."""
+    labels = {
+        "description": "개요",
+        "rules": "규칙",
+        "evaluationCriteria": "평가기준",
+        "schedule": "일정",
+        "prizeDescription": "시상",
+        "dataDescription": "데이터",
+        "agreement": "동의사항",
+    }
+    chunks: list[dict[str, str]] = []
+    for key, label in labels.items():
+        txt = str(sections.get(key) or "").strip()
+        if not txt:
+            continue
+        paras = [p.strip() for p in re.split(r"\n{2,}", txt) if p.strip()]
+        buf = ""
+        for p in paras:
+            if len(buf) + len(p) < 380:
+                buf = f"{buf}\n{p}".strip()
+            else:
+                if buf:
+                    chunks.append({"section": label, "section_key": key, "text": buf})
+                buf = p
+        if buf:
+            chunks.append({"section": label, "section_key": key, "text": buf})
+
+    for faq in faqs:
+        chunks.append(
+            {
+                "section": "실시간 FAQ",
+                "section_key": "faq",
+                "text": f"Q. {faq['question']}\nA. {faq['answer']}",
+            }
+        )
+    return chunks
+
+
+class CompetitionHub:
+    """In-memory data store + RAG index + triage workflow backed by real Dacon & Daker boards."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self.competitions: dict[str, dict[str, Any]] = {}
+        self.ordered_ids: list[str] = []
+        self.cross_qa_docs: list[dict[str, Any]] = []
+        self.cross_vectorizer: TfidfVectorizer | None = None
+        self.cross_matrix: Any = None
+        self.comp_indices: dict[str, dict[str, Any]] = {}
+        self._load_all()
+        self._initial_snapshot = deepcopy(self.competitions)
+
+    def _classify_post(
+        self, title: str, body: str, author: str, is_notice: bool, replies: list[dict[str, Any]]
+    ) -> tuple[str, str]:
+        if is_staff(author) or is_notice:
+            return ("notice", "NOTICE")
+        if DIGEST_PAT.search(title) or "DAKER 대회 디렉터리" in body:
+            return ("digest", "NOISE")
+        if TEAM_PAT.search(title) and not re.search(r"문의|질문|오류|에러|답변", title):
+            return ("team_recruit", "NOISE")
+
+        txt = f"{title}\n{body}"
+        has_q = bool(
+            re.search(
+                r"문의|질문|궁금|여쭤|여쭈|답변\s*요청|가능할까|가능한가요|가능\s*여부|여부|되나요|인가요|할까요|있나요|없나요|언제|어떻게|오류|에러|불안정|안\s*됨|안\s*됩|안되|되지\s*않|수신되지|수정합니다|확인\s*부탁|정정\s*요청|재질의|\?",
+                txt,
+            )
+        )
+        if not has_q:
+            return ("community", "NOISE")
+
+        host_reps = [r for r in replies if r.get("is_staff")]
+        rep_txt = host_reps[0]["text"] if host_reps else ""
+
+        if CONTRADICTION_C_PAT.search(txt) or re.search(r"혼선|잘못\s*답변|정정|반영하겠", rep_txt):
+            return ("qa", "C_공고모순_누락")
+        if ACTION_D1_PAT.search(txt) or re.search(r"메일.*전달|임시저장|확인\s*후|조치|복구|dacon@dacon\.io", rep_txt, re.I):
+            return ("qa", "D1_운영진직접개입")
+        if GAP_UNIVERSAL_D2B_PAT.search(txt):
+            return ("qa", "D2b_공고누락_보편규칙")
+        if POLICY_CASE_D2A_PAT.search(txt) or re.search(r"권장드립니다|선택\s*사항|판단|협의", rep_txt):
+            return ("qa", "D2a_유권해석_상황안내")
+        return ("qa", "A_B_공고기반_기답변")
+
+    def _load_all(self) -> None:
+        daker = json.loads((DATA_DIR / "daker_hackathons.json").read_text(encoding="utf-8"))
+        dacon_comps_list = json.loads((DATA_DIR / "dacon_competitions.json").read_text(encoding="utf-8"))
+        dacon_comps = {c["cpt_id"]: c for c in dacon_comps_list}
+        dacon_boards = [
+            json.loads(l)
+            for l in (DATA_DIR / "dacon_talkboard_posts.jsonl").read_text(encoding="utf-8").splitlines()
+            if l.strip()
+        ]
+        board_by_cid = {b["cpt_id"]: b for b in dacon_boards}
+
+        # 1. Load Dacon competitions (all 35 with crawled talkboards + all Dacon comps with lint errors)
+        for cid_int, comp in dacon_comps.items():
+            ann = comp.get("announcement") or {}
+            sections = {
+                "description": str(ann.get("description") or ""),
+                "rules": str(ann.get("rule") or ""),
+                "evaluationCriteria": str(ann.get("evaluation_rule") or ""),
+                "schedule": str(ann.get("schedule") or ""),
+                "prizeDescription": str(ann.get("prize_text") or ""),
+                "dataDescription": str(ann.get("data_explain") or ""),
+                "agreement": str(ann.get("agreement") or ""),
+            }
+            meta = {
+                "maxTeamSize": comp.get("max_team_member"),
+                "endDate": normalize_ts(comp.get("period_end"))[:10],
+                "startDate": normalize_ts(comp.get("period_start"))[:10],
+                "mergeDeadline": normalize_ts(comp.get("merge_deadline"))[:16],
+                "maxSubmitPerDay": comp.get("max_file_per_day"),
+                "numFinalSub": comp.get("num_final_sub"),
+                "submissionType": comp.get("submission_type") or "file",
+                "evaluationStandard": ann.get("evaluation_standard") or "",
+                "rankingStandard": ann.get("ranking_standard") or "",
+                "sameScoreStandard": ann.get("same_score_standard") or "",
+                "participantCount": comp.get("participants") or 0,
+                "organizer": comp.get("host") or comp.get("sponsor") or "DACON",
+            }
+            has_board = cid_int in board_by_cid
+            if not has_board:
+                pre_lint = lint_announcement({"meta": meta, "sections": sections})
+                if pre_lint["error_count"] == 0:
+                    continue
+
+            # Detect post-launch announcement modifications from m_times
+            post_launch_edits: list[dict[str, str]] = []
+            p_start = normalize_ts(comp.get("period_start"))
+            p_end = normalize_ts(comp.get("period_end"))
+            for m_key, m_ts in (comp.get("m_times") or {}).items():
+                nt = normalize_ts(m_ts)
+                if p_start and p_end and nt and p_start < nt <= p_end:
+                    post_launch_edits.append({"field": m_key.replace("_m_time", ""), "time": nt})
+
+            cid = f"dacon:{cid_int}"
+            b = board_by_cid.get(cid_int)
+            posts = []
+            if b:
+                for p in b.get("posts", []):
+                    author = p.get("author_name") or str(p.get("author_id") or "익명")
+                    reps = []
+                    for r in p.get("replies") or []:
+                        if isinstance(r, dict) and "error" not in r:
+                            rn = r.get("name") or str(r.get("user_id") or "참가자")
+                            rtext = r.get("body_text") or ""
+                            r_staff = is_staff(rn)
+                            r_spam = bool(SPAM_PAT.search(rtext))
+                            reps.append(
+                                {
+                                    "id": str(r.get("reply_id") or uuid.uuid4().hex[:8]),
+                                    "author": rn,
+                                    "is_staff": r_staff,
+                                    "is_spam": r_spam,
+                                    "badge": "운영진 공식 확정" if r_staff else ("스팸 의심" if r_spam else "참가자 의견"),
+                                    "time": normalize_ts(r.get("c_time")),
+                                    "text": rtext,
+                                }
+                            )
+                    is_notice = bool(p.get("is_top"))
+                    bucket, route = self._classify_post(p.get("title") or "", p.get("body_text") or "", author, is_notice, reps)
+                    has_staff_rep = any(x["is_staff"] for x in reps)
+                    posts.append(
+                        {
+                            "id": str(p["tb_id"]),
+                            "title": p.get("title") or "",
+                            "body": p.get("body_text") or "",
+                            "author": author,
+                            "created_at": normalize_ts(p.get("create_time")),
+                            "views": p.get("view_cnt") or 0,
+                            "bucket": bucket,
+                            "route": route,
+                            "status": "answered" if has_staff_rep else ("peer_only" if reps else "unanswered"),
+                            "replies": reps,
+                            "faq_synced": False,
+                            "slots": {},
+                        }
+                    )
+
+            self.competitions[cid] = {
+                "id": cid,
+                "platform": "dacon",
+                "slug": str(cid_int),
+                "url": f"https://dacon.io/competitions/official/{cid_int}/overview/description",
+                "title": comp.get("name") or (b["name"] if b else str(cid_int)),
+                "status": "closed",
+                "meta": meta,
+                "post_launch_edits": post_launch_edits,
+                "sections": sections,
+                "rule_updates": [],
+                "live_faqs": self._seed_faqs(posts),
+                "posts": posts,
+            }
+
+        # 2. Load Daker hackathons (25)
+        for h in daker:
+            cid = f"daker:{h['slug']}"
+            ann = h.get("announcement") or {}
+            sections = {
+                "description": "\n\n".join(filter(None, [ann.get("tagline"), ann.get("description")])),
+                "rules": str(ann.get("rules") or ""),
+                "evaluationCriteria": str(ann.get("evaluationCriteria") or ""),
+                "schedule": str(ann.get("schedule") or ""),
+                "prizeDescription": str(ann.get("prizeDescription") or ""),
+                "dataDescription": str(ann.get("dataDescription") or ""),
+                "agreement": str(ann.get("consentTerms") or ""),
+            }
+            meta = {
+                "maxTeamSize": h.get("maxTeamSize"),
+                "endDate": normalize_ts(h.get("registrationDeadline") or h.get("competitionEndDate"))[:10],
+                "startDate": normalize_ts(h.get("competitionStartDate"))[:10],
+                "mergeDeadline": "",
+                "maxSubmitPerDay": None,
+                "numFinalSub": None,
+                "submissionType": h.get("competitionType") or "hackathon",
+                "evaluationStandard": "",
+                "rankingStandard": "",
+                "sameScoreStandard": "",
+                "participantCount": h.get("participantCount") or 0,
+                "organizer": h.get("organizerName") or "DACON",
+            }
+            posts = []
+            for p in h.get("posts", []):
+                author = (p.get("author") or {}).get("nickname") or p.get("authorId") or "익명"
+                raw_cmts = []
+                for c in p.get("comments") or []:
+                    if not isinstance(c, dict):
+                        continue
+                    ca = (c.get("author") or {}).get("nickname") or c.get("authorId") or "참가자"
+                    ctext = c.get("content_text") or ""
+                    c_staff = is_staff(ca) or bool(re.search(r"운영진|데이콘입니다|데이커입니다|안내드립니다", ctext))
+                    raw_cmts.append(
+                        {
+                            "id": c.get("id"),
+                            "author": ca,
+                            "is_staff": c_staff,
+                            "is_spam": bool(SPAM_PAT.search(ctext)),
+                            "badge": "운영진 공식 확정" if c_staff else ("스팸 의심" if SPAM_PAT.search(ctext) else "참가자 의견"),
+                            "time": normalize_ts(c.get("createdAt")),
+                            "text": ctext,
+                        }
+                    )
+                    for r in c.get("replies") or []:
+                        if isinstance(r, dict):
+                            ra = (r.get("author") or {}).get("nickname") or r.get("authorId") or "참가자"
+                            rtext = r.get("content_text") or ""
+                            r_staff = is_staff(ra) or bool(re.search(r"운영진|데이콘입니다|데이커입니다", rtext))
+                            raw_cmts.append(
+                                {
+                                    "id": r.get("id"),
+                                    "author": ra,
+                                    "is_staff": r_staff,
+                                    "is_spam": bool(SPAM_PAT.search(rtext)),
+                                    "badge": "운영진 공식 확정" if r_staff else "참가자 의견",
+                                    "time": normalize_ts(r.get("createdAt")),
+                                    "text": rtext,
+                                }
+                            )
+                is_notice = p.get("postType") == "notice" or bool(p.get("isPinned"))
+                bucket, route = self._classify_post(p.get("title") or "", p.get("content_text") or "", author, is_notice, raw_cmts)
+                has_staff_rep = any(x["is_staff"] for x in raw_cmts)
+                posts.append(
+                    {
+                        "id": str(p["id"]),
+                        "title": p.get("title") or "",
+                        "body": p.get("content_text") or "",
+                        "author": author,
+                        "created_at": normalize_ts(p.get("createdAt")),
+                        "views": p.get("views") or 0,
+                        "bucket": bucket,
+                        "route": route,
+                        "status": "answered" if has_staff_rep else ("peer_only" if raw_cmts else "unanswered"),
+                        "replies": raw_cmts,
+                        "faq_synced": False,
+                        "slots": {},
+                    }
+                )
+            self.competitions[cid] = {
+                "id": cid,
+                "platform": "daker",
+                "slug": h["slug"],
+                "url": f"https://daker.ai/public/hackathons/{h['slug']}?section=board",
+                "title": h["title"],
+                "status": h.get("status") or "closed",
+                "meta": meta,
+                "post_launch_edits": [],
+                "sections": sections,
+                "rule_updates": [],
+                "live_faqs": self._seed_faqs(posts),
+                "posts": posts,
+            }
+
+        # Prioritize real Dacon.io competitions first, then Daker hackathons
+        dacon_showcase = [
+            "dacon:236771",  # 항만 AI (daily_submit mismatch + 22 Q&As)
+            "dacon:236754",  # 나라장터 법령 위반 (28 Q&As + 법령누락 + 스팸댓글)
+            "dacon:236753",  # 블랙박스 영상 (28 Q&As + HWP 보고서)
+            "dacon:236647",  # K리그-서울시립대 (2차 코드검증/재현/데이터누출)
+            "dacon:236624",  # 2025 새싹 해커톤 (88 Q&As)
+            "dacon:236630",  # Medical AI (daily_submit mismatch + 제출오류)
+            "dacon:236619",  # 국민대 AI빅데이터 (daily_submit 30 vs 3 + 외부데이터)
+            "dacon:236548",  # 대구 빅데이터 (team_size 3 vs 4)
+            "dacon:236336",  # AI 신약개발 (end_date mismatch)
+            "dacon:236253",  # SW중심대학 AI부문 (team_size 5 vs 2)
+        ]
+        daker_showcase = [
+            "daker:kic-ai-agent-competition",
+            "daker:dacon-human-in-the-loop-2026",
+            "daker:jeju-ai-bigdata-agent-challenge",
+            "daker:2026-finance-ai-challenge",
+        ]
+        dacon_rest = sorted(
+            [cid for cid in self.competitions if cid.startswith("dacon:") and cid not in dacon_showcase],
+            key=lambda cid: sum(1 for p in self.competitions[cid]["posts"] if p["bucket"] == "qa"),
+            reverse=True,
+        )
+        daker_rest = sorted(
+            [cid for cid in self.competitions if cid.startswith("daker:") and cid not in daker_showcase],
+            key=lambda cid: sum(1 for p in self.competitions[cid]["posts"] if p["bucket"] == "qa"),
+            reverse=True,
+        )
+        self.ordered_ids = (
+            [cid for cid in dacon_showcase if cid in self.competitions]
+            + dacon_rest
+            + [cid for cid in daker_showcase if cid in self.competitions]
+            + daker_rest
+        )
+
+        self._build_cross_index()
+        for cid in self.ordered_ids:
+            self._rebuild_comp_index(cid)
+
+    def _seed_faqs(self, posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        faqs: list[dict[str, Any]] = []
+        seen_titles: set[str] = set()
+        for p in posts:
+            if p["bucket"] != "qa" or p["status"] != "answered":
+                continue
+            staff_rep = next((r for r in p["replies"] if r["is_staff"]), None)
+            if not staff_rep or len(staff_rep["text"]) < 15:
+                continue
+            if re.search(r"메일로\s*답변|관련하여\s*메일\s*안내|dacon@dacon\.io|임시저장\s*상태로\s*변경", staff_rep["text"]):
+                continue
+            short_q = p["title"].strip()
+            if short_q in seen_titles:
+                continue
+            seen_titles.add(short_q)
+            faqs.append(
+                {
+                    "id": f"faq_{p['id']}",
+                    "question": short_q,
+                    "answer": staff_rep["text"][:320],
+                    "source_post_id": p["id"],
+                    "updated_at": staff_rep["time"] or p["created_at"],
+                }
+            )
+            if len(faqs) >= 8:
+                break
+        return faqs
+
+    def _build_cross_index(self) -> None:
+        docs: list[dict[str, Any]] = []
+        texts: list[str] = []
+        for cid, comp in self.competitions.items():
+            for p in comp["posts"]:
+                if p["bucket"] != "qa":
+                    continue
+                staff_rep = next((r for r in p["replies"] if r["is_staff"]), None)
+                if not staff_rep or len(staff_rep["text"].strip()) < 10:
+                    continue
+                docs.append(
+                    {
+                        "comp_id": cid,
+                        "platform": comp["platform"],
+                        "comp_title": comp["title"],
+                        "post_id": p["id"],
+                        "title": p["title"],
+                        "body": p["body"][:250],
+                        "answer": staff_rep["text"][:360],
+                        "route": p["route"],
+                    }
+                )
+                texts.append(f"{p['title']} {p['body'][:220]}")
+        self.cross_qa_docs = docs
+        if texts:
+            self.cross_vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4), max_features=30000)
+            self.cross_matrix = self.cross_vectorizer.fit_transform(texts)
+
+    def _rebuild_comp_index(self, cid: str) -> None:
+        comp = self.competitions[cid]
+        chunks = chunk_announcement(comp["sections"], comp["live_faqs"])
+        qa_docs = [
+            p
+            for p in comp["posts"]
+            if p["bucket"] == "qa" and any(r["is_staff"] for r in p["replies"])
+        ]
+        ann_vec = None
+        ann_mat = None
+        if chunks:
+            ann_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4), max_features=20000)
+            ann_mat = ann_vec.fit_transform([f"{c['section']} {c['text']}" for c in chunks])
+        qa_vec = None
+        qa_mat = None
+        if qa_docs:
+            qa_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4), max_features=20000)
+            qa_mat = qa_vec.fit_transform(
+                [strip_qa_boilerplate(f"{p['title']} {p['body'][:250]}") for p in qa_docs]
+            )
+
+        self.comp_indices[cid] = {
+            "chunks": chunks,
+            "ann_vec": ann_vec,
+            "ann_mat": ann_mat,
+            "qa_docs": qa_docs,
+            "qa_vec": qa_vec,
+            "qa_mat": qa_mat,
+        }
+
+    def list_competitions(self) -> list[dict[str, Any]]:
+        with self._lock:
+            out = []
+            for cid in self.ordered_ids:
+                c = self.competitions[cid]
+                lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]})
+                qa_posts = [p for p in c["posts"] if p["bucket"] == "qa"]
+                unans = sum(1 for p in qa_posts if p["status"] != "answered")
+                out.append(
+                    {
+                        "id": cid,
+                        "platform": c["platform"],
+                        "title": c["title"],
+                        "status": c["status"],
+                        "qa_count": len(qa_posts),
+                        "unanswered_count": unans,
+                        "total_posts": len(c["posts"]),
+                        "lint_errors": lint["error_count"],
+                        "lint_warnings": lint["warning_count"],
+                        "lint_score": lint["score"],
+                        "post_launch_edit_count": len(c.get("post_launch_edits") or []),
+                    }
+                )
+            return out
+
+    def get_competition(self, cid: str) -> dict[str, Any] | None:
+        with self._lock:
+            c = self.competitions.get(cid)
+            if not c:
+                return None
+            lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]})
+            enriched_posts = []
+            for p in c["posts"]:
+                item = deepcopy(p)
+                if p["bucket"] == "qa" and p["status"] != "answered":
+                    item["copilot"] = self.analyze_question(cid, p["title"], p["body"], p.get("slots"))
+                enriched_posts.append(item)
+            return {
+                "id": c["id"],
+                "platform": c["platform"],
+                "slug": c["slug"],
+                "url": c.get("url") or "",
+                "title": c["title"],
+                "status": c["status"],
+                "meta": c["meta"],
+                "post_launch_edits": c.get("post_launch_edits") or [],
+                "sections": c["sections"],
+                "rule_updates": c["rule_updates"],
+                "live_faqs": c["live_faqs"],
+                "lint": lint,
+                "posts": enriched_posts,
+            }
+
+    def analyze_question(
+        self, cid: str, title: str, body: str, slots: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Run pre-flight RAG matching + 4-way triage + draft generation for a question."""
+        with self._lock:
+            comp = self.competitions[cid]
+            idx = self.comp_indices[cid]
+            query = f"{title}\n{body}".strip()
+
+            ann_hits: list[dict[str, Any]] = []
+            if idx["ann_vec"] is not None and query:
+                qv = idx["ann_vec"].transform([query])
+                sims = cosine_similarity(qv, idx["ann_mat"])[0]
+                for i in np.argsort(sims)[::-1][:3]:
+                    if sims[i] >= 0.08:
+                        ch = idx["chunks"][i]
+                        ann_hits.append(
+                            {
+                                "section": ch["section"],
+                                "section_key": ch["section_key"],
+                                "text": ch["text"],
+                                "score": round(float(sims[i]), 3),
+                            }
+                        )
+
+            intra_hits: list[dict[str, Any]] = []
+            q_clean = strip_qa_boilerplate(query)
+            q_toks = informative_tokens(query)
+            if idx["qa_vec"] is not None and q_clean:
+                qv = idx["qa_vec"].transform([q_clean])
+                sims = cosine_similarity(qv, idx["qa_mat"])[0]
+                scored_intra: list[tuple[float, dict[str, Any]]] = []
+                for i, sim in enumerate(sims):
+                    if sim < 0.10:
+                        continue
+                    qp = idx["qa_docs"][i]
+                    d_toks = informative_tokens(f"{qp['title']} {qp['body'][:250]}")
+                    shared = len(q_toks & d_toks)
+                    overlap = shared / max(1, min(len(q_toks), len(d_toks))) if (q_toks and d_toks) else 0.0
+                    if shared == 0:
+                        hybrid_score = float(sim) * 0.65
+                    elif shared == 1:
+                        hybrid_score = float(sim) * 0.84
+                    else:
+                        hybrid_score = max(float(sim), 0.78 * float(sim) + 0.22 * overlap)
+                    scored_intra.append((hybrid_score, qp))
+                scored_intra.sort(key=lambda x: x[0], reverse=True)
+                for h_score, qp in scored_intra[:3]:
+                    if h_score >= 0.12:
+                        srep = next((r["text"] for r in qp["replies"] if r["is_staff"]), "")
+                        intra_hits.append(
+                            {
+                                "post_id": qp["id"],
+                                "title": qp["title"],
+                                "answer": srep[:340],
+                                "score": round(float(h_score), 3),
+                            }
+                        )
+
+            cross_hits: list[dict[str, Any]] = []
+            if self.cross_vectorizer is not None and query:
+                qv = self.cross_vectorizer.transform([query])
+                sims = cosine_similarity(qv, self.cross_matrix)[0]
+                for i in np.argsort(sims)[::-1][:8]:
+                    doc = self.cross_qa_docs[i]
+                    if doc["comp_id"] == cid:
+                        continue
+                    if sims[i] >= 0.12:
+                        cross_hits.append({**doc, "score": round(float(sims[i]), 3)})
+                    if len(cross_hits) >= 3:
+                        break
+
+            txt = f"{title}\n{body}"
+            top_intra = intra_hits[0]["score"] if intra_hits else 0.0
+            top_ann = ann_hits[0]["score"] if ann_hits else 0.0
+
+            if CONTRADICTION_C_PAT.search(txt):
+                route = "C_공고모순_누락"
+                route_label = "C · 공고 모순·오류 경보"
+                deflectable = False
+            elif ACTION_D1_PAT.search(txt):
+                route = "D1_운영진직접개입"
+                route_label = "D1 · 개별·시스템 직접 개입"
+                deflectable = False
+            elif HIGH_RISK_HUMAN_PAT.search(txt):
+                route = "D2a_유권해석_상황안내"
+                route_label = "D2-a · 자격·예외 확인 필요"
+                deflectable = False
+            elif top_intra >= 0.55:
+                route = "A_B_공고기반_기답변"
+                route_label = "A/B · 기답변 높은 일치 (즉시 해결 가능)"
+                deflectable = True
+            elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < 0.42:
+                route = "D2b_공고누락_보편규칙"
+                route_label = "D2-b · 공고 누락 (보편 규칙)"
+                deflectable = False
+            elif POLICY_CASE_D2A_PAT.search(txt) and top_ann < 0.42:
+                route = "D2a_유권해석_상황안내"
+                route_label = "D2-a · 공고 외 유권해석·상황 안내"
+                deflectable = False
+            elif top_intra >= 0.36 or top_ann >= 0.28:
+                route = "A_B_공고기반_기답변"
+                route_label = "A/B · 공고·기답변 기반 즉시 해결 가능"
+                deflectable = True
+            else:
+                if top_ann >= 0.20 or top_intra >= 0.24:
+                    route = "A_B_공고기반_기답변"
+                    route_label = "A/B · 공고·기답변 참고 가능"
+                    deflectable = True
+                else:
+                    route = "D2a_유권해석_상황안내"
+                    route_label = "D2-a · 공고 외 운영진 확인 (FAQ 후보)"
+                    deflectable = False
+
+            # Explicit storage/promotion decision policy for human-answered questions
+            similar_unans_cnt = sum(
+                1
+                for h in intra_hits
+                if h["score"] >= 0.18
+            )
+            if route == "D1_운영진직접개입":
+                storage_policy = {
+                    "target": "none",
+                    "label": "저장 기준: 개별 처리만 (공고/FAQ 미반영)",
+                    "reason": "특정 팀/계정의 상태 변경이나 오류 확인은 1회성 개별 조치이므로 공고·FAQ에 올리지 않습니다. (단, 보편 절차 안내는 익명 FAQ 선택 가능)",
+                }
+            elif route in ("D2b_공고누락_보편규칙", "C_공고모순_누락"):
+                storage_policy = {
+                    "target": "announcement_and_faq",
+                    "label": "저장 기준: 공고 본문 직접 수정 + FAQ 동시 반영",
+                    "reason": "모든 참가자에게 일괄 적용되는 자격·분량·평가·제출 규격 누락 또는 모순이므로 공고 원문을 반드시 함께 갱신해야 후속 질문을 막을 수 있습니다.",
+                }
+            elif route == "D2a_유권해석_상황안내":
+                storage_policy = {
+                    "target": "faq",
+                    "label": "저장 기준: 자주 묻는 질문(FAQ) 저장 (반복 2회↑ 시 공고 승격)",
+                    "reason": "특정 기법 허용 여부, 일시적 채점 지연, 권장 가이드 등 상황성 판단은 공고 본문을 흔들지 않고 FAQ에 우선 축적합니다."
+                    + (" (유사 질문 누적 감지 → 공고 반영도 검토 권장)" if similar_unans_cnt >= 1 else ""),
+                }
+            else:
+                storage_policy = {
+                    "target": "none",
+                    "label": "저장 기준: 이미 공고·FAQ에 존재 (Pre-flight 차단)",
+                    "reason": "기존 공고 또는 FAQ 근거로 이미 답변 가능한 중복 질문입니다.",
+                }
+
+            required_slots: list[dict[str, str]] = []
+            if route == "D1_운영진직접개입":
+                if re.search(r"제출|채점|오류|에러|대기|파일|csv|zip", txt, re.I):
+                    required_slots.extend([
+                        {"key": "team_name", "label": "참가 팀명 (또는 개인 닉네임)"},
+                        {"key": "submission_detail", "label": "제출 파일명/시각 및 오류 메시지"},
+                    ])
+                elif re.search(r"팀\s*병합|팀원|누락|잠금", txt, re.I):
+                    required_slots.extend([
+                        {"key": "team_name", "label": "현재 팀명 및 팀장 닉네임"},
+                        {"key": "member_info", "label": "병합/변경 대상 팀원 닉네임"},
+                    ])
+                elif re.search(r"인증서|수료증|확인서|미취업|재학|졸업|자격", txt, re.I):
+                    required_slots.append({"key": "eligibility_context", "label": "참가자 닉네임 및 확인 필요한 기준(예: 졸업일/제출 여부)"})
+                else:
+                    required_slots.append({"key": "account_or_detail", "label": "접수 확인용 닉네임 / 상세 내용"})
+
+            draft = self._build_draft(route, ann_hits, intra_hits, cross_hits, slots)
+            patch_suggestion = self._suggest_patch(route, title, body, comp)
+            return {
+                "route": route,
+                "route_label": route_label,
+                "deflectable": deflectable,
+                "ai_answer_eligible": route == "A_B_공고기반_기답변" and deflectable,
+                "storage_policy": storage_policy,
+                "ann_hits": ann_hits,
+                "intra_hits": intra_hits,
+                "cross_hits": cross_hits,
+                "required_slots": required_slots,
+                "draft_reply": draft,
+                "patch_suggestion": patch_suggestion,
+            }
+
+    def _build_draft(
+        self,
+        route: str,
+        ann_hits: list[dict[str, Any]],
+        intra_hits: list[dict[str, Any]],
+        cross_hits: list[dict[str, Any]],
+        slots: dict[str, Any] | None,
+    ) -> str:
+        if route == "A_B_공고기반_기답변":
+            if intra_hits and intra_hits[0]["score"] >= 0.22:
+                return (
+                    f"안녕하세요, 데이콘입니다.\n"
+                    f"기존 공지 및 Q&A 안내와 동일하게 안내드립니다.\n\n"
+                    f"{intra_hits[0]['answer']}"
+                )
+            if ann_hits:
+                return (
+                    f"안녕하세요, 데이콘입니다.\n"
+                    f"대회 공고 [{ann_hits[0]['section']}] 항목을 기준으로 안내드립니다.\n\n"
+                    f"\"{ann_hits[0]['text'][:260]}\"\n\n"
+                    f"추가 확인이 필요하시면 답글 부탁드립니다."
+                )
+        if route == "D1_운영진직접개입":
+            slot_line = ""
+            if slots:
+                filled = [f"{k}: {v}" for k, v in slots.items() if v]
+                if filled:
+                    slot_line = f"\n(접수 정보 확인: {', '.join(filled)})"
+            return (
+                f"안녕하세요, 데이콘입니다.{slot_line}\n"
+                f"요청하신 사항 확인 후 시스템 처리(채점 대기열/제출 형식/권한·발급 확인)를 도와드리겠습니다. "
+                f"개별 계정 확인이 필요한 경우 dacon@dacon.io 메일로도 연계 안내됩니다."
+            )
+        if route == "C_공고모순_누락":
+            return (
+                "안녕하세요, 데이콘입니다.\n"
+                "공고 및 배포 자료 안내에 혼선을 드려 죄송합니다. 확인된 사항을 명확히 안내드리며, "
+                "동일한 혼선이 발생하지 않도록 공고 본문과 상단 실시간 FAQ에도 즉시 반영하겠습니다."
+            )
+        if cross_hits:
+            return (
+                f"안녕하세요, 데이콘입니다.\n"
+                f"[참고: 과거 '{cross_hits[0]['comp_title'][:28]}' 선례 기준 초안]\n"
+                f"{cross_hits[0]['answer']}"
+            )
+        return "안녕하세요, 데이콘입니다.\n문의주신 사항은 대회 운영 정책 및 주최측 확인을 거쳐 답변드립니다."
+
+    def _suggest_patch(
+        self, route: str, title: str, body: str, comp: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        if route not in ("C_공고모순_누락", "D2b_공고누락_보편규칙", "D2a_유권해석_상황안내"):
+            return None
+        txt = f"{title}\n{body}"
+        if re.search(r"Private|최종\s*선택|연습\s*대회", txt, re.I):
+            sec = "evaluationCriteria"
+            old = str(comp["sections"].get(sec) or "")[:180]
+            add = "\n• [Q&A 반영] 최종 선택 제출물 외 미선택 제출물의 Private 점수는 별도 제공되지 않습니다."
+        elif re.search(r"증강|가상\s*데이터|합성\s*데이터|외부\s*데이터|LLM|사전\s*학습|weight", txt, re.I):
+            sec = "dataDescription"
+            old = str(comp["sections"].get(sec) or "")[:180]
+            add = "\n• [Q&A 반영] 제공 train 데이터 기반 증강 및 적법한 사전학습 모델 활용이 가능하나, 코드 검증 시 전처리~학습~추론 전체 코드를 제출해야 합니다."
+        elif re.search(r"표지|부록|페이지|분량|양식|HWP", txt, re.I):
+            sec = "rules"
+            old = str(comp["sections"].get(sec) or "")[:180]
+            add = "\n• [Q&A 반영] 보고서/기획서 분량 제한은 표지 및 부록을 제외한 본문 기준이며, 필수 평가 항목을 유지하는 범위 내 서식 조정이 가능합니다."
+        else:
+            sec = "rules"
+            old = str(comp["sections"].get(sec) or "")[:180]
+            add = f"\n• [Q&A 반영] '{title[:40]}' 관련 운영 기준이 실시간 FAQ에 추가되었습니다."
+        return {"section_key": sec, "old_preview": old, "addition": add.strip()}
+
+    def apply_lint_fix(self, cid: str, fix: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            comp = self.competitions[cid]
+            if fix.get("meta_patch"):
+                comp["meta"].update(fix["meta_patch"])
+            if fix.get("section_patch"):
+                for k, v in fix["section_patch"].items():
+                    comp["sections"][k] = v
+            self._rebuild_comp_index(cid)
+            return self.get_competition(cid)  # type: ignore[return-value]
+
+    def submit_question(
+        self,
+        cid: str,
+        title: str,
+        body: str,
+        author: str = "참가팀_데모",
+        slots: dict[str, Any] | None = None,
+        auto_answer: bool = True,
+        bot_reply_text: str | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            comp = self.competitions[cid]
+            analysis = self.analyze_question(cid, title, body, slots)
+            post_id = f"live_{uuid.uuid4().hex[:8]}"
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            replies: list[dict[str, Any]] = []
+            status = "unanswered"
+
+            if auto_answer and analysis.get("ai_answer_eligible"):
+                cite_parts = []
+                if analysis["ann_hits"]:
+                    cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
+                if analysis["intra_hits"]:
+                    cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
+                cite_str = " · ".join(cite_parts) or "대회 공고"
+                body_answer = (bot_reply_text or "").strip() or analysis["draft_reply"]
+                bot_text = (
+                    f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
+                    f"{body_answer}\n\n"
+                    f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                )
+                replies.append(
+                    {
+                        "id": f"bot_{uuid.uuid4().hex[:8]}",
+                        "author": "DACON AI 봇",
+                        "is_staff": False,
+                        "is_ai_bot": True,
+                        "is_spam": False,
+                        "badge": "AI 봇 자동 답변 (공고·FAQ 근거)",
+                        "time": now,
+                        "text": bot_text,
+                    }
+                )
+                status = "ai_answered"
+
+            post = {
+                "id": post_id,
+                "title": title,
+                "body": body,
+                "author": author or "참가팀_데모",
+                "created_at": now,
+                "views": 1,
+                "bucket": "qa",
+                "route": analysis["route"],
+                "status": status,
+                "replies": replies,
+                "faq_synced": False,
+                "slots": slots or {},
+            }
+            comp["posts"].insert(0, post)
+            return {"post_id": post_id, "auto_answered": status == "ai_answered", "analysis": analysis}
+
+    def approve_triage(
+        self,
+        cid: str,
+        post_id: str,
+        reply_text: str,
+        sync_faq: bool = True,
+        apply_patch: bool = False,
+        patch_section: str | None = None,
+        patch_addition: str | None = None,
+        mail_handoff_note: bool = False,
+    ) -> dict[str, Any]:
+        with self._lock:
+            comp = self.competitions[cid]
+            post = next((p for p in comp["posts"] if p["id"] == post_id), None)
+            if not post:
+                raise KeyError(f"Post not found: {post_id}")
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            final_reply = reply_text.strip()
+            if mail_handoff_note and "메일" not in final_reply:
+                final_reply = f"{final_reply}\n(개별 확인 사항은 메일 안내 완료 / 핵심 기준은 게시판 FAQ에 공개 반영됨)"
+            post["replies"].append(
+                {
+                    "id": f"rep_{uuid.uuid4().hex[:8]}",
+                    "author": "DACON.GM (에이전트 승인)",
+                    "is_staff": True,
+                    "is_spam": False,
+                    "badge": "운영진 공식 확정",
+                    "time": now,
+                    "text": final_reply,
+                }
+            )
+            post["status"] = "answered"
+
+            if sync_faq:
+                post["faq_synced"] = True
+                comp["live_faqs"].insert(
+                    0,
+                    {
+                        "id": f"faq_{post_id}",
+                        "question": post["title"],
+                        "answer": final_reply[:340],
+                        "source_post_id": post_id,
+                        "updated_at": now,
+                    },
+                )
+
+            if apply_patch and patch_section and patch_addition:
+                cur = str(comp["sections"].get(patch_section) or "")
+                if patch_addition not in cur:
+                    comp["sections"][patch_section] = (cur + "\n" + patch_addition).strip()
+                comp["rule_updates"].insert(
+                    0,
+                    {
+                        "section_key": patch_section,
+                        "source_post_id": post_id,
+                        "text": patch_addition,
+                        "updated_at": now,
+                    },
+                )
+
+            self._rebuild_comp_index(cid)
+            return self.get_competition(cid)  # type: ignore[return-value]
+
+    def attach_ai_triage_result(
+        self,
+        cid: str,
+        post_id: str,
+        analysis: dict[str, Any],
+        ai_reply_text: str | None = None,
+        auto_post_if_eligible: bool = False,
+    ) -> dict[str, Any]:
+        """Cache AI copilot analysis on an existing post and optionally post grounded AI auto-reply."""
+        with self._lock:
+            comp = self.competitions[cid]
+            post = next((p for p in comp["posts"] if p["id"] == post_id), None)
+            if not post:
+                raise KeyError(f"Post not found: {post_id}")
+            post["copilot"] = analysis
+            post["route"] = analysis.get("route") or post.get("route")
+            posted = False
+            if (
+                auto_post_if_eligible
+                and analysis.get("ai_answer_eligible")
+                and post.get("status") not in ("answered", "ai_answered")
+            ):
+                now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                cite_parts = []
+                if analysis.get("ann_hits"):
+                    cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
+                if analysis.get("intra_hits"):
+                    cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
+                cite_str = " · ".join(cite_parts) or "대회 공고"
+                body_answer = (ai_reply_text or "").strip() or analysis.get("draft_reply", "")
+                post["replies"].append(
+                    {
+                        "id": f"bot_{uuid.uuid4().hex[:8]}",
+                        "author": "DACON AI 봇",
+                        "is_staff": False,
+                        "is_ai_bot": True,
+                        "is_spam": False,
+                        "badge": "AI 봇 자동 답변 (공고·FAQ 근거)",
+                        "time": now,
+                        "text": (
+                            f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
+                            f"{body_answer}\n\n"
+                            f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                        ),
+                    }
+                )
+                post["status"] = "ai_answered"
+                posted = True
+            return {"post_id": post_id, "route": post["route"], "auto_answered": posted}
+
+    def create_custom_competition(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Register an organizer's new draft competition in memory for live lint, AI audit, and Q&A testing."""
+        def _int_or(val: Any, default: int) -> int:
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return default
+
+        with self._lock:
+            cid = f"custom:{uuid.uuid4().hex[:8]}"
+            title = str(payload.get("title") or "새 대회 공고 초안").strip()
+            meta_in = payload.get("meta") or {}
+            sections_in = payload.get("sections") or {}
+            meta = {
+                "organizer": str(meta_in.get("organizer") or "직접 작성 운영진"),
+                "submissionType": str(meta_in.get("submissionType") or "CODE"),
+                "evaluationStandard": str(meta_in.get("evaluationStandard") or "CODE"),
+                "maxTeamSize": _int_or(meta_in.get("maxTeamSize"), 4),
+                "maxSubmitPerDay": _int_or(meta_in.get("maxSubmitPerDay"), 5),
+                "numFinalSub": _int_or(meta_in.get("numFinalSub"), 1),
+                "endDate": str(meta_in.get("endDate") or "2026-12-31"),
+                "participantCount": 0,
+                "mergeDeadline": str(meta_in.get("mergeDeadline") or ""),
+            }
+            sections = {
+                "description": str(sections_in.get("description") or "").strip(),
+                "rules": str(sections_in.get("rules") or "").strip(),
+                "evaluationCriteria": str(sections_in.get("evaluationCriteria") or "").strip(),
+                "schedule": str(sections_in.get("schedule") or "").strip(),
+                "prizeDescription": str(sections_in.get("prizeDescription") or "").strip(),
+                "dataDescription": str(sections_in.get("dataDescription") or "").strip(),
+                "agreement": str(sections_in.get("agreement") or "").strip(),
+            }
+            comp = {
+                "id": cid,
+                "platform": "dacon",
+                "slug": cid.replace(":", "-"),
+                "status": "draft",
+                "title": title,
+                "url": "#",
+                "meta": meta,
+                "sections": sections,
+                "posts": [],
+                "live_faqs": [],
+                "rule_updates": [],
+                "post_launch_edits": [],
+                "summary": {
+                    "total_posts": 0,
+                    "qa_count": 0,
+                    "unanswered_count": 0,
+                    "noise_count": 0,
+                },
+            }
+            self.competitions[cid] = comp
+            self.ordered_ids.insert(0, cid)
+            self._initial_snapshot[cid] = deepcopy(comp)
+            self._rebuild_comp_index(cid)
+            return self.get_competition(cid)  # type: ignore[return-value]
+
+    def reset_competition(self, cid: str) -> dict[str, Any]:
+        with self._lock:
+            if cid in self._initial_snapshot:
+                self.competitions[cid] = deepcopy(self._initial_snapshot[cid])
+                self._rebuild_comp_index(cid)
+            return self.get_competition(cid)  # type: ignore[return-value]

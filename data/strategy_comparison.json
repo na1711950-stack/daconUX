@@ -1,0 +1,100 @@
+{
+  "team_recruitment": {
+    "total_raids": 2367,
+    "status_counts": {
+      "recruiting": 175,
+      "completed": 2192
+    },
+    "completed_is_mostly_auto_closed": {
+      "completed_total": 2192,
+      "completed_in_closed_hackathons": 1829,
+      "completed_still_1_member": 704,
+      "completed_max2p_but_1_member_failed": 105
+    },
+    "private_vs_public": {
+      "private_count": 1589,
+      "private_pct": 67.1,
+      "private_m2_count": 1158,
+      "private_m2_formed_2p": 1082,
+      "public_count": 778,
+      "public_pct": 32.9,
+      "public_solo_max1": 277,
+      "public_m2_total": 501
+    },
+    "public_m2_segmentation": {
+      "explicit_recruit_posts": 19,
+      "explicit_recruit_pct_of_all_raids": 0.8,
+      "explicit_success_2p": 10,
+      "explicit_success_pct": 52.6,
+      "explicit_full_100pct": 8,
+      "explicit_fail_1_member": 9,
+      "silent_m2_cur1_likely_failed_recruit": 41,
+      "broad_open_attempt_total": 60,
+      "broad_open_attempt_pct_of_all_raids": 2.53,
+      "broad_open_success_pct": 16.7,
+      "silent_m2_cur2p_mostly_preformed_public": 441,
+      "applicationCount_gt0_across_all_raids": 54
+    },
+    "other_channels": {
+      "adventurers_pool_total": 63,
+      "adventurers_award_bio": 8,
+      "adventurers_beginner_bio": 11,
+      "community_recruit_dir_posts": 7,
+      "community_recruit_dir_with_comments": 1,
+      "dacon_board_recruit_posts": 19,
+      "dacon_board_recruit_with_replies": 13
+    }
+  },
+  "other_opportunities": {
+    "qa_and_operations_hitl": {
+      "clean_qa_total": 486,
+      "unanswered_or_peer_only": 102,
+      "unanswered_or_peer_only_pct": 21.0,
+      "intra_comp_duplicate_pairs": 235,
+      "notice_update_after_reply_cases": 65,
+      "routing_counts": {
+        "D1_운영진직접개입_시스템_개별처리": 106,
+        "A_B_공고기반_또는_중복FAQ": 296,
+        "D2_공고외_정책판단_직접답변": 67,
+        "C_공고모순_모호_누락": 17
+      },
+      "dacon_post_launch_rule_edits": {
+        "description_m_time": 13,
+        "rule_m_time": 13,
+        "evaluation_rule_m_time": 13,
+        "agreement_m_time": 10,
+        "schedule_m_time": 11,
+        "prize_text_m_time": 10,
+        "data_explain_m_time": 12
+      },
+      "auto_detected_mismatches": {
+        "team_size_mismatch": 5,
+        "end_date_mismatch": 1
+      }
+    },
+    "hackathon_submission_funnel": {
+      "dev_idea_hackathons_count": 22,
+      "total_participants": 7998,
+      "total_submissions": 4251,
+      "total_draft_only": 240,
+      "submission_per_participant_pct": 53.2,
+      "human_in_the_loop_current": {
+        "participants": 553,
+        "submissions": 159,
+        "drafts": 17
+      }
+    },
+    "community_and_showcase_ugc": {
+      "community_total_posts": 2999,
+      "official_bot_posts": 2921,
+      "official_bot_pct": 97.4,
+      "real_user_posts": 78,
+      "real_user_pct": 2.6,
+      "posts_with_comments": 67,
+      "posts_with_comments_pct": 2.2,
+      "showcases_total": 8,
+      "learning_tracks_total": 100,
+      "learning_tracks_by_top_admin": 98
+    }
+  }
+}

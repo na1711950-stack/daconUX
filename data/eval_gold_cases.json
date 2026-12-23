@@ -1,0 +1,36 @@
+[
+  {"comp_id": "dacon:236771", "post_id": "418443", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "Public 평가 비율 문의"},
+  {"comp_id": "dacon:236754", "post_id": "417239", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "평가 데이터셋 갯수 문의"},
+  {"comp_id": "dacon:236647", "post_id": "416065", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "Test 데이터 학습 불가 규정"},
+  {"comp_id": "dacon:236624", "post_id": "415637", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "예선 서류 제출 마감일"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "38ad9f11-4a48-4e48-89cf-98370bb11bcb", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "팀 명수 제한 5인"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "540f1a23-2203-469b-b996-e7c45818c568", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "참가 자격 조건"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "93f48335-8a4f-4e18-9a13-70bd06d7ecb3", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "기획서 양식·분량 중복 질문"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "9265be4f-9c99-4d64-8030-1854828d43f8", "expected_route": "A_B_공고기반_기답변", "expected_storage": "none", "note": "기획서 PDF 10p 해석 중복 질문"},
+
+  {"comp_id": "dacon:236771", "post_id": "418617", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "본선 자료 개별 메일 발급"},
+  {"comp_id": "dacon:236771", "post_id": "418499", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "채점 서버 대기 지연 문의"},
+  {"comp_id": "dacon:236753", "post_id": "417884", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "제출 서버 업로드 오류"},
+  {"comp_id": "dacon:236753", "post_id": "417309", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "8시간 채점 멈춤 오류"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "bc21e193-065b-49ef-bcbe-59a20cb8a621", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "팀 잠금 이슈"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "f9b0e6d9-398e-4dc1-989d-2ca918b0a47d", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "인증번호 SMS 미수신"},
+  {"comp_id": "daker:jeju-ai-bigdata-agent-challenge", "post_id": "28086d1c-378b-4a28-8e22-1f726d56e34c", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "제출 취소 재제출 요청"},
+  {"comp_id": "daker:2026-finance-ai-challenge", "post_id": "f027f529-ee91-415e-b491-b7ec803123ca", "expected_route": "D1_운영진직접개입", "expected_storage": "none", "note": "임시저장 전환 요청"},
+
+  {"comp_id": "dacon:236771", "post_id": "418501", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "LLM 데이터 증강 허용 여부"},
+  {"comp_id": "dacon:236771", "post_id": "418490", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "취업 포트폴리오 공개 범위"},
+  {"comp_id": "dacon:236754", "post_id": "417286", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "로컬 mlx 테스트 후 제출 가능 여부"},
+  {"comp_id": "dacon:236753", "post_id": "417810", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "AI Hub 내국인 한정 데이터 외부데이터 허용 여부"},
+  {"comp_id": "dacon:236647", "post_id": "415886", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "Track1/Track2 동시 참여·수상 여부"},
+  {"comp_id": "daker:2026-finance-ai-challenge", "post_id": "d710adee-e291-4528-bad9-0167cc2f5cbe", "expected_route": "D2a_유권해석_상황안내", "expected_storage": "faq", "note": "가상 데이터 활용 허용 여부"},
+
+  {"comp_id": "dacon:236771", "post_id": "418616", "expected_route": "D2b_공고누락_보편규칙", "expected_storage": "announcement_and_faq", "note": "미선택 제출물 Private 점수 공개 여부"},
+  {"comp_id": "dacon:236771", "post_id": "418467", "expected_route": "D2b_공고누락_보편규칙", "expected_storage": "announcement_and_faq", "note": "졸업 후 3년 이내 계산 기준일"},
+  {"comp_id": "dacon:236753", "post_id": "418120", "expected_route": "D2b_공고누락_보편규칙", "expected_storage": "announcement_and_faq", "note": "2차 보고서 양식 변경 기준"},
+  {"comp_id": "dacon:236647", "post_id": "416209", "expected_route": "D2b_공고누락_보편규칙", "expected_storage": "announcement_and_faq", "note": "사전학습 weight 포함 재현 범위"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "9c935931-e7bc-4c11-9870-efbef5f2584b", "expected_route": "D2b_공고누락_보편규칙", "expected_storage": "announcement_and_faq", "note": "기획서 10p 분량 표지·Summary 포함 기준 최초 질의"},
+
+  {"comp_id": "dacon:236754", "post_id": "417853", "expected_route": "C_공고모순_누락", "expected_storage": "announcement_and_faq", "note": "법령 패키지 고시금액 누락 제보"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "30acf040-a4df-4708-ad30-15d5ca20a3a5", "expected_route": "C_공고모순_누락", "expected_storage": "announcement_and_faq", "note": "예선 탈락자 화면에 제출 타이머 계속 노출"},
+  {"comp_id": "daker:kic-ai-agent-competition", "post_id": "242202c1-0421-43d7-b90b-17b2aaec23b6", "expected_route": "C_공고모순_누락", "expected_storage": "announcement_and_faq", "note": "알고리즘 대회 공통규정(R/Python만)과 웹 데모(JS/TS) 상충"}
+]

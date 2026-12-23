@@ -1,0 +1,174 @@
+"""End-to-end tests for qa_engine and Starlette API endpoints prioritized on real Dacon.io competitions."""
+
+from __future__ import annotations
+
+from starlette.testclient import TestClient
+
+from app import app
+
+
+def run_tests() -> None:
+    client = TestClient(app)
+
+    r = client.get("/")
+    assert r.status_code == 200 and "Dacon · Daker Q&A Agent Desk" in r.text
+
+    comps = client.get("/api/competitions").json()["competitions"]
+    assert comps[0]["id"] == "dacon:236771", f"Expected Dacon flagship first, got {comps[0]['id']}"
+    by_id = {c["id"]: c for c in comps}
+
+    # 1. Real Dacon.io contradiction detection (no false positives on 236754/236753/236749)
+    assert by_id["dacon:236771"]["lint_errors"] >= 1, "236771 daily submit mismatch (10 vs 5) should be detected"
+    assert by_id["dacon:236548"]["lint_errors"] >= 1, "236548 team size mismatch (3 vs 4) should be detected"
+    assert by_id["dacon:236336"]["lint_errors"] >= 1, "236336 end date mismatch should be detected"
+    assert by_id["dacon:236253"]["lint_errors"] >= 1, "236253 team size mismatch (5 vs 2) should be detected"
+    assert by_id["dacon:236754"]["lint_errors"] == 0, "236754 should not false-positive on '현재 소속 기재'"
+    assert by_id["daker:jeju-ai-bigdata-agent-challenge"]["lint_errors"] >= 1, "Jeju IP conflict should still be detected"
+
+    # 2. Apply one-click linter fix + Pre-publish question prevention on Dacon 236771
+    comp_771 = client.get("/api/competitions/dacon:236771").json()
+    assert len(comp_771["lint"]["predicted_questions"]) >= 1
+    daily_issue = next(i for i in comp_771["lint"]["issues"] if i["id"] == "daily_submit_mismatch")
+    fixed = client.post("/api/competitions/dacon:236771/apply-lint-fix", json={"fix": daily_issue["fix"]}).json()
+    assert fixed["meta"]["maxSubmitPerDay"] == 5
+    assert fixed["lint"]["error_count"] == 0
+    prevented = client.post(
+        "/api/competitions/dacon:236771/apply-lint-fix",
+        json={"fix": fixed["lint"]["apply_all_warnings_fix"]},
+    ).json()
+    assert prevented["lint"]["warning_count"] == 0
+    client.post("/api/competitions/dacon:236771/reset")
+
+    # 3. Pre-flight RAG match on real Dacon 236771 Q&As
+    pf = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?", "body": ""},
+    ).json()
+    assert pf["route"] == "A_B_공고기반_기답변"
+    assert pf["deflectable"] is True
+    assert any("Private" in h["title"] or "Private" in h["answer"] for h in pf["intra_hits"])
+
+    # 4. Human-answered sub-type split: D1 (none) vs D2-a (faq) vs D2-b (announcement_and_faq)
+    pf_d1 = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "채점 대기 시간이 길고 submission 파일 오류가 발생합니다", "body": ""},
+    ).json()
+    assert pf_d1["route"] == "D1_운영진직접개입"
+    assert pf_d1["storage_policy"]["target"] == "none"
+    assert len(pf_d1["required_slots"]) >= 1
+
+    pf_d2a = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "상용 유료 API 호출과 자체 합성 데이터를 결합해도 감점이 없나요?", "body": ""},
+    ).json()
+    assert pf_d2a["route"] == "D2a_유권해석_상황안내"
+    assert pf_d2a["storage_policy"]["target"] == "faq"
+
+    pf_d2b = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "2차 평가 보고서 양식 변경과 표지·부록 페이지 분량 계산 기준이 어떻게 되나요?", "body": ""},
+    ).json()
+    assert pf_d2b["route"] == "D2b_공고누락_보편규칙"
+    assert pf_d2b["storage_policy"]["target"] == "announcement_and_faq"
+
+    # 5. AI bot auto-answering for announcement-grounded A/B questions (even if participant skips reading)
+    auto_sub = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={
+            "title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?",
+            "body": "공고가 길어서 못 찾았는데 확인 부탁드립니다.",
+            "author": "깜빡참가자",
+            "auto_answer": True,
+        },
+    ).json()
+    assert auto_sub["submitted"]["auto_answered"] is True
+    bot_post = next(p for p in auto_sub["competition"]["posts"] if p["id"] == auto_sub["submitted"]["post_id"])
+    assert bot_post["status"] == "ai_answered"
+    assert len(bot_post["replies"]) == 1 and bot_post["replies"][0]["is_ai_bot"] is True
+
+    # 6. Full HITL loop on Dacon 236771: Submit novel D2-a question -> NO AI hallucination -> Host Approve + Patch Diff -> Re-indexed RAG
+    sub = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={
+            "title": "상용 유료 API 호출과 자체 합성 데이터를 결합해도 평가 감점이 없나요?",
+            "body": "추론 시 유료 상용 API와 자체 합성 데이터를 함께 사용해도 규정상 불이익이나 예외 처리가 필요한지 궁금합니다.",
+            "author": "데이콘참가자",
+            "auto_answer": True,
+        },
+    ).json()
+    assert sub["submitted"]["auto_answered"] is False, "D2-a must wait for human organizer"
+    qid = sub["submitted"]["post_id"]
+    patch = sub["submitted"]["analysis"]["patch_suggestion"]
+    assert patch is not None
+
+    approved = client.post(
+        f"/api/competitions/dacon:236771/triage/{qid}/approve",
+        json={
+            "reply_text": "유료 상용 API 및 자체 합성 데이터 활용 가능하나, 코드 검증 시 재현 가능한 실행 환경과 출처를 제출해야 합니다.",
+            "sync_faq": True,
+            "apply_patch": True,
+            "patch_section": patch["section_key"],
+            "patch_addition": patch["addition"],
+        },
+    ).json()
+    assert any(u["source_post_id"] == qid for u in approved["rule_updates"])
+    assert any(f["source_post_id"] == qid for f in approved["live_faqs"])
+
+    pf_after = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "상용 유료 API와 합성 데이터 결합 시 감점 여부", "body": ""},
+    ).json()
+    assert pf_after["deflectable"] is True
+    assert any("유료" in h["title"] or "합성" in h["answer"] for h in pf_after["intra_hits"])
+
+    client.post("/api/competitions/dacon:236771/reset")
+
+    # 7. AI Agent endpoints (test grounded safety + configuration + host audit + batch triage)
+    ag_status = client.get("/api/agent/status")
+    assert ag_status.status_code == 200 and "active_provider" in ag_status.json()
+
+    cfg_g = client.post("/api/agent/config", json={"provider": "grounded"}).json()
+    assert cfg_g["active_provider"] == "grounded"
+
+    ask_ok = client.post(
+        "/api/competitions/dacon:236771/agent/ask",
+        json={"title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?", "body": ""},
+    ).json()
+    assert ask_ok["agent"]["can_auto_answer"] is True
+    assert len(ask_ok["agent"]["steps"]) >= 3
+
+    ask_esc = client.post(
+        "/api/competitions/dacon:236771/agent/ask",
+        json={"title": "채점 대기 시간이 길고 submission 파일 오류가 발생합니다", "body": ""},
+    ).json()
+    assert ask_esc["agent"]["can_auto_answer"] is False
+    assert ask_esc["storage_policy"]["target"] == "none"
+
+    audit = client.post("/api/competitions/dacon:236771/agent/audit", json={}).json()
+    assert audit["lint"]["error_count"] >= 1 and len(audit["steps"]) >= 2
+
+    batch = client.post(
+        "/api/competitions/dacon:236771/agent/triage-batch",
+        json={"auto_answer_ab": True, "max_items": 4},
+    ).json()
+    assert batch["processed_count"] >= 1
+    client.post("/api/competitions/dacon:236771/reset")
+    client.post("/api/agent/config", json={"provider": "auto", "model": ""})
+
+    # 8. Custom new announcement draft endpoint
+    custom = client.post(
+        "/api/competitions/custom",
+        json={
+            "title": "테스트 신규 공고",
+            "meta": {"maxTeamSize": 4, "maxSubmitPerDay": 5},
+            "sections": {"rules": "팀 최대 인원: 3명\n1일 최대 제출 횟수: 10회"},
+        },
+    ).json()
+    assert custom["id"].startswith("custom:")
+    assert custom["lint"]["error_count"] >= 2, "Should detect both team size and daily submit mismatches"
+
+    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, custom draft & AI agent verified).")
+
+
+if __name__ == "__main__":
+    run_tests()

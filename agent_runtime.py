@@ -1,0 +1,618 @@
+"""Pluggable Guardrailed AI Agent runtime for Dacon/Daker Q&A & Announcement Auditing.
+
+Supports:
+1. Local Ollama HTTP server (auto-detected, default chat model e.g. llama3.1:latest)
+2. Gemini / OpenAI / Anthropic via environment variables or runtime session config
+3. Grounded deterministic synthesis fallback (zero network dependency, 100% safety)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from typing import Any
+
+import httpx
+
+from qa_engine import CompetitionHub, lint_announcement
+
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+PREFERRED_OLLAMA_ORDER = [
+    "llama3.1:latest",
+    "llama3.2:latest",
+    "qwen2.5-coder:7b",
+    "gemma4:26b-a4b-it-q4_K_M",
+]
+
+
+def _pick_default_ollama_model(models: list[str]) -> str | None:
+    chat_models = [m for m in models if "bge-" not in m.lower() and "embed" not in m.lower()]
+    if not chat_models:
+        return None
+    for pref in PREFERRED_OLLAMA_ORDER:
+        if pref in chat_models:
+            return pref
+    return chat_models[0]
+
+
+async def list_ollama_models() -> tuple[bool, list[str]]:
+    """Probe local Ollama daemon for available chat models."""
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            resp = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
+            if resp.status_code != 200:
+                return False, []
+            names = [m.get("name", "") for m in resp.json().get("models", []) if m.get("name")]
+            chat_names = [n for n in names if "bge-" not in n.lower() and "embed" not in n.lower()]
+            return True, chat_names
+    except Exception:
+        return False, []
+
+
+class AgentRuntime:
+    """Stateful session configuration + async LLM orchestration with deterministic guardrails."""
+
+    def __init__(self) -> None:
+        self.provider: str = "auto"  # auto | ollama | gemini | openai | anthropic | grounded
+        self.model: str = ""
+        self.api_keys: dict[str, str] = {}
+
+    def _effective_key(self, provider: str) -> str:
+        if self.api_keys.get(provider):
+            return self.api_keys[provider]
+        if provider == "gemini":
+            return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+        if provider == "openai":
+            return os.environ.get("OPENAI_API_KEY") or ""
+        if provider == "anthropic":
+            return os.environ.get("ANTHROPIC_API_KEY") or ""
+        return ""
+
+    async def get_status(self) -> dict[str, Any]:
+        ollama_ok, ollama_models = await list_ollama_models()
+        active_provider, active_model = await self._resolve_provider(ollama_ok, ollama_models)
+        return {
+            "configured_provider": self.provider,
+            "active_provider": active_provider,
+            "active_model": active_model,
+            "ollama_available": ollama_ok,
+            "ollama_models": ollama_models,
+            "keys": {
+                "gemini": bool(self._effective_key("gemini")),
+                "openai": bool(self._effective_key("openai")),
+                "anthropic": bool(self._effective_key("anthropic")),
+            },
+        }
+
+    async def configure(self, payload: dict[str, Any]) -> dict[str, Any]:
+        prov = str(payload.get("provider") or "auto").strip().lower()
+        if prov in {"auto", "ollama", "gemini", "openai", "anthropic", "grounded"}:
+            self.provider = prov
+        if "model" in payload and payload["model"] is not None:
+            self.model = str(payload["model"]).strip()
+        if payload.get("api_key") and prov in {"gemini", "openai", "anthropic"}:
+            self.api_keys[prov] = str(payload["api_key"]).strip()
+        return await self.get_status()
+
+    async def _resolve_provider(
+        self,
+        ollama_ok: bool | None = None,
+        ollama_models: list[str] | None = None,
+    ) -> tuple[str, str]:
+        if ollama_ok is None or ollama_models is None:
+            ollama_ok, ollama_models = await list_ollama_models()
+
+        if self.provider == "grounded":
+            return "grounded", "deterministic-rag"
+
+        if self.provider == "gemini" and self._effective_key("gemini"):
+            return "gemini", self.model or "gemini-2.5-flash"
+        if self.provider == "openai" and self._effective_key("openai"):
+            return "openai", self.model or "gpt-4o-mini"
+        if self.provider == "anthropic" and self._effective_key("anthropic"):
+            return "anthropic", self.model or "claude-3-5-sonnet-latest"
+        if self.provider == "ollama" and ollama_ok and ollama_models:
+            chosen = self.model if self.model in ollama_models else _pick_default_ollama_model(ollama_models)
+            return "ollama", chosen or ollama_models[0]
+
+        # Auto selection
+        if self._effective_key("gemini"):
+            return "gemini", self.model or "gemini-2.5-flash"
+        if self._effective_key("openai"):
+            return "openai", self.model or "gpt-4o-mini"
+        if self._effective_key("anthropic"):
+            return "anthropic", self.model or "claude-3-5-sonnet-latest"
+        if ollama_ok and ollama_models:
+            chosen = _pick_default_ollama_model(ollama_models)
+            return "ollama", chosen or ollama_models[0]
+        return "grounded", "deterministic-rag"
+
+    async def _generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int = 420,
+    ) -> dict[str, Any]:
+        provider, model = await self._resolve_provider()
+        t0 = time.perf_counter()
+        if provider == "grounded":
+            return {
+                "ok": False,
+                "text": "",
+                "provider": provider,
+                "model": model,
+                "latency_ms": 0,
+                "error": "grounded-only mode",
+            }
+        try:
+            if provider == "ollama":
+                req_body: dict[str, Any] = {
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "stream": False,
+                    "options": {"temperature": 0.2, "num_predict": max_tokens},
+                }
+                if any(tag in model.lower() for tag in ("gemma4", "qwen3", "deepseek-r1")):
+                    req_body["think"] = False
+                async with httpx.AsyncClient(timeout=35.0) as client:
+                    resp = await client.post(f"{OLLAMA_BASE_URL}/api/chat", json=req_body)
+                    resp.raise_for_status()
+                    data = resp.json()
+                    txt = str(data.get("message", {}).get("content") or "").strip()
+                    if not txt:
+                        raise RuntimeError("Empty content returned by Ollama")
+            elif provider == "gemini":
+                from google import genai
+                from google.genai import types
+
+                client = genai.Client(api_key=self._effective_key("gemini"))
+                resp = await client.aio.models.generate_content(
+                    model=model,
+                    contents=f"{system_prompt}\n\n{user_prompt}",
+                    config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=max_tokens),
+                )
+                txt = str(resp.text or "").strip()
+            elif provider == "openai":
+                from openai import AsyncOpenAI
+
+                client = AsyncOpenAI(api_key=self._effective_key("openai"))
+                resp = await client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.2,
+                    max_tokens=max_tokens,
+                )
+                txt = str(resp.choices[0].message.content or "").strip()
+            elif provider == "anthropic":
+                from anthropic import AsyncAnthropic
+
+                client = AsyncAnthropic(api_key=self._effective_key("anthropic"))
+                resp = await client.messages.create(
+                    model=model,
+                    system=system_prompt,
+                    messages=[{"role": "user", "content": user_prompt}],
+                    temperature=0.2,
+                    max_tokens=max_tokens,
+                )
+                txt = "".join(
+                    block.text for block in resp.content if getattr(block, "type", "") == "text"
+                ).strip()
+            else:
+                txt = ""
+
+            return {
+                "ok": bool(txt),
+                "text": txt,
+                "provider": provider,
+                "model": model,
+                "latency_ms": round((time.perf_counter() - t0) * 1000),
+                "error": None,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "text": "",
+                "provider": provider,
+                "model": model,
+                "latency_ms": round((time.perf_counter() - t0) * 1000),
+                "error": str(exc),
+            }
+
+    async def run_participant_agent(
+        self,
+        hub: CompetitionHub,
+        cid: str,
+        title: str,
+        body: str,
+        slots: dict[str, Any] | None = None,
+        allow_llm: bool = True,
+    ) -> dict[str, Any]:
+        """Run tool-assisted participant Q&A agent with explicit safety & storage guardrails."""
+        comp = hub.get_competition(cid)
+        if not comp:
+            raise KeyError(f"Competition not found: {cid}")
+
+        t0 = time.perf_counter()
+        analysis = hub.analyze_question(cid, title, body, slots)
+        steps: list[dict[str, Any]] = []
+
+        ann_count = len(analysis.get("ann_hits") or [])
+        intra_count = len(analysis.get("intra_hits") or [])
+        cross_count = len(analysis.get("cross_hits") or [])
+        top_ann = analysis["ann_hits"][0] if ann_count else None
+        top_intra = analysis["intra_hits"][0] if intra_count else None
+
+        steps.append(
+            {
+                "tool": "rag_search",
+                "title": "공고 본문 · 실시간 FAQ 검색",
+                "status": "done",
+                "detail": (
+                    f"공고 조항 {ann_count}건"
+                    + (f" (최고 일치 {round(top_ann['score']*100)}% · {top_ann['section']})" if top_ann else "")
+                    + f", 기존 답변/FAQ {intra_count}건"
+                    + (f" (최고 유사도 {round(top_intra['score']*100)}%)" if top_intra else "")
+                    + f", 타 대회 선례 {cross_count}건 탐색"
+                ),
+            }
+        )
+
+        route = analysis["route"]
+        sp = analysis["storage_policy"]
+        can_auto = bool(analysis.get("ai_answer_eligible"))
+        steps.append(
+            {
+                "tool": "safety_router",
+                "title": "질문 유형 · 할루시네이션 가드 판정",
+                "status": "ok" if can_auto else "escalate",
+                "detail": f"{analysis['route_label']} → {sp['label']}",
+            }
+        )
+
+        citations: list[dict[str, str]] = []
+        evidence_lines: list[str] = []
+        for h in (analysis.get("intra_hits") or [])[:2]:
+            citations.append({"kind": "faq_or_qa", "title": h["title"], "excerpt": h["answer"][:180]})
+            evidence_lines.append(f"[기답변/FAQ: {h['title']}]\n{h['answer']}")
+        for a in (analysis.get("ann_hits") or [])[:2]:
+            citations.append({"kind": "announcement", "title": a["section"], "excerpt": a["text"][:200]})
+            evidence_lines.append(f"[공고 원문 - {a['section']}]\n{a['text']}")
+
+        used_llm = False
+        llm_provider = "grounded"
+        llm_model = "deterministic-rag"
+        answer_text = ""
+
+        if can_auto:
+            if allow_llm and evidence_lines:
+                sys_prompt = (
+                    "당신은 데이콘(DACON)/데이커(DAKER) 대회 공식 공고 기반 Q&A AI 에이전트입니다.\n"
+                    "규칙:\n"
+                    "1. 반드시 아래 제공된 [공고 원문]과 [기답변/FAQ] 근거 안에 있는 내용만 사용해 한국어로 친절하고 간결하게 답변하세요.\n"
+                    "2. 근거에 없는 수치, 기한, 예외 허용 여부는 절대 추측하거나 지어내지 마세요.\n"
+                    "3. 답변 첫 부분이나 끝부분에 인용한 근거 섹션명(예: [규칙], [평가기준])을 짧게 명시하세요.\n"
+                    "4. 분량은 3~5문장으로 명확하게 작성하세요."
+                )
+                user_prompt = (
+                    f"대회명: {comp['title']}\n"
+                    f"질문 제목: {title}\n"
+                    f"질문 내용: {body or '(없음)'}\n\n"
+                    f"=== 검증된 근거 자료 ===\n" + "\n\n".join(evidence_lines)
+                )
+                gen = await self._generate(sys_prompt, user_prompt, max_tokens=360)
+                if gen["ok"]:
+                    used_llm = True
+                    llm_provider = gen["provider"]
+                    llm_model = gen["model"]
+                    answer_text = gen["text"]
+                    steps.append(
+                        {
+                            "tool": "llm_synthesis",
+                            "title": f"AI 답변 생성 완료 ({llm_provider} · {llm_model})",
+                            "status": "done",
+                            "detail": f"공고·FAQ 근거 {len(citations)}건을 바탕으로 {gen['latency_ms']}ms 만에 답변 합성 완료",
+                        }
+                    )
+                else:
+                    answer_text = analysis["draft_reply"]
+                    steps.append(
+                        {
+                            "tool": "grounded_fallback",
+                            "title": "근거 원문 기반 즉시 답변 작성",
+                            "status": "done",
+                            "detail": f"로컬/클라우드 LLM 미사용 또는 타임아웃({gen.get('error')})으로 검증된 원문 답변 사용",
+                        }
+                    )
+            else:
+                answer_text = analysis["draft_reply"]
+                steps.append(
+                    {
+                        "tool": "grounded_synthesis",
+                        "title": "공고·기답변 근거 답변 구성",
+                        "status": "done",
+                        "detail": "검증된 공고 조항 및 기존 공식 답변을 인용해 답변을 구성했습니다.",
+                    }
+                )
+        else:
+            # Human escalation — NEVER fabricate rule decisions!
+            req_slots = analysis.get("required_slots") or []
+            slot_names = ", ".join(s["label"] for s in req_slots)
+            if allow_llm:
+                sys_prompt = (
+                    "당신은 데이콘(DACON) Q&A 트리아지 에이전트입니다.\n"
+                    "이 질문은 AI가 임의로 확정 답변할 수 없는 사안(운영진 직접 확인/유권해석/공고누락/개별조치)입니다.\n"
+                    "규칙:\n"
+                    "1. 절대 질문의 허용 여부나 규정 결론을 임의로 단정 짓지 마세요.\n"
+                    "2. 왜 운영진 확인이 필요한지 2문장으로 명확히 안내하고,\n"
+                    "3. 답변 후 어디에 반영될 예정인지(FAQ 또는 공고 본문, 또는 개별 메일/조치)와 추가로 적어야 할 정보만 부드럽게 안내하세요."
+                )
+                user_prompt = (
+                    f"질문 제목: {title}\n질문 내용: {body}\n"
+                    f"분류: {analysis['route_label']}\n"
+                    f"처리/저장 기준: {sp['label']} ({sp['reason']})\n"
+                    f"필요 입력 정보: {slot_names or '없음'}"
+                )
+                gen = await self._generate(sys_prompt, user_prompt, max_tokens=260)
+                if gen["ok"]:
+                    used_llm = True
+                    llm_provider = gen["provider"]
+                    llm_model = gen["model"]
+                    answer_text = gen["text"]
+            if not answer_text:
+                slot_hint = f"\n• 함께 남겨주실 정보: {slot_names}" if slot_names else ""
+                answer_text = (
+                    f"이 문의는 AI가 임의로 판단할 수 없는 [{analysis['route_label']}] 사안으로 확인되었습니다.\n"
+                    f"{sp['reason']}{slot_hint}\n"
+                    f"아래 '운영진에게 질문 등록'을 누르시면 운영진 검토 큐에 근거·초안과 함께 바로 전달됩니다."
+                )
+            steps.append(
+                {
+                    "tool": "human_handoff",
+                    "title": "할루시네이션 차단 · 운영진 전달 준비",
+                    "status": "escalate",
+                    "detail": (
+                        f"AI 단독 답변 보류 ({route})"
+                        + (f" · 필수 슬롯 {len(req_slots)}개 요청" if req_slots else "")
+                        + (f" · {llm_model}" if used_llm else "")
+                    ),
+                }
+            )
+
+        return {
+            **analysis,
+            "agent": {
+                "provider": llm_provider,
+                "model": llm_model,
+                "used_llm": used_llm,
+                "latency_ms": round((time.perf_counter() - t0) * 1000),
+                "can_auto_answer": can_auto,
+                "answer_text": answer_text,
+                "citations": citations,
+                "steps": steps,
+            },
+        }
+
+    async def run_host_audit_agent(
+        self,
+        hub: CompetitionHub,
+        cid: str,
+        meta: dict[str, Any] | None = None,
+        sections: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Host Semantic Linter Agent: runs rule lint + optional deep LLM ambiguity audit."""
+        comp = hub.get_competition(cid)
+        if not comp:
+            raise KeyError(f"Competition not found: {cid}")
+        payload = {
+            "meta": {**(comp.get("meta") or {}), **(meta or {})},
+            "sections": {**(comp.get("sections") or {}), **(sections or {})},
+        }
+        t0 = time.perf_counter()
+        lint = lint_announcement(payload)
+
+        steps = [
+            {
+                "tool": "rule_linter",
+                "title": "시스템 기준값 × 본문 수치 교차 검사",
+                "status": "done",
+                "detail": f"치명 충돌 {lint['error_count']}건, 빈출 질문 예방 후보 {lint['warning_count']}건 감지 (점수 {lint['score']}점)",
+            }
+        ]
+
+        ai_findings: list[dict[str, Any]] = []
+        sec_excerpt = "\n\n".join(
+            f"[{k}]\n{str(payload['sections'].get(k) or '')[:700]}"
+            for k in ("rules", "evaluationCriteria", "dataDescription", "schedule")
+            if payload["sections"].get(k)
+        )
+        sys_prompt = (
+            "당신은 대회 공고 검수 AI 에이전트입니다.\n"
+            "운영진이 공고를 올리기 전에 참가자가 헷갈려 Q&A를 올릴 법한 애매한 표현이나 섹션 간 잠재 충돌 2가지를 찾아주세요.\n"
+            "반드시 아래 JSON 배열 형식으로만 응답하세요 (다른 말 금지):\n"
+            '[{"title":"짧은 이슈 제목","predicted_q":"예상되는 참가자 질문","section_key":"rules|evaluationCriteria|dataDescription|schedule","detail":"왜 문제가 되는지 한 문장","patch_addition":"• [추가 안내] 공고에 바로 덧붙일 명확한 한 문장"}]'
+        )
+        user_prompt = (
+            f"대회명: {comp['title']}\n"
+            f"시스템 설정: 최대팀원={payload['meta'].get('maxTeamSize')}, 일일제출={payload['meta'].get('maxSubmitPerDay')}, 종료일={payload['meta'].get('endDate')}\n\n"
+            f"=== 공고 주요 본문 ===\n{sec_excerpt[:2400]}"
+        )
+        gen = await self._generate(sys_prompt, user_prompt, max_tokens=480)
+        if gen["ok"]:
+            parsed = _extract_json_list(gen["text"])
+            for idx, item in enumerate(parsed[:3]):
+                sec_key = str(item.get("section_key") or "rules")
+                if sec_key not in {"rules", "evaluationCriteria", "dataDescription", "schedule", "agreement", "description"}:
+                    sec_key = "rules"
+                addition = str(item.get("patch_addition") or "").strip()
+                cur_sec_text = str(payload["sections"].get(sec_key) or "")
+                ai_findings.append(
+                    {
+                        "id": f"ai_audit_{idx}",
+                        "title": str(item.get("title") or "AI 감지 모호성"),
+                        "predicted_q": str(item.get("predicted_q") or ""),
+                        "section_key": sec_key,
+                        "detail": str(item.get("detail") or ""),
+                        "patch_addition": addition,
+                        "fix": {
+                            "label": f"[{sec_key}]에 AI 제안 문구 반영",
+                            "section_patch": {sec_key: (cur_sec_text + "\n" + addition).strip()} if addition else {},
+                        }
+                        if addition
+                        else None,
+                    }
+                )
+            steps.append(
+                {
+                    "tool": "semantic_audit",
+                    "title": f"AI 심층 문맥 감사 완료 ({gen['provider']} · {gen['model']})",
+                    "status": "done",
+                    "detail": f"규칙 엔진 외 잠재 질의/모호성 {len(ai_findings)}건 추가 발굴 ({gen['latency_ms']}ms)",
+                }
+            )
+        else:
+            steps.append(
+                {
+                    "tool": "semantic_audit_fallback",
+                    "title": "규칙 · 빈출 패턴 기반 진단 완료",
+                    "status": "done",
+                    "detail": f"1,445건 실측 빈출 Q&A 가드 {len(lint.get('predicted_questions') or [])}건 매칭 ({gen.get('error')})",
+                }
+            )
+
+        return {
+            "lint": lint,
+            "ai_findings": ai_findings,
+            "provider": gen["provider"],
+            "model": gen["model"],
+            "used_llm": bool(ai_findings),
+            "latency_ms": round((time.perf_counter() - t0) * 1000),
+            "steps": steps,
+        }
+
+    async def run_host_triage_assist(
+        self,
+        hub: CompetitionHub,
+        cid: str,
+        post_id: str,
+    ) -> dict[str, Any]:
+        """Generate natural host reply draft + storage recommendation for one Q&A post."""
+        comp = hub.get_competition(cid)
+        if not comp:
+            raise KeyError(f"Competition not found: {cid}")
+        post = next((p for p in comp["posts"] if p["id"] == post_id), None)
+        if not post:
+            raise KeyError(f"Post not found: {post_id}")
+
+        analysis = hub.analyze_question(cid, post["title"], post.get("body", ""), post.get("slots"))
+        ev_chunks: list[str] = []
+        for a in (analysis.get("ann_hits") or [])[:2]:
+            ev_chunks.append(f"[공고 {a['section']}]\n{a['text'][:350]}")
+        for h in (analysis.get("intra_hits") or [])[:2]:
+            ev_chunks.append(f"[기존 답변: {h['title']}]\n{h['answer'][:280]}")
+        for c in (analysis.get("cross_hits") or [])[:1]:
+            ev_chunks.append(f"[타 대회 선례 참고용: {c['comp_title']}]\nQ: {c['title']}\nA: {c['answer'][:240]}")
+
+        sys_prompt = (
+            "당신은 데이콘(DACON) 대회 운영진을 보조하는 Q&A 답변 초안 작성 AI입니다.\n"
+            "아래 질문, 분류 결과, 저장 정책, 근거 자료를 읽고 운영진이 바로 검토·승인할 수 있는 정중한 한국어 답변 초안을 작성하세요.\n"
+            "근거에 없는 사실은 임의로 확정하지 말고, 확인 필요 사항은 '[운영진 확인 필요: ...]' 형태로 표시하세요. 3~5문장으로 작성하세요."
+        )
+        user_prompt = (
+            f"질문 제목: {post['title']}\n질문 본문: {post.get('body') or '(없음)'}\n"
+            f"AI 분류: {analysis['route_label']}\n저장 기준: {analysis['storage_policy']['label']}\n\n"
+            + ("\n\n".join(ev_chunks) if ev_chunks else "직접 일치하는 공고 근거 없음")
+        )
+        gen = await self._generate(sys_prompt, user_prompt, max_tokens=360)
+        if gen["ok"]:
+            analysis["draft_reply"] = gen["text"]
+            analysis["ai_draft_meta"] = {"used_llm": True, "provider": gen["provider"], "model": gen["model"], "latency_ms": gen["latency_ms"]}
+        else:
+            analysis["ai_draft_meta"] = {"used_llm": False, "provider": "grounded", "model": "deterministic-rag", "latency_ms": 0}
+
+        hub.attach_ai_triage_result(cid, post_id, analysis, auto_post_if_eligible=False)
+        return analysis
+
+    async def run_host_batch_triage(
+        self,
+        hub: CompetitionHub,
+        cid: str,
+        auto_answer_ab: bool = True,
+        max_items: int = 8,
+    ) -> dict[str, Any]:
+        """Batch-process waiting Q&As: auto-answer grounded A/B items and prepare drafts/policies for human items."""
+        comp = hub.get_competition(cid)
+        if not comp:
+            raise KeyError(f"Competition not found: {cid}")
+
+        t0 = time.perf_counter()
+        pending = [
+            p for p in comp["posts"]
+            if p.get("bucket") == "qa" and p.get("status") not in ("answered", "ai_answered")
+        ][:max_items]
+
+        auto_answered_ids: list[str] = []
+        drafted_ids: list[str] = []
+        breakdown: dict[str, int] = {"auto_ab": 0, "d1_none": 0, "d2a_faq": 0, "d2b_c_ann_faq": 0}
+
+        for p in pending:
+            if auto_answer_ab:
+                res = await self.run_participant_agent(hub, cid, p["title"], p.get("body", ""), p.get("slots"), allow_llm=True)
+                target = res["storage_policy"]["target"]
+                if res["ai_answer_eligible"]:
+                    out = hub.attach_ai_triage_result(
+                        cid,
+                        p["id"],
+                        res,
+                        ai_reply_text=res["agent"]["answer_text"],
+                        auto_post_if_eligible=True,
+                    )
+                    if out["auto_answered"]:
+                        auto_answered_ids.append(p["id"])
+                        breakdown["auto_ab"] += 1
+                    continue
+            else:
+                res = hub.analyze_question(cid, p["title"], p.get("body", ""), p.get("slots"))
+                target = res["storage_policy"]["target"]
+
+            # Prepare copilot draft for human-needed items (limit expensive LLM drafts cleanly)
+            if len(drafted_ids) < 3:
+                await self.run_host_triage_assist(hub, cid, p["id"])
+            else:
+                hub.attach_ai_triage_result(cid, p["id"], res, auto_post_if_eligible=False)
+            drafted_ids.append(p["id"])
+            if target == "none":
+                breakdown["d1_none"] += 1
+            elif target == "faq":
+                breakdown["d2a_faq"] += 1
+            else:
+                breakdown["d2b_c_ann_faq"] += 1
+
+        return {
+            "processed_count": len(pending),
+            "auto_answered_count": len(auto_answered_ids),
+            "drafted_count": len(drafted_ids),
+            "auto_answered_ids": auto_answered_ids,
+            "drafted_ids": drafted_ids,
+            "breakdown": breakdown,
+            "latency_ms": round((time.perf_counter() - t0) * 1000),
+            "competition": hub.get_competition(cid),
+        }
+
+
+def _extract_json_list(text: str) -> list[dict[str, Any]]:
+    match = re.search(r"\[.*\]", text, re.S)
+    if not match:
+        return []
+    try:
+        data = json.loads(match.group(0))
+        return [x for x in data if isinstance(x, dict)]
+    except Exception:
+        return []

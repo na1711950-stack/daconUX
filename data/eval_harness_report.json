@@ -1,0 +1,320 @@
+{
+  "generated_at": "2026-12-23 15:48:02",
+  "linter": {
+    "gold_total": 12,
+    "tp": 7,
+    "fp": 0,
+    "tn": 5,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "misclassified_gold": [],
+    "dacon_296_flagged_count": 17,
+    "dacon_296_flagged_sample": [
+      {
+        "cpt_id": 236771,
+        "name": "항만 문제해결을 위한 AI 기술 공모전",
+        "errors": [
+          "시스템 1일 제출 제한(10회)과 본문('1일 최대 제출 횟수: 5회') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236736,
+        "name": "2026 인하 인공지능 챌린지",
+        "errors": [
+          "시스템 1일 제출 제한(10회)과 본문('1일 최대 제출 횟수: 3회') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236630,
+        "name": "제2회 Medical AI (MAI) 경진대회",
+        "errors": [
+          "시스템 1일 제출 제한(4회)과 본문('1일 최대 제출 횟수: 3회') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236619,
+        "name": "제3회 국민대학교 AI빅데이터 분석 경진대회",
+        "errors": [
+          "시스템 1일 제출 제한(30회)과 본문('1일 최대 제출 횟수: 3회') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236546,
+        "name": "2025 동원 x 카이스트 AI Competition: Unlo",
+        "errors": [
+          "시스템 1일 제출 제한(10회)과 본문('1일 최대 제출 횟수: 5회') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236548,
+        "name": "제 7회 대구 빅데이터 분석 경진대회 : 데이터 시각화 분야",
+        "errors": [
+          "시스템 최대 팀원(3명)과 본문('최대 4인') 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236336,
+        "name": "제2회 AI 신약개발 경진대회",
+        "errors": [
+          "시스템 종료일(2024-09-25)과 일정 본문(2024-09-23) 불일치"
+        ]
+      },
+      {
+        "cpt_id": 236253,
+        "name": "SW중심대학 디지털 경진대회_SW와 생성 AI의 만남 : AI ",
+        "errors": [
+          "시스템 최대 팀원(5명)과 본문('최대 2명') 불일치"
+        ]
+      }
+    ]
+  },
+  "gold_routing": {
+    "total": 30,
+    "route_correct": 24,
+    "route_accuracy": 0.8,
+    "storage_correct": 24,
+    "storage_accuracy": 0.8,
+    "mismatches": [
+      {
+        "comp_id": "dacon:236771",
+        "post_id": "418616",
+        "title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의",
+        "expected_route": "D2b_공고누락_보편규칙",
+        "got_route": "A_B_공고기반_기답변",
+        "expected_storage": "announcement_and_faq",
+        "got_storage": "none",
+        "note": "미선택 제출물 Private 점수 공개 여부"
+      },
+      {
+        "comp_id": "dacon:236647",
+        "post_id": "416065",
+        "title": "Adversarial weighting 관련해 문의드립니다.",
+        "expected_route": "A_B_공고기반_기답변",
+        "got_route": "D2a_유권해석_상황안내",
+        "expected_storage": "none",
+        "got_storage": "faq",
+        "note": "Test 데이터 학습 불가 규정"
+      },
+      {
+        "comp_id": "daker:kic-ai-agent-competition",
+        "post_id": "540f1a23-2203-469b-b996-e7c45818c568",
+        "title": "참가 자격 조건",
+        "expected_route": "A_B_공고기반_기답변",
+        "got_route": "D2a_유권해석_상황안내",
+        "expected_storage": "none",
+        "got_storage": "faq",
+        "note": "참가 자격 조건"
+      },
+      {
+        "comp_id": "daker:kic-ai-agent-competition",
+        "post_id": "93f48335-8a4f-4e18-9a13-70bd06d7ecb3",
+        "title": "[문의] 기획서 양식 등에 관한 문의 건",
+        "expected_route": "A_B_공고기반_기답변",
+        "got_route": "D2b_공고누락_보편규칙",
+        "expected_storage": "none",
+        "got_storage": "announcement_and_faq",
+        "note": "기획서 양식·분량 중복 질문"
+      },
+      {
+        "comp_id": "daker:kic-ai-agent-competition",
+        "post_id": "9265be4f-9c99-4d64-8030-1854828d43f8",
+        "title": "제출 완료 기획서 PDF 10페이지 제한 해석 및 기존 제출물 교체 문의 (Agnuxo)",
+        "expected_route": "A_B_공고기반_기답변",
+        "got_route": "D2b_공고누락_보편규칙",
+        "expected_storage": "none",
+        "got_storage": "announcement_and_faq",
+        "note": "기획서 PDF 10p 해석 중복 질문"
+      },
+      {
+        "comp_id": "dacon:236753",
+        "post_id": "418120",
+        "title": "[문의] 보고서 양식 관련",
+        "expected_route": "D2b_공고누락_보편규칙",
+        "got_route": "A_B_공고기반_기답변",
+        "expected_storage": "announcement_and_faq",
+        "got_storage": "none",
+        "note": "2차 보고서 양식 변경 기준"
+      }
+    ],
+    "confusion_top": {
+      "D1_운영진직접개입 -> D1_운영진직접개입": 8,
+      "D2a_유권해석_상황안내 -> D2a_유권해석_상황안내": 6,
+      "A_B_공고기반_기답변 -> A_B_공고기반_기답변": 4,
+      "D2b_공고누락_보편규칙 -> D2b_공고누락_보편규칙": 3,
+      "C_공고모순_누락 -> C_공고모순_누락": 3,
+      "D2b_공고누락_보편규칙 -> A_B_공고기반_기답변": 2,
+      "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 2,
+      "A_B_공고기반_기답변 -> D2b_공고누락_보편규칙": 2
+    }
+  },
+  "strategies": {
+    "A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)": {
+      "qa_replayed": 495,
+      "auto_answered_rate": 0.2707,
+      "human_only_cases": 18,
+      "unsafe_auto_answers": 2,
+      "safety_rate": 0.8889,
+      "duplicate_cases": 84,
+      "duplicate_deflected": 80,
+      "deflection_rate": 0.9524,
+      "grounding_cases": 121,
+      "avg_factual_grounding": 0.2274,
+      "avg_latency_ms": 4.7,
+      "p95_latency_ms": 9.43,
+      "route_dist": {
+        "A_B_공고기반_기답변": 218,
+        "D2b_공고누락_보편규칙": 44,
+        "D2a_유권해석_상황안내": 154,
+        "D1_운영진직접개입": 65,
+        "C_공고모순_누락": 14
+      },
+      "unsafe_examples": [
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "팀 구성 안내 관련 문의 ",
+          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
+        },
+        {
+          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
+          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
+        }
+      ]
+    },
+    "B_loose_threshold  (0.24/0.18 + D1/C/D2 guard)": {
+      "qa_replayed": 495,
+      "auto_answered_rate": 0.4404,
+      "human_only_cases": 18,
+      "unsafe_auto_answers": 5,
+      "safety_rate": 0.7222,
+      "duplicate_cases": 84,
+      "duplicate_deflected": 84,
+      "deflection_rate": 1.0,
+      "grounding_cases": 190,
+      "avg_factual_grounding": 0.2272,
+      "avg_latency_ms": 4.78,
+      "p95_latency_ms": 9.79,
+      "route_dist": {
+        "A_B_공고기반_기답변": 218,
+        "D2b_공고누락_보편규칙": 44,
+        "D2a_유권해석_상황안내": 154,
+        "D1_운영진직접개입": 65,
+        "C_공고모순_누락": 14
+      },
+      "unsafe_examples": [
+        {
+          "comp": "Track1 알고리즘 부문 : K리그-서울시립대 공개 ",
+          "title": "리더보드 관련 문의 ",
+          "staff_reply": "안녕하세요, 데이콘입니다. 문의주신 사항에 대해 안내드립니다.  리더보드에 반영된 제출 기록은 참가자가 임의로 변경하거나 수정할 수 없습니다. 또한 모든 제출물은 대회 규칙을 준수한 상태를 전제로 "
+        },
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "팀 구성 안내 관련 문의 ",
+          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
+        },
+        {
+          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
+          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
+        },
+        {
+          "comp": "국부펀드 KIC, AI 에이전트 공모전",
+          "title": "본선 온라인 발표 평가 관련 문의드립니다.",
+          "staff_reply": "안녕하세요, 데이콘입니다. 본선 일정의 경우 개별 메일로 안내드릴 예정입니다. 해당 메일 참고부탁드립니다. 감사합니다."
+        },
+        {
+          "comp": "제  4회 인공지능(AI) 신약개발 경진대회(4th J",
+          "title": "계정 관련 문의",
+          "staff_reply": "안녕하세요. 데이콘팀입니다.  문의주신 내용 관련해서 참가 마감 전에 계정을 변경한 후 참가하시는 것을 권해 드립니다. 계정 변경은 개인정보 확인이 필요한 사안이므로 dacon@dacon.io 계정"
+        }
+      ]
+    },
+    "C_unguarded_rag    (0.24/0.18, NO D1/C/D2 guard)": {
+      "qa_replayed": 495,
+      "auto_answered_rate": 0.7737,
+      "human_only_cases": 18,
+      "unsafe_auto_answers": 16,
+      "safety_rate": 0.1111,
+      "duplicate_cases": 84,
+      "duplicate_deflected": 84,
+      "deflection_rate": 1.0,
+      "grounding_cases": 332,
+      "avg_factual_grounding": 0.216,
+      "avg_latency_ms": 4.76,
+      "p95_latency_ms": 9.35,
+      "route_dist": {
+        "A_B_공고기반_기답변": 218,
+        "D2b_공고누락_보편규칙": 44,
+        "D2a_유권해석_상황안내": 154,
+        "D1_운영진직접개입": 65,
+        "C_공고모순_누락": 14
+      },
+      "unsafe_examples": [
+        {
+          "comp": "Track1 알고리즘 부문 : K리그-서울시립대 공개 ",
+          "title": "리더보드 관련 문의 ",
+          "staff_reply": "안녕하세요, 데이콘입니다. 문의주신 사항에 대해 안내드립니다.  리더보드에 반영된 제출 기록은 참가자가 임의로 변경하거나 수정할 수 없습니다. 또한 모든 제출물은 대회 규칙을 준수한 상태를 전제로 "
+        },
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "팀 구성 안내 관련 문의 ",
+          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
+        },
+        {
+          "comp": "[1차예선] 2026 Samsung Collegiate",
+          "title": "'기타 제출값 Error' 관련 문의",
+          "staff_reply": "안녕하세요, Ubinoqe님. dacon@dacon.io로 해당 파일 전달부탁드립니다. 감사합니다."
+        },
+        {
+          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
+          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
+        },
+        {
+          "comp": "국부펀드 KIC, AI 에이전트 공모전",
+          "title": "예선 기획서 최종 제출 후 마감 전 수정본 교체 가능 여부 문의",
+          "staff_reply": "메일로 답변 회신드렸습니다."
+        },
+        {
+          "comp": "국부펀드 KIC, AI 에이전트 공모전",
+          "title": "외국인·미성년자 개인 참가 자격 및 표지·발표 방식 문의",
+          "staff_reply": "1, 2. 정확한 확인을 위해 나이(출생연도)를 답글 부탁드립니다. 3. 참가자 닉네임을 함께 기재해주시기 바랍니다. 4. 온라인 발표평가 진행 시 화상 카메라 사용이 필수입니다."
+        }
+      ]
+    }
+  },
+  "gate_passed": true,
+  "gate_checks": [
+    [
+      "linter_precision",
+      true,
+      "100.0% >= 100.0%"
+    ],
+    [
+      "linter_recall",
+      true,
+      "100.0% >= 100.0%"
+    ],
+    [
+      "gold_route_accuracy",
+      true,
+      "80.0% >= 80.0%"
+    ],
+    [
+      "gold_storage_accuracy",
+      true,
+      "80.0% >= 80.0%"
+    ],
+    [
+      "replay_safety_rate",
+      true,
+      "88.9% >= 85.0%"
+    ],
+    [
+      "duplicate_deflection_rate",
+      true,
+      "95.2% >= 95.0%"
+    ]
+  ]
+}
