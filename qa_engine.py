@@ -1009,9 +1009,9 @@ class CompetitionHub:
                     doc = self.cross_qa_docs[i]
                     if doc["comp_id"] == cid:
                         continue
-                    if sims[i] >= 0.12:
+                    if sims[i] >= 0.22:
                         cross_hits.append({**doc, "score": round(float(sims[i]), 3)})
-                    if len(cross_hits) >= 3:
+                    if len(cross_hits) >= 2:
                         break
 
             txt = f"{title}\n{body}"
@@ -1105,7 +1105,7 @@ class CompetitionHub:
                 else:
                     required_slots.append({"key": "account_or_detail", "label": "접수 확인용 닉네임 / 상세 내용"})
 
-            draft = self._build_draft(route, ann_hits, intra_hits, cross_hits, slots)
+            draft = self._build_draft(route, title, ann_hits, intra_hits, slots)
             patch_suggestion = self._suggest_patch(route, title, body, comp)
             return {
                 "route": route,
@@ -1124,22 +1124,23 @@ class CompetitionHub:
     def _build_draft(
         self,
         route: str,
+        title: str,
         ann_hits: list[dict[str, Any]],
         intra_hits: list[dict[str, Any]],
-        cross_hits: list[dict[str, Any]],
         slots: dict[str, Any] | None,
     ) -> str:
+        short_q = (title or "문의주신 내용").strip()[:60]
         if route == "A_B_공고기반_기답변":
             if intra_hits and intra_hits[0]["score"] >= 0.22:
                 return (
                     f"안녕하세요, 데이콘입니다.\n"
-                    f"기존 공지 및 Q&A 안내와 동일하게 안내드립니다.\n\n"
+                    f"'{short_q}' 관련하여 기존 공식 답변 기준으로 안내드립니다.\n\n"
                     f"{intra_hits[0]['answer']}"
                 )
             if ann_hits:
                 return (
                     f"안녕하세요, 데이콘입니다.\n"
-                    f"대회 공고 [{ann_hits[0]['section']}] 항목을 기준으로 안내드립니다.\n\n"
+                    f"'{short_q}' 관련하여 대회 공고 [{ann_hits[0]['section']}] 항목을 기준으로 안내드립니다.\n\n"
                     f"\"{ann_hits[0]['text'][:260]}\"\n\n"
                     f"추가 확인이 필요하시면 답글 부탁드립니다."
                 )
@@ -1151,22 +1152,29 @@ class CompetitionHub:
                     slot_line = f"\n(접수 정보 확인: {', '.join(filled)})"
             return (
                 f"안녕하세요, 데이콘입니다.{slot_line}\n"
-                f"요청하신 사항 확인 후 시스템 처리(채점 대기열/제출 형식/권한·발급 확인)를 도와드리겠습니다. "
+                f"'{short_q}' 건 확인 후 시스템 처리(채점 대기열/제출 형식/권한·발급 확인)를 도와드리겠습니다. "
                 f"개별 계정 확인이 필요한 경우 dacon@dacon.io 메일로도 연계 안내됩니다."
             )
         if route == "C_공고모순_누락":
             return (
-                "안녕하세요, 데이콘입니다.\n"
-                "공고 및 배포 자료 안내에 혼선을 드려 죄송합니다. 확인된 사항을 명확히 안내드리며, "
-                "동일한 혼선이 발생하지 않도록 공고 본문과 상단 실시간 FAQ에도 즉시 반영하겠습니다."
+                f"안녕하세요, 데이콘입니다.\n"
+                f"'{short_q}' 관련 공고 및 배포 자료 안내에 혼선을 드려 죄송합니다.\n\n"
+                f"[여기에 확정된 수정 기준 입력]\n\n"
+                f"동일한 혼선이 발생하지 않도록 공고 본문과 상단 실시간 FAQ에도 즉시 반영하겠습니다."
             )
-        if cross_hits:
+        if route == "D2b_공고누락_보편규칙":
             return (
                 f"안녕하세요, 데이콘입니다.\n"
-                f"[참고: 과거 '{cross_hits[0]['comp_title'][:28]}' 선례 기준 초안]\n"
-                f"{cross_hits[0]['answer']}"
+                f"'{short_q}' 관련 운영 기준을 아래와 같이 확정 안내드립니다.\n\n"
+                f"[여기에 모든 참가자 공통 적용 기준 입력]\n\n"
+                f"공고 본문과 상단 실시간 FAQ에도 함께 보충 반영했습니다."
             )
-        return "안녕하세요, 데이콘입니다.\n문의주신 사항은 대회 운영 정책 및 주최측 확인을 거쳐 답변드립니다."
+        return (
+            f"안녕하세요, 데이콘입니다.\n"
+            f"'{short_q}'에 대해 확인 후 답변드립니다.\n\n"
+            f"[여기에 운영진 확인 내용 입력]\n\n"
+            f"다른 참가자분들도 참고하실 수 있도록 상단 실시간 FAQ에도 추가하겠습니다."
+        )
 
     def _suggest_patch(
         self, route: str, title: str, body: str, comp: dict[str, Any]
