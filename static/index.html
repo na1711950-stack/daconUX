@@ -1015,77 +1015,77 @@
       </div>
     </div>
 
-    <!-- Host Tab 3: Data-Grounded AI Agent Policy & Engine Settings -->
+    <!-- Host Tab 3: Human-readable AI Agent Policy & Engine Settings -->
     <div id="host-settings" class="grid-linter hidden">
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">실측 데이터 기반 에이전트 운영 정책</h2>
-            <p class="panel-sub">Dacon·Daker 1,445건(순수 Q&amp;A 486건) 실측 분석과 회귀 평가(안전율 88.9% vs 무가드 11.1%)를 반영한 세밀한 가드레일입니다.</p>
+            <h2 class="panel-title">질문 답변 에이전트 운영 기준</h2>
+            <p class="panel-sub">실제 데이콘·데이커 대회 Q&amp;A 486건을 분석해 맞춘 기본값입니다. 대회 성격에 맞게 바로 바꿀 수 있습니다.</p>
           </div>
-          <span class="badge b-info" id="policyStateBadge">표준 권장형</span>
+          <span class="badge b-info" id="policyStateBadge">일반 권장 · 보통</span>
         </div>
 
         <div class="card l-info" style="gap:6px;">
-          <div style="font-size:12px;font-weight:700;color:var(--primary);">크롤링 실측 근거 요약 (486건 Q&amp;A · 959건 노이즈)</div>
-          <div style="font-size:12px;color:var(--ink-2);line-height:1.5;">
-            • 공고·기답변 해결 가능(<b>A/B</b>): <b>60.9%</b> (296건, p90 대기 <b>68.4h → 수 초</b>, 중복 차단 <b>95.2%</b>)<br/>
-            • AI 자동답변 위험 영역(<b>D1 21.8% · D2-a 13.8% · C 3.5%</b>): <b>39.1%</b> (190건, 무가드 시 안전율 <b>11.1%</b> 추락)<br/>
-            • 운영 누락 원인: 공고 사후 수정 각 <b>11~13건</b>, 답변 후 공고 미반영 <b>65건</b>, 메일 회신으로 게시판 미축적
+          <div style="font-size:12.5px;font-weight:700;color:var(--primary);">왜 질문 유형을 나눠서 답하나요? (기존 대회 1,445건 분석 결과)</div>
+          <div style="font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+            • 공고나 기존 답변에 이미 나온 질문은 전체의 <b>60.9%</b>(296건)입니다. 이런 질문만 봇이 바로 답해 줘도 참가자가 2~3일씩 기다리는 일을 크게 줄일 수 있습니다.<br/>
+            • 나머지 <b>39.1%</b>(190건)는 제출 오류 조치, 예외 자격 판단, 공고 오류 제보입니다. 이 질문까지 AI에게 맡겨 보니 18건 중 16건에서 위험한 오답이 나와, 운영진이 직접 확인하도록 막아 두었습니다.<br/>
+            • 답을 달고도 공고에 반영하지 않아 같은 질문이 반복된 경우가 65건 있었고, 메일로만 회신해 기록이 남지 않은 사례도 잦았습니다.
           </div>
         </div>
 
         <div>
-          <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;">대회 성격별 1-Click 정책 프리셋</div>
+          <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;">대회 성격에 맞는 빠른 설정</div>
           <div class="pills-row" id="policyPresetRow">
-            <button type="button" class="btn btn-sm" data-preset="conservative" onclick="applyPolicyPreset('conservative')">보수형 (법령·공공/고위험)</button>
-            <button type="button" class="btn btn-soft btn-sm" data-preset="recommended" onclick="applyPolicyPreset('recommended')">표준 권장형 (실측 안전율 88.9%)</button>
-            <button type="button" class="btn btn-sm" data-preset="responsive" onclick="applyPolicyPreset('responsive')">적극 응대형 (마감 임박·폭주)</button>
+            <button type="button" class="btn btn-sm" data-preset="conservative" onclick="applyPolicyPreset('conservative')">법령·공공 대회 (엄격하게 확인)</button>
+            <button type="button" class="btn btn-soft btn-sm" data-preset="recommended" onclick="applyPolicyPreset('recommended')">일반 AI 대회 (권장 기본값)</button>
+            <button type="button" class="btn btn-sm" data-preset="responsive" onclick="applyPolicyPreset('responsive')">마감 직전 · 질문 폭주 (넓게 응대)</button>
           </div>
         </div>
 
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);">
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);cursor:pointer;">
           <div>
-            <strong style="font-size:13.5px;">공고 기반(A/B 60.9%) AI 자동답변 사용</strong>
-            <div style="font-size:12px;color:var(--muted);">끄면 모든 질문이 AI 답변 없이 운영진 대기열로만 접수됩니다.</div>
+            <strong style="font-size:13.5px;">공고에 있는 질문은 AI가 먼저 답변하기</strong>
+            <div style="font-size:12px;color:var(--muted);">끄면 모든 질문에 AI가 답하지 않고 운영진 확인 대기로 들어옵니다.</div>
           </div>
           <input type="checkbox" id="polAutoAnswer" checked onchange="syncAutoAnswerToggle(this.checked)" style="width:18px;height:18px;min-height:auto;" />
         </label>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:12px;font-weight:700;color:var(--ink-2);">세부 실측 가드레일 규칙</div>
-          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+          <div style="font-size:12px;font-weight:700;color:var(--ink-2);">어떤 질문을 운영진에게 넘길지 정하기</div>
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
-              <strong style="font-size:12.5px;">고위험 유권해석·개별조치(D1·D2a 35.6%) 자동답변 차단</strong>
-              <div style="font-size:11.5px;color:var(--muted);">외국인·미성년·저작권·가상데이터·시스템 오류를 운영진 승인 큐로 격리 (안전율 11.1%→88.9% 핵심)</div>
+              <strong style="font-size:12.5px;">제출 오류나 예외 자격 문의는 AI가 답하지 않기</strong>
+              <div style="font-size:12px;color:var(--muted);">채점 실패, 팀 병합, 외부 데이터나 저작권 예외처럼 운영진 판단이 필요한 질문은 사람이 직접 확인합니다.</div>
             </div>
             <input type="checkbox" id="polBlockHighRisk" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
           </label>
-          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
-              <strong style="font-size:12.5px;">공고 모순·오류 제보(C 3.5%) 즉시 AI 중단 및 경보</strong>
-              <div style="font-size:11.5px;color:var(--muted);">모순 공고를 AI가 옹호하지 않도록 차단하고 공고 수정 큐로 에스컬레이션</div>
+              <strong style="font-size:12.5px;">공고 내용이 서로 다르다는 제보는 바로 알리기</strong>
+              <div style="font-size:12px;color:var(--muted);">참가자가 공고 오류나 앞뒤 불일치를 지적하면 AI가 임의로 해명하지 않고 운영진에게 먼저 알립니다.</div>
             </div>
             <input type="checkbox" id="polEscalateC" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
           </label>
-          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
-              <strong style="font-size:12.5px;">D1 불완전 문의 필수 슬롯(팀명·제출ID·출생연도) 역질문</strong>
-              <div style="font-size:11.5px;color:var(--muted);">누락 정보 확인용 추가 답글 왕복(최대 256h 지연 사례) 사전 방지</div>
+              <strong style="font-size:12.5px;">시스템 오류 문의 시 필요한 정보 미리 받기</strong>
+              <div style="font-size:12px;color:var(--muted);">팀명, 제출 시각, 오류 내용을 글 쓸 때 함께 받아서 &ldquo;팀명이 무엇인가요?&rdquo; 같은 재확인 왕복을 줄입니다.</div>
             </div>
             <input type="checkbox" id="polRequireSlots" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
           </label>
-          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
-              <strong style="font-size:12.5px;">실시간 FAQ · 사후 수정 문단(65건 미반영 방지) 우선 인용</strong>
-              <div style="font-size:11.5px;color:var(--muted);">운영진이 확정 반영한 FAQ·규칙 수정본에 검색 가중치 부여</div>
+              <strong style="font-size:12.5px;">최근에 고친 공고와 확정 FAQ를 먼저 참고하기</strong>
+              <div style="font-size:12px;color:var(--muted);">대회 도중 바뀐 규칙이나 FAQ에 올린 답변을 예전 글보다 우선해서 찾아옵니다.</div>
             </div>
             <input type="checkbox" id="polPrioritizeLiveFaq" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
           </label>
-          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
-              <strong style="font-size:12.5px;">비-Q&amp;A(66.4%)·스팸 격리 &amp; 메일 회신 시 익명 FAQ 환류 권장</strong>
-              <div style="font-size:11.5px;color:var(--muted);">팀모집·인터뷰·카지노 스팸 분리 + 메일 답변의 동일 질문 3~6회 재유입 차단</div>
+              <strong style="font-size:12.5px;">팀원 모집·스팸은 따로 모으고, 메일 답변도 FAQ로 남기기</strong>
+              <div style="font-size:12px;color:var(--muted);">Q&amp;A가 아닌 글은 목록에서 분리하고, 메일로 개별 답변한 내용도 익명 요약해 FAQ에 올릴지 물어봅니다.</div>
             </div>
             <input type="checkbox" id="polMailFaqFeedback" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
           </label>
@@ -1094,56 +1094,56 @@
 
         <div class="meta-grid-2x2">
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-            자동답변 일치도 기준
+            언제 AI가 바로 답할까요?
             <select id="polConfidence">
-              <option value="balanced">균형 (유사도 ≥36% 또는 공고 ≥28%)</option>
-              <option value="strict">엄격 (유사도 ≥48% 또는 공고 ≥34%)</option>
+              <option value="balanced">보통 (공고나 기답변에 근거가 있을 때)</option>
+              <option value="strict">까다롭게 (내용이 거의 일치하거나 확정 FAQ일 때만)</option>
             </select>
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-            AI 답변 말투
+            답변 말투
             <select id="polTone">
-              <option value="polite">정중한 안내형 (3~5문장)</option>
-              <option value="concise">핵심 요약형 (2~3문장)</option>
+              <option value="polite">친절하게 설명하기 (3~5문장)</option>
+              <option value="concise">핵심만 짧게 답하기 (2~3문장)</option>
             </select>
           </label>
         </div>
 
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;">
           <input type="checkbox" id="polCiteSources" checked style="width:16px;height:16px;min-height:auto;" />
-          답변 상단에 인용한 공고 섹션 · 기답변 출처 표시
+          답변 맨 위에 참고한 공고 섹션이나 기존 Q&amp;A 출처 적기
         </label>
 
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-          AI 봇 표시 이름
+          참가자에게 보일 봇 이름
           <input id="polBotName" type="text" placeholder="예: DACON AI 봇" value="DACON AI 봇" />
         </label>
 
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-          자동답변 하단 안내 문구
-          <textarea id="polDisclaimer" rows="2" placeholder="예: 공고 근거 기반 자동 응답입니다."></textarea>
+          답변 맨 아래 붙일 안내 문구
+          <textarea id="polDisclaimer" rows="2" placeholder="예: 공고 내용을 바탕으로 작성된 안내입니다. 추가 확인이 필요하면 답글을 남겨주세요."></textarea>
         </label>
 
-        <button type="button" id="btnSaveHostSettings" class="btn btn-primary" onclick="saveHostAgentPolicy()">에이전트 정책 · 모델 설정 저장</button>
+        <button type="button" id="btnSaveHostSettings" class="btn btn-primary" onclick="saveHostAgentPolicy()">운영 기준과 모델 설정 저장</button>
       </div>
 
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">AI 엔진 · 모델 연결</h2>
-            <p class="panel-sub">로컬 Ollama 모델 또는 클라우드 LLM API를 선택합니다.</p>
+            <h2 class="panel-title">연결할 AI 모델 선택</h2>
+            <p class="panel-sub">이 컴퓨터에 켜둔 Ollama나 외부 API 키 중 어떤 AI로 답변할지 고릅니다.</p>
           </div>
           <span class="badge b-ok" id="hostModelStatusBadge">-</span>
         </div>
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-          실행 백엔드
+          실행 방식
           <select id="polProvider" onchange="onHostProviderChange()">
-            <option value="auto">자동 감지 (API 키 → 로컬 Ollama → 근거원문)</option>
-            <option value="ollama">로컬 Ollama</option>
+            <option value="auto">자동 선택 (API 키 → 로컬 Ollama → 공고 원문 그대로)</option>
+            <option value="ollama">내 컴퓨터 Ollama</option>
             <option value="gemini">Google Gemini API</option>
             <option value="openai">OpenAI API</option>
             <option value="anthropic">Anthropic Claude API</option>
-            <option value="grounded">근거 원문 전용 (LLM 미사용)</option>
+            <option value="grounded">AI 문장 생성 없이 공고 원문만 인용</option>
           </select>
         </label>
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
@@ -1464,7 +1464,7 @@ function hydrateHostSettingsPanel() {
   document.getElementById('polBotName').value = pol.bot_name || 'DACON AI 봇';
   document.getElementById('polDisclaimer').value = pol.disclaimer || '';
 
-  const presetNames = { conservative: '보수형', recommended: '표준 권장형', responsive: '적극 응대형' };
+  const presetNames = { conservative: '법령·엄격', recommended: '일반·권장', responsive: '마감·적극' };
   document.querySelectorAll('#policyPresetRow button[data-preset]').forEach(btn => {
     const active = btn.dataset.preset === preset;
     btn.className = 'btn btn-sm ' + (active ? 'btn-soft' : '');
@@ -1472,7 +1472,7 @@ function hydrateHostSettingsPanel() {
   });
 
   const stBadge = document.getElementById('policyStateBadge');
-  stBadge.textContent = enabled ? `${presetNames[preset] || '표준'} · ${pol.confidence_mode === 'strict' ? '엄격' : '균형'}` : '자동답변 꺼짐';
+  stBadge.textContent = enabled ? `${presetNames[preset] || '일반·권장'} · ${pol.confidence_mode === 'strict' ? '까다롭게' : '보통'}` : '자동답변 꺼짐';
   stBadge.className = 'badge ' + (enabled ? 'b-info' : 'b-muted');
 
   document.getElementById('polProvider').value = AGENT_STATUS.configured_provider || 'auto';
@@ -1509,9 +1509,9 @@ function applyPolicyPreset(preset) {
     btn.setAttribute('aria-pressed', String(active));
   });
   window._SELECTED_POLICY_PRESET = preset;
-  const presetNames = { conservative: '보수형', recommended: '표준 권장형', responsive: '적극 응대형' };
+  const presetNames = { conservative: '법령·엄격', recommended: '일반·권장', responsive: '마감·적극' };
   const stBadge = document.getElementById('policyStateBadge');
-  stBadge.textContent = `${presetNames[preset] || '표준'} · ${cfg.conf === 'strict' ? '엄격' : '균형'}`;
+  stBadge.textContent = `${presetNames[preset] || '일반·권장'} · ${cfg.conf === 'strict' ? '까다롭게' : '보통'}`;
   stBadge.className = 'badge b-info';
   saveHostAgentPolicy();
 }
