@@ -1373,17 +1373,46 @@ function renderLintReport(lint) {
   const warnings = indexedIssues.filter(x => x.iss.severity !== 'error');
 
   if (errors.length) {
-    html += errors.map(({ iss, idx }) => `
-      <div class="card l-err">
-        <div class="row">
-          <span class="badge b-err">충돌 · ${esc(iss.category)}</span>
-          ${iss.fix ? `<button class="btn btn-primary btn-sm" onclick="applyLintFix(${idx})">${esc(iss.fix.label)}</button>` : ''}
+    html += errors.map(({ iss, idx }) => {
+      const res = iss.resolution;
+      let actionHtml = '';
+      if (res && res.choices) {
+        const btns = res.choices.map((ch, cIdx) => `
+          <button type="button" class="btn btn-sm ${cIdx === 0 ? 'btn-primary' : 'btn-soft'}" onclick="applyConflictChoice(${idx}, ${cIdx})" title="${esc(ch.detail || '')}">
+            ${esc(ch.label)}
+          </button>
+        `).join('');
+        const customHtml = res.kind === 'value'
+          ? `<div class="row" style="gap:6px;margin-top:4px;align-items:center;">
+               <span style="font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap;">직접 결정:</span>
+               <input id="customConflict-${idx}" type="${res.input_type === 'date' ? 'text' : 'number'}" placeholder="${res.input_type === 'date' ? 'YYYY-MM-DD' : '새 값 (' + esc(res.unit || '') + ')'}" style="flex:1 1 110px;min-width:90px;max-width:170px;padding:5px 8px;" />
+               <button type="button" class="btn btn-sm" onclick="applyCustomConflict(${idx})">이 값으로 양쪽 통일</button>
+             </div>`
+          : `<div class="row" style="gap:6px;margin-top:4px;align-items:center;">
+               <span style="font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap;">직접 작성:</span>
+               <input id="customConflict-${idx}" type="text" placeholder="확정할 권리 기준 문구 입력" style="flex:1 1 180px;padding:5px 8px;" />
+               <button type="button" class="btn btn-sm" onclick="applyCustomConflict(${idx})">직접 문구 반영</button>
+             </div>`;
+        actionHtml = `
+          <div style="background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;display:flex;flex-direction:column;gap:8px;margin-top:2px;">
+            <div style="font-size:12px;font-weight:700;color:var(--ink);">어느 기준으로 통일할까요?</div>
+            <div class="pills-row">${btns}</div>
+            ${customHtml}
+          </div>
+        `;
+      } else if (iss.fix) {
+        actionHtml = `<button class="btn btn-primary btn-sm" onclick="applyLintFix(${idx})">${esc(iss.fix.label)}</button>`;
+      }
+      return `
+        <div class="card l-err">
+          <div class="row"><span class="badge b-err">충돌 · ${esc(iss.category)}</span></div>
+          <strong style="font-size:13.5px;">${esc(iss.title)}</strong>
+          <div style="font-size:12.5px;color:var(--ink-2);">${esc(iss.detail)}</div>
+          ${iss.snippet ? `<div class="quote">${esc(iss.snippet)}</div>` : ''}
+          ${actionHtml}
         </div>
-        <strong style="font-size:13.5px;">${esc(iss.title)}</strong>
-        <div style="font-size:12.5px;color:var(--ink-2);">${esc(iss.detail)}</div>
-        ${iss.snippet ? `<div class="quote">${esc(iss.snippet)}</div>` : ''}
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   /* Priority 2: Missing Clauses Summary Bar + Cards (No redundant Q&A box) */
@@ -1430,7 +1459,45 @@ async function applyAllWarningsFix() {
   CURRENT = await resp.json();
   hydrateHostView();
   hydrateUserView();
-  showToast('예상 질문 예방 문구가 공고에 일괄 반영되었습니다.');
+  showToast('누락된 기준이 공고에 일괄 보완되었습니다.');
+}
+
+async function applyConflictChoice(issueIdx, choiceIdx) {
+  const issue = CURRENT.lint?.issues?.[issueIdx];
+  const choice = issue?.resolution?.choices?.[choiceIdx];
+  if (!choice?.fix) return;
+  await applyExplicitLintFix(choice.fix, `'${choice.label}' 기준으로 통일했습니다.`);
+}
+
+async function applyCustomConflict(issueIdx) {
+  const issue = CURRENT.lint?.issues?.[issueIdx];
+  const res = issue?.resolution;
+  const input = document.getElementById(`customConflict-${issueIdx}`);
+  const val = input ? input.value.trim() : '';
+  if (!val) {
+    showToast('통일할 새 값이나 문구를 입력해 주세요.');
+    if (input) input.focus();
+    return;
+  }
+  const customPayload = res?.kind === 'value'
+    ? {
+        meta_key: res.meta_key,
+        section_key: res.section_key,
+        old_snippet: res.old_snippet,
+        old_body_val: res.old_body_val,
+        is_date: Boolean(res.is_date),
+        new_value: val,
+      }
+    : { custom_text: val };
+  const resp = await apiFetch('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/apply-lint-fix', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ custom_conflict: customPayload }),
+  });
+  CURRENT = await resp.json();
+  hydrateHostView();
+  hydrateUserView();
+  showToast(`직접 지정한 기준(${val}${res?.unit || ''})으로 시스템과 본문을 동시에 통일했습니다.`);
 }
 
 async function applyLintFix(idx) {
@@ -2164,7 +2231,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'askParticipantAgent', 'submitUserQuestion', 'saveAgentConfig'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'askParticipantAgent', 'submitUserQuestion', 'saveAgentConfig'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }

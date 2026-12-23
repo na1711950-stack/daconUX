@@ -137,6 +137,84 @@ def normalize_ts(ts: str | None) -> str:
     return str(ts).replace("T", " ")[:19]
 
 
+def _replace_capture_in_snippet(snippet: str, old_val: str | int, new_val: str | int, is_date: bool = False) -> str:
+    """Replace only the matched target value (not prefix numbers like '1일') inside snippet."""
+    if is_date:
+        pat = re.compile(r"\d{4}[.\-/년\s]+\d{1,2}[.\-/월\s]+\d{1,2}\s*일?")
+        m = pat.search(snippet)
+        if m:
+            return snippet[:m.start()] + str(new_val) + snippet[m.end():]
+    pat = re.compile(rf"(?<!\d){re.escape(str(old_val))}(?!\d)")
+    matches = list(pat.finditer(snippet))
+    if matches:
+        last = matches[-1]
+        return snippet[:last.start()] + str(new_val) + snippet[last.end():]
+    return f"{snippet} → {new_val}"
+
+
+def _build_value_resolution(
+    sections: dict[str, Any],
+    meta_key: str,
+    sys_val: Any,
+    body_val: Any,
+    snippet: str,
+    unit: str,
+    input_type: str = "number",
+    fallback_section: str = "rules",
+) -> dict[str, Any]:
+    """Build A (keep system) / B (keep body) / Custom resolution options for any field conflict."""
+    target_sec = fallback_section
+    sec_text = ""
+    for sk, sv in sections.items():
+        if snippet and snippet in str(sv or ""):
+            target_sec = sk
+            sec_text = str(sv or "")
+            break
+    if not sec_text:
+        sec_text = str(sections.get(target_sec) or "")
+
+    is_date = input_type == "date"
+    replaced_with_sys = _replace_capture_in_snippet(snippet, body_val, sys_val, is_date=is_date)
+    patched_body_text = (
+        sec_text.replace(snippet, replaced_with_sys, 1)
+        if snippet and snippet in sec_text
+        else sec_text
+    )
+
+    return {
+        "kind": "value",
+        "meta_key": meta_key,
+        "section_key": target_sec,
+        "system_label": f"{sys_val}{unit}",
+        "body_label": f"{body_val}{unit}",
+        "old_snippet": snippet,
+        "old_body_val": body_val,
+        "unit": unit,
+        "input_type": input_type,
+        "is_date": is_date,
+        "choices": [
+            {
+                "key": "keep_system",
+                "label": f"A. 시스템 값({sys_val}{unit})으로 통일",
+                "detail": f"[{target_sec}] 본문을 '{replaced_with_sys}'(으)로 수정",
+                "fix": {
+                    "label": f"시스템 값({sys_val}{unit})으로 본문 수정",
+                    "section_patch": {target_sec: patched_body_text},
+                },
+            },
+            {
+                "key": "keep_body",
+                "label": f"B. 본문 값({body_val}{unit})으로 통일",
+                "detail": f"시스템 설정({meta_key})을 {body_val}{unit}(으)로 변경",
+                "fix": {
+                    "label": f"본문 값({body_val}{unit})으로 시스템 수정",
+                    "meta_patch": {meta_key: body_val},
+                },
+            },
+        ],
+    }
+
+
 def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
     """Run deterministic cross-field contradiction & ambiguity checks on an announcement."""
     meta = payload.get("meta") or {}
@@ -159,6 +237,9 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
             ):
                 nums = [int(g) for g in m.groups() if g is not None]
                 if nums and max_team_int not in nums:
+                    res = _build_value_resolution(
+                        sections, "maxTeamSize", max_team_int, nums[0], m.group(0), "명", "number"
+                    )
                     issues.append(
                         {
                             "id": f"team_mismatch_{m.start()}",
@@ -167,10 +248,8 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                             "title": f"시스템 최대 팀원({max_team_int}명)과 본문('{m.group(0).strip()}') 불일치",
                             "detail": f"참가자가 팀 병합 시 시스템 제한({max_team_int}명)과 공고 문구가 달라 문의/오류가 발생합니다.",
                             "snippet": m.group(0),
-                            "fix": {
-                                "label": f"시스템 최대 팀원을 {nums[0]}명으로 동기화",
-                                "meta_patch": {"maxTeamSize": nums[0]},
-                            },
+                            "fix": res["choices"][1]["fix"],
+                            "resolution": res,
                         }
                     )
                     break
@@ -190,6 +269,9 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
             if m:
                 nums = [int(g) for g in m.groups() if g is not None]
                 if nums and max_day_int not in nums:
+                    res = _build_value_resolution(
+                        sections, "maxSubmitPerDay", max_day_int, nums[0], m.group(0), "회", "number"
+                    )
                     issues.append(
                         {
                             "id": "daily_submit_mismatch",
@@ -198,10 +280,8 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                             "title": f"시스템 1일 제출 제한({max_day_int}회)과 본문('{m.group(0).strip()}') 불일치",
                             "detail": f"플랫폼 제출 제한({max_day_int}회)과 규칙 안내({nums[0]}회)가 다릅니다.",
                             "snippet": m.group(0),
-                            "fix": {
-                                "label": f"시스템 1일 제출 제한을 {nums[0]}회로 동기화",
-                                "meta_patch": {"maxSubmitPerDay": nums[0]},
-                            },
+                            "fix": res["choices"][1]["fix"],
+                            "resolution": res,
                         }
                     )
 
@@ -217,6 +297,9 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
             y, mo, da = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
             if (y, mo, da) != (ey, em, ed):
                 found_str = f"{y:04d}-{mo:02d}-{da:02d}"
+                res = _build_value_resolution(
+                    sections, "endDate", end_date, found_str, dm.group(0), "", "date", fallback_section="schedule"
+                )
                 issues.append(
                     {
                         "id": "end_date_mismatch",
@@ -225,10 +308,8 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                         "title": f"시스템 종료일({end_date})과 일정 본문({found_str}) 불일치",
                         "detail": f"본문 표현 '{dm.group(0).strip()}'과 시스템 마감 설정이 다릅니다.",
                         "snippet": dm.group(0),
-                        "fix": {
-                            "label": f"시스템 종료일을 {found_str}로 동기화",
-                            "meta_patch": {"endDate": found_str},
-                        },
+                        "fix": res["choices"][1]["fix"],
+                        "resolution": res,
                     }
                 )
                 break
@@ -243,18 +324,20 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
         if nf_int and nf_int > 0:
             m = re.search(r"최종\s*(?:평가\s*)?(?:제출물|파일)\s*(?:선택)?\s*[:：]?\s*(?:최대\s*)?(\d+)\s*개", full_text)
             if m and int(m.group(1)) != nf_int:
+                bval = int(m.group(1))
+                res = _build_value_resolution(
+                    sections, "numFinalSub", nf_int, bval, m.group(0), "개", "number"
+                )
                 issues.append(
                     {
                         "id": "final_sub_mismatch",
                         "severity": "error",
                         "category": "수치 충돌 (최종 선택 개수)",
-                        "title": f"시스템 최종 선택 수({nf_int}개)와 본문({m.group(1)}개) 불일치",
+                        "title": f"시스템 최종 선택 수({nf_int}개)와 본문({bval}개) 불일치",
                         "detail": f"본문: '{m.group(0)}'",
                         "snippet": m.group(0),
-                        "fix": {
-                            "label": f"시스템 최종 선택 수를 {m.group(1)}개로 동기화",
-                            "meta_patch": {"numFinalSub": int(m.group(1))},
-                        },
+                        "fix": res["choices"][1]["fix"],
+                        "resolution": res,
                     }
                 )
 
@@ -268,6 +351,10 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
     has_non_excl = bool(re.search(r"비독점|이용\s*허락", agree_txt))
     year_match = re.search(r"(\d+)\s*년", agree_txt)
     if has_ownership and has_non_excl:
+        non_excl_clause = "• [권리 관계 명확화] 제출 결과물의 저작권은 참가자에게 있으며, 주최측은 심사·운영 목적의 비독점적 이용 권한을 보유합니다."
+        owner_clause = "• [권리 귀속 안내] 최종 수상작에 한해 별도 협의된 범위 내 권리 귀속/양도 절차가 진행됩니다."
+        cleaned_rules = ip_owner_pat.sub("제출 결과물 권리 기준은 아래 [권리 관계 명확화]를 따릅니다", rules_txt)
+        cleaned_agree = re.sub(r"비독점[^\n]*", "수상작에 한해 별도 협의 조건에 따른 권리 귀속이 적용될 수 있습니다.", agree_txt)
         issues.append(
             {
                 "id": "ip_conflict",
@@ -280,11 +367,34 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                 ),
                 "snippet": "결과물 소속/귀속 vs 비독점 이용 허락",
                 "fix": {
-                    "label": "규칙 탭에 비독점 이용 허락 기준 명시 추가",
-                    "section_patch": {
-                        "rules": rules_txt
-                        + "\n• [권리 관계 명확화] 제출 결과물의 저작권은 참가자에게 있으며, 주최측은 심사·운영 목적의 비독점적 이용 권한을 보유합니다."
-                    },
+                    "label": "동의사항 기준(비독점)으로 규칙 통일",
+                    "section_patch": {"rules": (cleaned_rules + "\n" + non_excl_clause).strip()},
+                },
+                "resolution": {
+                    "kind": "text",
+                    "system_label": "규칙: 주최측 소속/귀속",
+                    "body_label": f"동의사항: 비독점 ({year_match.group(0) if year_match else '이용 허락'})",
+                    "section_key": "rules",
+                    "choices": [
+                        {
+                            "key": "keep_agreement",
+                            "label": "A. 동의사항(비독점 이용) 기준으로 통일",
+                            "detail": "규칙 탭의 귀속 문구를 비독점 이용 허락 기준으로 교체",
+                            "fix": {
+                                "label": "동의사항 기준(비독점)으로 규칙 통일",
+                                "section_patch": {"rules": (cleaned_rules + "\n" + non_excl_clause).strip()},
+                            },
+                        },
+                        {
+                            "key": "keep_rules",
+                            "label": "B. 규칙(수상작 귀속) 기준으로 통일",
+                            "detail": "동의사항의 비독점 문구를 별도 귀속 협의 기준으로 수정",
+                            "fix": {
+                                "label": "규칙 기준으로 동의사항 수정",
+                                "section_patch": {"agreement": (cleaned_agree + "\n" + owner_clause).strip()},
+                            },
+                        },
+                    ],
                 },
             }
         )
@@ -1081,13 +1191,48 @@ class CompetitionHub:
             add = f"\n• [Q&A 반영] '{title[:40]}' 관련 운영 기준이 실시간 FAQ에 추가되었습니다."
         return {"section_key": sec, "old_preview": old, "addition": add.strip()}
 
-    def apply_lint_fix(self, cid: str, fix: dict[str, Any]) -> dict[str, Any]:
+    def apply_lint_fix(self, cid: str, fix_payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
-            if fix.get("meta_patch"):
-                comp["meta"].update(fix["meta_patch"])
-            if fix.get("section_patch"):
-                for k, v in fix["section_patch"].items():
+            if fix_payload.get("custom_conflict"):
+                cc = fix_payload["custom_conflict"]
+                meta_key = cc.get("meta_key")
+                sec_key = cc.get("section_key") or "rules"
+                new_val = str(cc.get("new_value") or "").strip()
+                if meta_key and new_val:
+                    parsed: Any = new_val
+                    if not cc.get("is_date"):
+                        try:
+                            parsed = int(new_val)
+                        except ValueError:
+                            parsed = new_val
+                    comp["meta"][meta_key] = parsed
+                    old_snip = str(cc.get("old_snippet") or "")
+                    old_bval = cc.get("old_body_val", "")
+                    cur_sec = str(comp["sections"].get(sec_key) or "")
+                    if old_snip and old_snip in cur_sec:
+                        new_snip = _replace_capture_in_snippet(
+                            old_snip, old_bval, parsed, is_date=bool(cc.get("is_date"))
+                        )
+                        comp["sections"][sec_key] = cur_sec.replace(old_snip, new_snip, 1)
+                elif cc.get("custom_text"):
+                    custom_text = str(cc["custom_text"]).strip()
+                    ip_owner_pat = re.compile(
+                        r"(?:결과물|산출물|저작권|지식재산|지적재산|소유권|수상작)[^\n]{0,30}(?:소속|귀속|양도)|(?:주최측|센터|기관)에\s*(?:소속|귀속)"
+                    )
+                    comp["sections"]["rules"] = (
+                        ip_owner_pat.sub("별도 지정 권리 조항을 따릅니다", str(comp["sections"].get("rules") or ""))
+                        + f"\n• [권리 기준 확정] {custom_text}"
+                    ).strip()
+                    comp["sections"]["agreement"] = re.sub(
+                        r"비독점[^\n]*",
+                        custom_text,
+                        str(comp["sections"].get("agreement") or ""),
+                    ).strip()
+            if fix_payload.get("meta_patch"):
+                comp["meta"].update(fix_payload["meta_patch"])
+            if fix_payload.get("section_patch"):
+                for k, v in fix_payload["section_patch"].items():
                     comp["sections"][k] = v
             self._rebuild_comp_index(cid)
             return self.get_competition(cid)  # type: ignore[return-value]

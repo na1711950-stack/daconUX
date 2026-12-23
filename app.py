@@ -53,7 +53,10 @@ async def run_lint(request: Request) -> JSONResponse:
 async def apply_lint_fix(request: Request) -> JSONResponse:
     cid = request.path_params["cid"]
     payload: dict[str, Any] = await request.json()
-    comp = hub.apply_lint_fix(cid, payload.get("fix") or {})
+    fix_payload = dict(payload.get("fix") or {})
+    if payload.get("custom_conflict"):
+        fix_payload["custom_conflict"] = payload["custom_conflict"]
+    comp = hub.apply_lint_fix(cid, fix_payload)
     return JSONResponse(comp)
 
 

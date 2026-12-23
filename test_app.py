@@ -167,7 +167,39 @@ def run_tests() -> None:
     assert custom["id"].startswith("custom:")
     assert custom["lint"]["error_count"] >= 2, "Should detect both team size and daily submit mismatches"
 
-    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, custom draft & AI agent verified).")
+    # 9. Conflict resolution: Choice A (keep system), Choice B (keep body), Custom value (both updated)
+    c_771 = client.get("/api/competitions/dacon:236771").json()
+    d_issue = next(i for i in c_771["lint"]["issues"] if i["id"] == "daily_submit_mismatch")
+    keep_sys = client.post(
+        "/api/competitions/dacon:236771/apply-lint-fix",
+        json={"fix": d_issue["resolution"]["choices"][0]["fix"]},
+    ).json()
+    assert keep_sys["meta"]["maxSubmitPerDay"] == 10
+    assert keep_sys["lint"]["error_count"] == 0, "Choice A (keep system 10) should fix body text and clear error"
+
+    client.post("/api/competitions/dacon:236771/reset")
+    c_771 = client.get("/api/competitions/dacon:236771").json()
+    d_issue = next(i for i in c_771["lint"]["issues"] if i["id"] == "daily_submit_mismatch")
+    res_obj = d_issue["resolution"]
+    custom_7 = client.post(
+        "/api/competitions/dacon:236771/apply-lint-fix",
+        json={
+            "custom_conflict": {
+                "meta_key": res_obj["meta_key"],
+                "section_key": res_obj["section_key"],
+                "old_snippet": res_obj["old_snippet"],
+                "old_body_val": res_obj["old_body_val"],
+                "is_date": False,
+                "new_value": "7",
+            }
+        },
+    ).json()
+    assert custom_7["meta"]["maxSubmitPerDay"] == 7
+    assert "7회" in custom_7["sections"]["rules"] and "7일" not in custom_7["sections"]["rules"]
+    assert custom_7["lint"]["error_count"] == 0
+    client.post("/api/competitions/dacon:236771/reset")
+
+    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, custom draft & AI agent verified).")
 
 
 if __name__ == "__main__":
