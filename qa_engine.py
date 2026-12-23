@@ -215,6 +215,43 @@ def _build_value_resolution(
     }
 
 
+def _lint_date_against_schedule(
+    issues: list[dict[str, Any]],
+    sections: dict[str, Any],
+    meta_date: Any,
+    meta_key: str,
+    issue_id: str,
+    label_ko: str,
+    pattern: str,
+) -> None:
+    """Check one metadata YYYY-MM-DD field against schedule text without false positives."""
+    target_date = str(meta_date or "")[:10]
+    sched_text = str(sections.get("schedule") or "")
+    if not (re.match(r"\d{4}-\d{2}-\d{2}", target_date) and sched_text):
+        return
+    ty, tm, td = map(int, target_date.split("-"))
+    for dm in re.finditer(pattern, sched_text):
+        y, mo, da = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
+        if (y, mo, da) != (ty, tm, td):
+            found_str = f"{y:04d}-{mo:02d}-{da:02d}"
+            res = _build_value_resolution(
+                sections, meta_key, target_date, found_str, dm.group(0), "", "date", fallback_section="schedule"
+            )
+            issues.append(
+                {
+                    "id": issue_id,
+                    "severity": "error",
+                    "category": "일정 충돌 (시스템 설정 ↔ 일정표)",
+                    "title": f"시스템 {label_ko}({target_date})과 일정 본문({found_str}) 불일치",
+                    "detail": f"본문 표현 '{dm.group(0).strip()}'과 시스템 {label_ko} 설정이 다릅니다.",
+                    "snippet": dm.group(0),
+                    "fix": res["choices"][1]["fix"],
+                    "resolution": res,
+                }
+            )
+            break
+
+
 def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
     """Run deterministic cross-field contradiction & ambiguity checks on an announcement."""
     meta = payload.get("meta") or {}
@@ -285,34 +322,76 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                         }
                     )
 
-    # 3. End date metadata vs schedule text
-    end_date = str(meta.get("endDate") or "")[:10]
-    sched_text = str(sections.get("schedule") or "")
-    if re.match(r"\d{4}-\d{2}-\d{2}", end_date) and sched_text:
-        ey, em, ed = map(int, end_date.split("-"))
-        for dm in re.finditer(
-            r"(?:대회\s*종료|최종\s*(?:산출물\s*)?제출\s*마감)[^\n]{0,30}?(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})",
-            sched_text,
-        ):
-            y, mo, da = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
-            if (y, mo, da) != (ey, em, ed):
-                found_str = f"{y:04d}-{mo:02d}-{da:02d}"
-                res = _build_value_resolution(
-                    sections, "endDate", end_date, found_str, dm.group(0), "", "date", fallback_section="schedule"
-                )
-                issues.append(
-                    {
-                        "id": "end_date_mismatch",
-                        "severity": "error",
-                        "category": "일정 충돌 (시스템 설정 ↔ 일정표)",
-                        "title": f"시스템 종료일({end_date})과 일정 본문({found_str}) 불일치",
-                        "detail": f"본문 표현 '{dm.group(0).strip()}'과 시스템 마감 설정이 다릅니다.",
-                        "snippet": dm.group(0),
-                        "fix": res["choices"][1]["fix"],
-                        "resolution": res,
-                    }
-                )
-                break
+    # 2b. Internal conflicting daily submission counts within announcement body
+    body_for_internal = "\n".join(
+        str(sections.get(k) or "") for k in ("description", "rules", "evaluationCriteria", "schedule")
+    )
+    sub_matches = list(
+        re.finditer(
+            r"(?:1일|하루)\s*(?:최대\s*)?제출\s*(?:가능\s*)?(?:횟수|수)\s*[:：]?\s*(\d+)\s*(?:회|번)",
+            body_for_internal,
+        )
+    )
+    distinct_sub_vals = sorted({int(sm.group(1)) for sm in sub_matches})
+    if len(distinct_sub_vals) > 1:
+        first_m = sub_matches[0]
+        first_val = int(first_m.group(1))
+        other_m = next(sm for sm in sub_matches if int(sm.group(1)) != first_val)
+        other_val = int(other_m.group(1))
+        res_internal = _build_value_resolution(
+            sections, "maxSubmitPerDay", first_val, other_val, other_m.group(0), "회", "number"
+        )
+        res_internal["choices"][0]["label"] = f"A. 앞 문구({first_val}회)로 통일"
+        res_internal["choices"][0]["fix"]["meta_patch"] = {"maxSubmitPerDay": first_val}
+        res_internal["choices"][1]["label"] = f"B. 뒤 문구({other_val}회)로 통일"
+        sec_k = res_internal["section_key"]
+        if first_m.group(0) in str(sections.get(sec_k) or ""):
+            patched_first = _replace_capture_in_snippet(first_m.group(0), first_val, other_val, is_date=False)
+            res_internal["choices"][1]["detail"] = f"[{sec_k}] '{first_m.group(0).strip()}' → '{patched_first.strip()}' 및 시스템 {other_val}회"
+            res_internal["choices"][1]["fix"]["section_patch"] = {
+                sec_k: str(sections.get(sec_k) or "").replace(first_m.group(0), patched_first, 1)
+            }
+        issues.append(
+            {
+                "id": "daily_submit_internal_conflict",
+                "severity": "error",
+                "category": "본문 내 자체 충돌 (일일 제출 횟수)",
+                "title": f"공고 본문 내 1일 제출 횟수 문구 상충 ({first_val}회 vs {other_val}회)",
+                "detail": f"같은 공고 안에 '{first_m.group(0).strip()}'와 '{other_m.group(0).strip()}'가 함께 적혀 있습니다.",
+                "snippet": f"{first_m.group(0).strip()} ↔ {other_m.group(0).strip()}",
+                "fix": res_internal["choices"][1]["fix"],
+                "resolution": res_internal,
+            }
+        )
+
+    # 3. Schedule dates (end, start, merge deadline) metadata vs schedule text
+    _lint_date_against_schedule(
+        issues,
+        sections,
+        meta.get("endDate"),
+        "endDate",
+        "end_date_mismatch",
+        "종료일",
+        r"(?:대회\s*종료|최종\s*(?:산출물\s*)?제출\s*마감)[^\n]{0,30}?(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})",
+    )
+    _lint_date_against_schedule(
+        issues,
+        sections,
+        meta.get("startDate"),
+        "startDate",
+        "start_date_mismatch",
+        "시작일",
+        r"(?:대회\s*(?:오픈|시작|기간)|접수\s*시작)\s*[:：]?\s*(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})",
+    )
+    _lint_date_against_schedule(
+        issues,
+        sections,
+        meta.get("mergeDeadline"),
+        "mergeDeadline",
+        "merge_deadline_mismatch",
+        "팀 병합 마감일",
+        r"(?:팀\s*병합\s*마감|팀\s*병합)\s*[:：]?\s*(\d{4})[.\-/년\s]+(\d{1,2})[.\-/월\s]+(\d{1,2})",
+    )
 
     # 4. Final submission selection count mismatch
     num_final = meta.get("numFinalSub")
@@ -762,8 +841,10 @@ class CompetitionHub:
                 "posts": posts,
             }
 
-        # Prioritize real Dacon.io competitions first, then Daker hackathons
+        # Prioritize multi-contradiction competitions first, then real Dacon.io & Daker competitions
         dacon_showcase = [
+            "dacon:235697",  # 월간 데이콘 CV 2회 (팀원 5 vs 3명 + 시작일 01-27 vs 01-25, 다중 모순 디폴트)
+            "dacon:236036",  # 월간 데이콘 기계 고장 (일일제출 10 vs 3회 + 본문 내 3회 vs 10회 충돌)
             "dacon:236771",  # 항만 AI (daily_submit mismatch + 22 Q&As)
             "dacon:236754",  # 나라장터 법령 위반 (28 Q&As + 법령누락 + 스팸댓글)
             "dacon:236753",  # 블랙박스 영상 (28 Q&As + HWP 보고서)

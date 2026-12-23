@@ -39,7 +39,7 @@
       {
         "id": "PROB-01",
         "title": "공고 자체의 모순·누락·사후 수정 빈번",
-        "evidence": "Dacon 296개 공고 중 치명 모순 17건 검출, 대회 시작 후 본문 수정 각 11~13건",
+        "evidence": "Dacon 296개 공고 중 치명 모순 24건 검출(다중 모순 공고 2건 포함), 대회 시작 후 본문 수정 각 11~13건",
         "source_doc": "REPORT.md"
       },
       {
@@ -210,13 +210,13 @@
       { "id": "AI-06", "title": "Host Policy Guard (자동답변 ON/OFF · 균형/엄격 · 출처/면책 제어)", "code_ref": "agent_runtime.py:AgentRuntime.policy" }
     ],
     "Scenario": [
-      { "id": "SCN-01", "title": "운영진 대회 오픈 전 공고 모순·누락 제거 (dacon:236771 / 신규 초안)", "actor": "Host" },
+      { "id": "SCN-01", "title": "운영진 대회 오픈 전 공고 모순·누락 제거 (다중모순 dacon:235697 기본 탑재 / 신규 초안)", "actor": "Host" },
       { "id": "SCN-02", "title": "참가자 공고 탐색 → Pre-flight 중복 확인 → A/B 자동답변 알림 & D1 슬롯 접수", "actor": "Participant" },
       { "id": "SCN-03", "title": "운영진 HITL 승인 → 실시간 FAQ·공고 Patch Diff·RAG 재색인 폐쇄 루프", "actor": "Host+Participant" }
     ],
     "UISurface": [
       { "id": "UI-01", "title": "상단 통합 내비게이션 (페르소나·플랫폼·대회 선택·AI 상태)", "dom_ids": ["btnPersonaHost", "btnPersonaUser", "platformFilter", "compSelect", "agentStatusBtn", "btnNewComp", "btnResetComp"] },
-      { "id": "UI-02", "title": "운영진 탭 1: 공고 모순·누락 점검 (진단 2패널 + 3-Way 해소)", "dom_ids": ["host-linter", "lintScoreBadge", "btnRunHostAudit", "lintIssuesBox", "editMaxTeam", "editMaxDay", "editNumFinal", "editEndDate", "editSectionText"] },
+      { "id": "UI-02", "title": "운영진 탭 1: 공고 모순·누락 점검 (진단 2패널 + 3-Way 해소)", "dom_ids": ["host-linter", "lintScoreBadge", "btnRunHostAudit", "lintIssuesBox", "editMaxTeam", "editMaxDay", "editNumFinal", "editStartDate", "editEndDate", "editMergeDeadline", "editSectionText"] },
       { "id": "UI-03", "title": "운영진 탭 2: 문의 검토·공고 반영 (트리아지 인박스 + Diff 승인)", "dom_ids": ["host-triage", "triageFilter", "btnBatchTriage", "triageList", "tdDraftInput", "btnAiRedraft", "chkSyncFaq", "chkMailHandoff", "chkApplyPatch"] },
       { "id": "UI-04", "title": "운영진 탭 3: 에이전트 정책·설정 (운영 정책 + LLM 백엔드)", "dom_ids": ["host-settings", "polAutoAnswer", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polProvider", "polModel", "btnSaveHostSettings"] },
       { "id": "UI-05", "title": "참가자 탭 1: 대회안내·실시간 FAQ (Living 공고 + 상태 시뮬레이터)", "dom_ids": ["user-announce", "userStateSim", "uaStateBanner", "uaSpecGrid", "uaSectionNav", "uaFaqList", "uaSections"] },

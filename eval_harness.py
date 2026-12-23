@@ -99,7 +99,9 @@ def evaluate_linter(hub: CompetitionHub) -> dict[str, Any]:
             {
                 "meta": {
                     "maxTeamSize": c.get("max_team_member"),
+                    "startDate": str(c.get("period_start") or "")[:10],
                     "endDate": str(c.get("period_end") or "")[:10],
+                    "mergeDeadline": str(c.get("team_deadline") or "")[:10],
                     "maxSubmitPerDay": c.get("max_file_per_day"),
                     "numFinalSub": c.get("num_final_sub"),
                 },

@@ -14,10 +14,13 @@ def run_tests() -> None:
     assert r.status_code == 200 and "Dacon · Daker Q&A Agent Desk" in r.text
 
     comps = client.get("/api/competitions").json()["competitions"]
-    assert comps[0]["id"] == "dacon:236771", f"Expected Dacon flagship first, got {comps[0]['id']}"
+    assert comps[0]["id"] == "dacon:235697", f"Expected multi-contradiction comp first, got {comps[0]['id']}"
+    assert comps[0]["lint_errors"] >= 2, f"Default competition should have >=2 contradictions, got {comps[0]['lint_errors']}"
     by_id = {c["id"]: c for c in comps}
 
-    # 1. Real Dacon.io contradiction detection (no false positives on 236754/236753/236749)
+    # 1. Real Dacon.io contradiction detection (multi-contradiction + no false positives on 236754/236753/236749)
+    assert by_id["dacon:235697"]["lint_errors"] == 2, "235697 should detect both team size (5 vs 3) and startDate (01-27 vs 01-25)"
+    assert by_id["dacon:236036"]["lint_errors"] == 2, "236036 should detect daily submit mismatch + internal rule conflict (3 vs 10)"
     assert by_id["dacon:236771"]["lint_errors"] >= 1, "236771 daily submit mismatch (10 vs 5) should be detected"
     assert by_id["dacon:236548"]["lint_errors"] >= 1, "236548 team size mismatch (3 vs 4) should be detected"
     assert by_id["dacon:236336"]["lint_errors"] >= 1, "236336 end date mismatch should be detected"
@@ -25,7 +28,22 @@ def run_tests() -> None:
     assert by_id["dacon:236754"]["lint_errors"] == 0, "236754 should not false-positive on '현재 소속 기재'"
     assert by_id["daker:jeju-ai-bigdata-agent-challenge"]["lint_errors"] >= 1, "Jeju IP conflict should still be detected"
 
-    # 2. Apply one-click linter fix + Pre-publish question prevention on Dacon 236771
+    # 2. Apply one-click linter fix + Pre-publish question prevention on multi-error 235697 & 236771
+    comp_697 = client.get("/api/competitions/dacon:235697").json()
+    assert comp_697["lint"]["error_count"] == 2
+    errs_697 = [i for i in comp_697["lint"]["issues"] if i["severity"] == "error"]
+    fix1 = errs_697[0]["resolution"]["choices"][0]["fix"]  # keep_system for maxTeamSize=5
+    step1 = client.post("/api/competitions/dacon:235697/apply-lint-fix", json={"fix": fix1}).json()
+    assert step1["lint"]["error_count"] == 1
+    rem_err = next(i for i in step1["lint"]["issues"] if i["severity"] == "error")
+    step2 = client.post(
+        "/api/competitions/dacon:235697/apply-lint-fix",
+        json={"fix": rem_err["resolution"]["choices"][1]["fix"]},  # keep_body startDate=2021-01-25
+    ).json()
+    assert step2["meta"]["startDate"] == "2021-01-25"
+    assert step2["lint"]["error_count"] == 0
+    client.post("/api/competitions/dacon:235697/reset")
+
     comp_771 = client.get("/api/competitions/dacon:236771").json()
     assert len(comp_771["lint"]["predicted_questions"]) >= 1
     daily_issue = next(i for i in comp_771["lint"]["issues"] if i["id"] == "daily_submit_mismatch")
