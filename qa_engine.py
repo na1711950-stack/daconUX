@@ -937,6 +937,7 @@ class CompetitionHub:
                 "sections": c["sections"],
                 "rule_updates": c["rule_updates"],
                 "live_faqs": c["live_faqs"],
+                "notifications": c.get("notifications") or [],
                 "lint": lint,
                 "posts": enriched_posts,
             }
@@ -1246,6 +1247,7 @@ class CompetitionHub:
         slots: dict[str, Any] | None = None,
         auto_answer: bool = True,
         bot_reply_text: str | None = None,
+        async_ai: bool = False,
     ) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
@@ -1254,33 +1256,49 @@ class CompetitionHub:
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             replies: list[dict[str, Any]] = []
             status = "unanswered"
+            ai_pending = False
 
             if auto_answer and analysis.get("ai_answer_eligible"):
-                cite_parts = []
-                if analysis["ann_hits"]:
-                    cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
-                if analysis["intra_hits"]:
-                    cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
-                cite_str = " · ".join(cite_parts) or "대회 공고"
-                body_answer = (bot_reply_text or "").strip() or analysis["draft_reply"]
-                bot_text = (
-                    f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
-                    f"{body_answer}\n\n"
-                    f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
-                )
-                replies.append(
-                    {
-                        "id": f"bot_{uuid.uuid4().hex[:8]}",
-                        "author": "DACON AI 봇",
-                        "is_staff": False,
-                        "is_ai_bot": True,
-                        "is_spam": False,
-                        "badge": "AI 봇 자동 답변 (공고·FAQ 근거)",
-                        "time": now,
-                        "text": bot_text,
-                    }
-                )
-                status = "ai_answered"
+                if async_ai and not bot_reply_text:
+                    status = "ai_pending"
+                    ai_pending = True
+                else:
+                    cite_parts = []
+                    if analysis["ann_hits"]:
+                        cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
+                    if analysis["intra_hits"]:
+                        cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
+                    cite_str = " · ".join(cite_parts) or "대회 공고"
+                    body_answer = (bot_reply_text or "").strip() or analysis["draft_reply"]
+                    bot_text = (
+                        f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
+                        f"{body_answer}\n\n"
+                        f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                    )
+                    replies.append(
+                        {
+                            "id": f"bot_{uuid.uuid4().hex[:8]}",
+                            "author": "DACON AI 봇",
+                            "is_staff": False,
+                            "is_ai_bot": True,
+                            "is_spam": False,
+                            "badge": "AI 봇 자동 답변 (공고·FAQ 근거)",
+                            "time": now,
+                            "text": bot_text,
+                        }
+                    )
+                    status = "ai_answered"
+                    comp.setdefault("notifications", []).insert(
+                        0,
+                        {
+                            "id": f"notif_{uuid.uuid4().hex[:8]}",
+                            "post_id": post_id,
+                            "title": title,
+                            "kind": "ai_answered",
+                            "author": "DACON AI 봇",
+                            "time": now,
+                        },
+                    )
 
             post = {
                 "id": post_id,
@@ -1297,7 +1315,12 @@ class CompetitionHub:
                 "slots": slots or {},
             }
             comp["posts"].insert(0, post)
-            return {"post_id": post_id, "auto_answered": status == "ai_answered", "analysis": analysis}
+            return {
+                "post_id": post_id,
+                "auto_answered": status == "ai_answered",
+                "ai_pending": ai_pending,
+                "analysis": analysis,
+            }
 
     def approve_triage(
         self,
@@ -1331,6 +1354,17 @@ class CompetitionHub:
                 }
             )
             post["status"] = "answered"
+            comp.setdefault("notifications", []).insert(
+                0,
+                {
+                    "id": f"notif_{uuid.uuid4().hex[:8]}",
+                    "post_id": post_id,
+                    "title": post["title"],
+                    "kind": "staff_answered",
+                    "author": "DACON.GM",
+                    "time": now,
+                },
+            )
 
             if sync_faq:
                 post["faq_synced"] = True
@@ -1409,6 +1443,17 @@ class CompetitionHub:
                     }
                 )
                 post["status"] = "ai_answered"
+                comp.setdefault("notifications", []).insert(
+                    0,
+                    {
+                        "id": f"notif_{uuid.uuid4().hex[:8]}",
+                        "post_id": post_id,
+                        "title": post["title"],
+                        "kind": "ai_answered",
+                        "author": "DACON AI 봇",
+                        "time": now,
+                    },
+                )
                 posted = True
             return {"post_id": post_id, "route": post["route"], "auto_answered": posted}
 

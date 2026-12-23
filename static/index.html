@@ -1004,7 +1004,7 @@
         <div class="dacon-hero-meta" id="uaHeroMeta"></div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="dacon-hero-cta" onclick="goToComposer()">AI 질문 전 확인 →</button>
+        <button type="button" class="dacon-hero-cta" onclick="goToComposer()">+ 질문 작성하기</button>
       </div>
     </div>
 
@@ -1012,9 +1012,10 @@
       <div class="nav-tabs" role="tablist">
         <button class="nav-tab active" role="tab" onclick="setUserTab('announce', this)">대회안내 · 실시간 FAQ</button>
         <button class="nav-tab" role="tab" onclick="setUserTab('board', this)">토크 · Q&amp;A 게시판</button>
-        <button class="nav-tab" role="tab" onclick="setUserTab('composer', this)">AI 질문 도우미</button>
+        <button class="nav-tab" role="tab" onclick="setUserTab('composer', this)">질문 작성</button>
       </div>
       <div class="pills-row" style="padding-bottom:6px;">
+        <button type="button" id="userNotifBtn" class="btn btn-sm" onclick="toggleNotifPanel()">🔔 알림 <span class="badge b-muted tabular" id="userNotifCount">0</span></button>
         <label for="userStateSim" style="font-size:12px;color:var(--muted);font-weight:600;">참여 상태:</label>
         <select id="userStateSim" aria-label="참가자 상태 시뮬레이터" onchange="renderUserAnnounce()">
           <option value="active">참가 중 (제출 가능)</option>
@@ -1022,6 +1023,13 @@
           <option value="finalist">2차/본선 평가 대상</option>
         </select>
       </div>
+    </div>
+    <div id="notifPanel" class="panel hidden" style="margin-bottom:14px;background:#f8fbff;border:1px solid rgba(59,124,222,0.25);">
+      <div class="row">
+        <strong style="font-size:13.5px;">내 질문 답변 알림</strong>
+        <button type="button" class="btn btn-sm" onclick="toggleNotifPanel()">닫기</button>
+      </div>
+      <div id="notifList" style="display:flex;flex-direction:column;gap:6px;"></div>
     </div>
 
     <!-- User Tab 1: Dacon-style Left Section Nav + Right Content & Live FAQ -->
@@ -1048,19 +1056,19 @@
       </div>
     </div>
 
-    <!-- User Tab 2: Pre-flight Composer -->
+    <!-- User Tab 3: Clean Dacon Question Composer -->
     <div id="user-composer" class="grid-composer hidden">
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">질문하기 전에, 먼저 확인</h2>
-            <p class="panel-sub">공고·기존 답변과 대조해 AI가 즉시 답할 수 있는지 확인합니다.</p>
+            <h2 class="panel-title">질문 작성하기</h2>
+            <p class="panel-sub">등록하면 공고 기반 사안은 운영 정책에 따라 자동 답변 후 알림으로 안내됩니다.</p>
           </div>
-          <span class="badge b-info">실시간 근거 매칭</span>
+          <span class="badge b-muted" id="pfRouteBadge">입력 대기</span>
         </div>
 
         <div>
-          <span class="spec-lbl" style="display:block;margin-bottom:6px;">예시 질문으로 빠르게 테스트</span>
+          <span class="spec-lbl" style="display:block;margin-bottom:6px;">자주 묻는 예시 질문</span>
           <div class="tabs" id="askIntentChips"></div>
         </div>
 
@@ -1070,26 +1078,20 @@
         </label>
 
         <label style="display:flex;flex-direction:column;gap:5px;">
-          <span class="spec-lbl">상세 상황</span>
+          <span class="spec-lbl">상세 내용</span>
           <textarea id="pfBody" aria-label="질문 상세 내용" rows="4" placeholder="궁금한 상황이나 오류 내용을 구체적으로 입력해 주세요." oninput="schedulePreflight()"></textarea>
         </label>
 
         <div id="pfSlotsBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;"></div>
 
-        <div class="row" style="gap:8px;">
-          <button type="button" id="btnAskAgent" class="btn btn-primary" style="flex:1 1 180px;" onclick="askParticipantAgent()">AI 에이전트에게 물어보기</button>
-          <button id="submitQuestionBtn" class="btn" style="flex:1 1 150px;" onclick="submitUserQuestion()">게시판에 문의 등록</button>
-        </div>
-        <p style="margin:0;font-size:11.5px;color:var(--muted);">공고가 길어 찾기 어려울 때 AI 에이전트가 먼저 근거를 찾아 답변해 드립니다. 생성에 몇 초가 걸릴 수 있습니다.</p>
+        <button id="submitQuestionBtn" class="btn btn-primary" style="width:100%;" onclick="submitUserQuestion()">질문 등록하기</button>
+        <p style="margin:0;font-size:11.5px;color:var(--muted);">공고에 명시된 내용은 AI가 확인 후 바로 답변 알림을 보내드리며, 공고 외·개별 조치는 운영진에게 전달됩니다.</p>
       </div>
 
       <div class="panel">
         <div class="panel-hdr">
-          <h2 class="panel-title">AI 에이전트 답변 · 근거</h2>
-          <span class="badge b-muted" id="pfRouteBadge">입력 대기</span>
+          <h2 class="panel-title">혹시 이 내용인가요? (관련 공고 · 기존 답변)</h2>
         </div>
-        <div id="agentTraceBox" class="agent-steps hidden"></div>
-        <div id="agentAnswerBox" class="hidden"></div>
         <div id="pfMatchList" class="scroll-list"></div>
       </div>
     </div>
@@ -1103,7 +1105,7 @@
           <button type="button" class="tab" onclick="setBoardFilter('ai_answered', this)">AI 답변</button>
           <button type="button" class="tab" onclick="setBoardFilter('unanswered', this)">답변 대기</button>
         </div>
-        <button type="button" class="btn btn-charcoal btn-sm" onclick="goToComposer()">+ 글쓰기 (AI 확인)</button>
+        <button type="button" class="btn btn-charcoal btn-sm" onclick="goToComposer()">+ 글쓰기</button>
       </div>
       <div class="pills-row" style="font-size:12px;color:var(--muted);">
         <span class="dacon-pill-solid">공식 확정</span>
@@ -1204,6 +1206,8 @@ let submittingQuestion = false;
 let AGENT_STATUS = null;
 let HOST_AUDIT_DATA = null;
 let LAST_AGENT_RESULT = null;
+let pollTimer = null;
+const SEEN_NOTIF_IDS = new Set();
 
 async function apiFetch(url, options) {
   const response = await fetch(url, options);
@@ -1352,10 +1356,10 @@ async function loadCompetition(cid) {
   SELECTED_TRIAGE_ID = null;
   HOST_AUDIT_DATA = null;
   LAST_AGENT_RESULT = null;
+  clearInterval(pollTimer);
   document.getElementById('hostAuditBox').classList.add('hidden');
   document.getElementById('hostAuditBox').innerHTML = '';
-  document.getElementById('agentTraceBox').classList.add('hidden');
-  document.getElementById('agentAnswerBox').classList.add('hidden');
+  document.getElementById('notifPanel').classList.add('hidden');
   document.getElementById('compSourceLink').href = CURRENT.url || '#';
   hydrateHostView();
   hydrateUserView();
@@ -1955,7 +1959,47 @@ function hydrateUserView() {
     document.getElementById('askIntentChips').dataset.competition = CURRENT.id;
   }
   renderUserBoard();
+  renderNotifications();
   schedulePreflight();
+}
+
+function renderNotifications() {
+  const list = CURRENT?.notifications || [];
+  const unread = list.filter(n => !SEEN_NOTIF_IDS.has(n.id)).length;
+  const cntEl = document.getElementById('userNotifCount');
+  cntEl.textContent = String(unread);
+  cntEl.className = 'badge tabular ' + (unread > 0 ? 'b-err' : 'b-muted');
+
+  const panelList = document.getElementById('notifList');
+  panelList.innerHTML = list.length
+    ? list.map(n => `
+        <button type="button" class="card clickable" style="padding:9px 12px;" onclick="openNotifPost('${esc(n.post_id)}')">
+          <div class="row">
+            <span class="badge ${n.kind === 'ai_answered' ? 'b-info' : 'b-ok'}">${n.kind === 'ai_answered' ? 'AI 자동답변 도착' : '운영진 답변 도착'}</span>
+            <span style="font-size:11px;color:var(--muted);">${esc(n.time)}</span>
+          </div>
+          <strong style="font-size:13px;">${esc(n.title)}</strong>
+        </button>
+      `).join('')
+    : '<div style="font-size:12px;color:var(--muted);">새로 도착한 답변 알림이 없습니다.</div>';
+}
+
+function toggleNotifPanel() {
+  const panel = document.getElementById('notifPanel');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  if (opening) {
+    (CURRENT?.notifications || []).forEach(n => SEEN_NOTIF_IDS.add(n.id));
+    renderNotifications();
+  }
+}
+
+function openNotifPost(pid) {
+  document.getElementById('notifPanel').classList.add('hidden');
+  const boardTab = document.querySelectorAll('#userView .nav-tabs .nav-tab')[1];
+  setUserTab('board', boardTab);
+  const el = document.getElementById('board-' + pid);
+  if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 
 function renderUserPresets() {
@@ -2084,97 +2128,9 @@ function fillAskPreset(title, body, el) {
 function schedulePreflight() {
   ++preflightVersion;
   LAST_AGENT_RESULT = null;
-  document.getElementById('agentTraceBox').classList.add('hidden');
-  document.getElementById('agentAnswerBox').classList.add('hidden');
   document.getElementById('pfRouteBadge').textContent = '근거 확인 중…';
   clearTimeout(pfTimer);
   pfTimer = setTimeout(checkPreflight, 220);
-}
-
-async function askParticipantAgent() {
-  if (!CURRENT) return;
-  const title = document.getElementById('pfTitle').value.trim();
-  const body = document.getElementById('pfBody').value.trim();
-  if (!title && !body) {
-    showToast('질문 제목을 먼저 입력해 주세요.');
-    document.getElementById('pfTitle').focus();
-    return;
-  }
-  const btn = document.getElementById('btnAskAgent');
-  const traceBox = document.getElementById('agentTraceBox');
-  const ansBox = document.getElementById('agentAnswerBox');
-  btn.disabled = true;
-  btn.textContent = 'AI 답변 생성 중…';
-  traceBox.classList.remove('hidden');
-  ansBox.classList.add('hidden');
-  traceBox.innerHTML = `
-    <div class="agent-step running"><span class="agent-step-icon">⋯</span><div><b>① 공고 본문 · 실시간 FAQ 검색 중</b><div style="color:var(--muted);">7개 공고 섹션과 확정 FAQ를 탐색하고 있습니다.</div></div></div>
-    <div class="agent-step running"><span class="agent-step-icon">⋯</span><div><b>② 5-Way 분류 · 할루시네이션 가드 & AI 답변 작성</b><div style="color:var(--muted);">공고 근거 여부를 검증한 뒤 답변을 생성합니다…</div></div></div>
-  `;
-  try {
-    const slots = {};
-    document.querySelectorAll('.pf-slot-input').forEach(inp => {
-      if (inp.value.trim()) slots[inp.dataset.key] = inp.value.trim();
-    });
-    const resp = await apiFetch(`/api/competitions/${encodeURIComponent(CURRENT.id)}/agent/ask`, {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ title: title || body.slice(0, 60), body, slots, allow_llm: true }),
-    });
-    const res = await resp.json();
-    LAST_AGENT_RESULT = res;
-    const ag = res.agent || {};
-    document.getElementById('pfRouteBadge').outerHTML = `<span id="pfRouteBadge">${routeBadgeHtml(res.route)}</span>`;
-
-    traceBox.innerHTML = (ag.steps || []).map(s => `
-      <div class="agent-step">
-        <span class="agent-step-icon">${s.status === 'escalate' ? '!' : '✓'}</span>
-        <div><b>${esc(s.title)}</b><div style="color:var(--muted);">${esc(s.detail)}</div></div>
-      </div>
-    `).join('');
-
-    const citesHtml = (ag.citations || []).length
-      ? `<div class="pills-row">${ag.citations.map(c => `<span class="badge b-info">${c.kind === 'announcement' ? '공고' : 'FAQ'} · ${esc(c.title)}</span>`).join('')}</div>`
-      : '';
-
-    ansBox.classList.remove('hidden');
-    if (ag.can_auto_answer) {
-      ansBox.innerHTML = `
-        <div class="agent-box agent-ready">
-          <div class="row">
-            <strong>AI 에이전트 답변 (공고·FAQ 근거 기반)</strong>
-            <span class="badge b-ok">${esc(ag.provider)} · ${esc(ag.model)} · ${ag.latency_ms}ms</span>
-          </div>
-          ${citesHtml}
-          <div class="agent-answer-text">${esc(ag.answer_text)}</div>
-          <div class="row">
-            <button type="button" class="btn btn-sm" onclick="showToast('질문 등록 없이 해결 완료! 운영진 큐 부담이 줄었습니다.')">이 답변으로 해결됐어요 ✓</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="submitUserQuestion()">AI 답변과 함께 게시판에 등록</button>
-          </div>
-        </div>
-      `;
-    } else {
-      ansBox.innerHTML = `
-        <div class="agent-box escalate">
-          <div class="row">
-            <strong>AI 단독 답변 보류 · 운영진 확인 필요</strong>
-            <span class="badge b-warn">${esc(res.storage_policy?.label || res.route_label)}</span>
-          </div>
-          <div class="agent-answer-text">${esc(ag.answer_text)}</div>
-          <div class="row">
-            <span style="font-size:12px;color:var(--muted);">위 안내를 확인한 뒤 운영진 검토 큐로 전달하세요.</span>
-            <button type="button" class="btn btn-primary btn-sm" onclick="submitUserQuestion()">필수 정보 포함해 운영진에게 등록 →</button>
-          </div>
-        </div>
-      `;
-    }
-    if (window.innerWidth <= 1024) {
-      document.getElementById('agentTraceBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'AI 에이전트에게 물어보기';
-  }
 }
 
 async function runPreflight() {
@@ -2274,9 +2230,6 @@ async function submitUserQuestion() {
       if (inp.value.trim()) slots[inp.dataset.key] = inp.value.trim();
     });
     const autoAnswer = document.getElementById('chkAutoAnswer')?.checked ?? true;
-    const cachedBotReply = (LAST_AGENT_RESULT?.agent?.can_auto_answer && LAST_AGENT_RESULT?.agent?.answer_text)
-      ? LAST_AGENT_RESULT.agent.answer_text
-      : null;
     const resp = await apiFetch('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/questions', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -2286,8 +2239,7 @@ async function submitUserQuestion() {
         author: '참가자_테스트',
         slots,
         auto_answer: autoAnswer,
-        bot_reply_text: cachedBotReply,
-        use_agent_llm: !cachedBotReply && autoAnswer,
+        async_ai: true,
       }),
     });
     const data = await resp.json();
@@ -2295,10 +2247,13 @@ async function submitUserQuestion() {
     SELECTED_TRIAGE_ID = data.submitted.post_id;
     hydrateHostView();
     hydrateUserView();
-    if (data.submitted.auto_answered) {
-      showToast('AI 봇이 공고 근거를 인용해 즉시 자동 답변을 등록했습니다!');
+    if (data.submitted.ai_pending) {
+      showToast('질문이 등록되었습니다. 공고 기반 확인 후 답변이 오면 🔔 알림으로 알려드립니다.');
+      startPendingAiPoll(CURRENT.id, data.submitted.post_id);
+    } else if (data.submitted.auto_answered) {
+      showToast('🔔 공고 근거 기반 AI 답변이 등록되었습니다.');
     } else {
-      showToast('운영진 검토 큐로 전달되었습니다.');
+      showToast('질문이 등록되어 운영진 검토 큐로 전달되었습니다. 답변 시 알림이 도착합니다.');
     }
     const boardTab = document.querySelectorAll("#userView .nav-tabs .nav-tab")[1];
     setUserTab('board', boardTab);
@@ -2307,8 +2262,33 @@ async function submitUserQuestion() {
   } finally {
     submittingQuestion = false;
     submitButton.disabled = false;
-    submitButton.textContent = '게시판에 문의 등록';
+    submitButton.textContent = '질문 등록하기';
   }
+}
+
+function startPendingAiPoll(cid, postId) {
+  clearInterval(pollTimer);
+  let tries = 0;
+  pollTimer = setInterval(async () => {
+    tries += 1;
+    if (!CURRENT || CURRENT.id !== cid || tries > 35) {
+      clearInterval(pollTimer);
+      return;
+    }
+    try {
+      const resp = await apiFetch('/api/competitions/' + encodeURIComponent(cid));
+      const updated = await resp.json();
+      if (!CURRENT || CURRENT.id !== cid) return;
+      CURRENT = updated;
+      const targetPost = (CURRENT.posts || []).find(p => p.id === postId);
+      if (targetPost && targetPost.status !== 'ai_pending') {
+        clearInterval(pollTimer);
+        hydrateHostView();
+        hydrateUserView();
+        showToast(`🔔 새 답변 알림: '${targetPost.title.slice(0, 22)}'에 AI 답변이 등록되었습니다.`);
+      }
+    } catch (_) {}
+  }, 1200);
 }
 
 function renderUserBoard() {
@@ -2325,7 +2305,9 @@ function renderUserBoard() {
       ? '<span class="dacon-pill-solid">공식 확정</span>'
       : (p.status === 'ai_answered'
         ? '<span class="badge b-info">AI 답변</span>'
-        : '<span class="badge b-muted">답변 대기</span>');
+        : (p.status === 'ai_pending'
+          ? '<span class="badge b-warn">답변 확인 중…</span>'
+          : '<span class="badge b-muted">답변 대기</span>'));
     const faqUpdated = p.faq_synced || (CURRENT.rule_updates || []).some(update => update.source_post_id === p.id);
     return `
       <article class="dacon-talk-row" id="board-${esc(p.id)}" tabindex="-1">
@@ -2383,7 +2365,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'askParticipantAgent', 'submitUserQuestion', 'saveAgentConfig'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }

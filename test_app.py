@@ -199,7 +199,27 @@ def run_tests() -> None:
     assert custom_7["lint"]["error_count"] == 0
     client.post("/api/competitions/dacon:236771/reset")
 
-    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, custom draft & AI agent verified).")
+    # 10. Async AI auto-answer mode (participant submits Q&A -> ai_pending -> background AI finishes + creates notification)
+    client.post("/api/agent/config", json={"provider": "grounded"})
+    sub_async = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={
+            "title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?",
+            "body": "비동기 AI 답변 및 알림 테스트입니다.",
+            "author": "비동기참가자",
+            "auto_answer": True,
+            "async_ai": True,
+        },
+    ).json()
+    assert sub_async["submitted"]["ai_pending"] is True
+    cur_c = client.get("/api/competitions/dacon:236771").json()
+    target_p = next(p for p in cur_c["posts"] if p["id"] == sub_async["submitted"]["post_id"])
+    assert target_p["status"] == "ai_answered", f"Background AI did not finish (got {target_p['status']})"
+    assert any(n["post_id"] == sub_async["submitted"]["post_id"] for n in cur_c["notifications"])
+    client.post("/api/competitions/dacon:236771/reset")
+    client.post("/api/agent/config", json={"provider": "auto", "model": ""})
+
+    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + notif & agent verified).")
 
 
 if __name__ == "__main__":

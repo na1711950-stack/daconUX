@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.background import BackgroundTasks
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
@@ -72,6 +73,31 @@ async def preflight(request: Request) -> JSONResponse:
     return JSONResponse(res)
 
 
+async def _complete_async_ai_reply(
+    cid: str, post_id: str, title: str, body: str, slots: dict[str, Any]
+) -> None:
+    """Run AI Agent synthesis in the background and push automatic reply + notification."""
+    ai_text: str | None = None
+    analysis: dict[str, Any] | None = None
+    try:
+        agent_res = await agent_runtime.run_participant_agent(
+            hub, cid, title=title, body=body, slots=slots, allow_llm=True
+        )
+        analysis = agent_res
+        if agent_res.get("agent", {}).get("can_auto_answer"):
+            ai_text = agent_res["agent"]["answer_text"]
+    except Exception:
+        analysis = None
+    if analysis is None:
+        analysis = hub.analyze_question(cid, title, body, slots)
+    try:
+        hub.attach_ai_triage_result(
+            cid, post_id, analysis, ai_reply_text=ai_text, auto_post_if_eligible=True
+        )
+    except Exception:
+        pass
+
+
 async def submit_question(request: Request) -> JSONResponse:
     cid = request.path_params["cid"]
     payload: dict[str, Any] = await request.json()
@@ -79,16 +105,14 @@ async def submit_question(request: Request) -> JSONResponse:
     body = str(payload.get("body") or "").strip()
     if not title:
         return JSONResponse({"error": "제목을 입력해주세요."}, status_code=400)
+    slots = payload.get("slots") or {}
+    auto_answer = bool(payload.get("auto_answer", True))
+    async_ai = bool(payload.get("async_ai", False))
     bot_reply_text = str(payload.get("bot_reply_text") or "").strip() or None
-    if bool(payload.get("use_agent_llm", False)) and not bot_reply_text and bool(payload.get("auto_answer", True)):
+    if not async_ai and bool(payload.get("use_agent_llm", False)) and not bot_reply_text and auto_answer:
         try:
             agent_res = await agent_runtime.run_participant_agent(
-                hub,
-                cid,
-                title=title,
-                body=body,
-                slots=payload.get("slots") or {},
-                allow_llm=True,
+                hub, cid, title=title, body=body, slots=slots, allow_llm=True
             )
             if agent_res["agent"]["can_auto_answer"]:
                 bot_reply_text = agent_res["agent"]["answer_text"]
@@ -99,11 +123,15 @@ async def submit_question(request: Request) -> JSONResponse:
         title=title,
         body=body,
         author=str(payload.get("author") or "참가팀_데모"),
-        slots=payload.get("slots") or {},
-        auto_answer=bool(payload.get("auto_answer", True)),
+        slots=slots,
+        auto_answer=auto_answer,
         bot_reply_text=bot_reply_text,
+        async_ai=async_ai,
     )
-    return JSONResponse({"submitted": res, "competition": hub.get_competition(cid)})
+    bg = BackgroundTasks()
+    if res.get("ai_pending"):
+        bg.add_task(_complete_async_ai_reply, cid, res["post_id"], title, body, slots)
+    return JSONResponse({"submitted": res, "competition": hub.get_competition(cid)}, background=bg)
 
 
 async def approve_triage(request: Request) -> JSONResponse:
