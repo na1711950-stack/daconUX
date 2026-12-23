@@ -31,6 +31,9 @@ def run_tests() -> None:
     # 2. Apply one-click linter fix + Pre-publish question prevention on multi-error 235697 & 236771
     comp_697 = client.get("/api/competitions/dacon:235697").json()
     assert comp_697["lint"]["error_count"] == 2
+    warns_697 = [i for i in comp_697["lint"]["issues"] if i["severity"] == "warning"]
+    assert warns_697 and all("preview" in w and w["preview"]["after_insert"] and w["preview"]["before_tail"] for w in warns_697)
+    assert len(comp_697["lint"]["apply_all_warnings_fix"]["preview_items"]) >= 1
     errs_697 = [i for i in comp_697["lint"]["issues"] if i["severity"] == "error"]
     fix1 = errs_697[0]["resolution"]["choices"][0]["fix"]  # keep_system for maxTeamSize=5
     step1 = client.post("/api/competitions/dacon:235697/apply-lint-fix", json={"fix": fix1}).json()

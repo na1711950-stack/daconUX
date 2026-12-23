@@ -69,6 +69,25 @@ POLICY_CASE_D2A_PAT = re.compile(
     re.I,
 )
 
+SECTION_LABELS = {
+    "description": "개요",
+    "rules": "규칙",
+    "evaluationCriteria": "평가기준",
+    "schedule": "일정",
+    "prizeDescription": "시상",
+    "dataDescription": "데이터",
+    "agreement": "동의사항",
+}
+
+
+def _tail_preview(text: str, max_chars: int = 120) -> str:
+    """Return concise trailing context of an announcement section for before/after diff preview."""
+    cleaned = "\n".join(ln.rstrip() for ln in str(text or "").strip().splitlines() if ln.strip())
+    if not cleaned:
+        return "(현재 섹션 본문 비어 있음)"
+    return ("..." + cleaned[-max_chars:]) if len(cleaned) > max_chars else cleaned
+
+
 AMBIGUITY_CHECKS = [
     {
         "id": "code_repro_weights",
@@ -495,6 +514,10 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
             }
         )
         if relevant and not covered:
+            sec_k = chk["patch_section"]
+            sec_lbl = SECTION_LABELS.get(sec_k, sec_k)
+            cur_sec_txt = str(sections.get(sec_k) or "")
+            insert_txt = chk["patch_text"].strip()
             issues.append(
                 {
                     "id": f"missing_{chk['id']}",
@@ -503,10 +526,17 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                     "title": f"누락 감지: {chk['title']}",
                     "detail": chk["suggestion"],
                     "snippet": "",
+                    "preview": {
+                        "section_key": sec_k,
+                        "section_label": sec_lbl,
+                        "position": f"[{sec_lbl}] 섹션 끝부분에 추가",
+                        "before_tail": _tail_preview(cur_sec_txt),
+                        "after_insert": insert_txt,
+                    },
                     "fix": {
-                        "label": f"[{chk['patch_section']}] 섹션에 표준 안내 문구 삽입",
+                        "label": f"[{sec_lbl}] 끝에 문구 삽입",
                         "section_patch": {
-                            chk["patch_section"]: str(sections.get(chk["patch_section"]) or "") + chk["patch_text"]
+                            sec_k: cur_sec_txt + chk["patch_text"]
                         },
                     },
                 }
@@ -519,6 +549,7 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
     # Pre-publish Question Prevention: predict exact Q&As that will arise if warnings remain
     predicted_questions: list[dict[str, str]] = []
     combined_patch: dict[str, str] = {}
+    grouped_additions: dict[str, list[str]] = {}
     for iss in issues:
         if iss["severity"] == "warning":
             predicted_questions.append(
@@ -534,6 +565,17 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                 added = sec_val.replace(str(sections.get(sec_k) or ""), "")
                 if added not in base_val:
                     combined_patch[sec_k] = (base_val + added).strip()
+                    grouped_additions.setdefault(sec_k, []).append(added.strip())
+
+    all_preview_items = [
+        {
+            "section_key": sec_k,
+            "section_label": SECTION_LABELS.get(sec_k, sec_k),
+            "before_tail": _tail_preview(str(sections.get(sec_k) or "")),
+            "additions": adds,
+        }
+        for sec_k, adds in grouped_additions.items()
+    ]
 
     return {
         "score": score,
@@ -542,21 +584,17 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
         "issues": issues,
         "checklist": checklist,
         "predicted_questions": predicted_questions,
-        "apply_all_warnings_fix": {"label": f"질문 예방 문구 {len(predicted_questions)}건 공고에 일괄 반영", "section_patch": combined_patch} if combined_patch else None,
+        "apply_all_warnings_fix": {
+            "label": f"질문 예방 문구 {len(predicted_questions)}건 공고에 일괄 반영",
+            "section_patch": combined_patch,
+            "preview_items": all_preview_items,
+        } if combined_patch else None,
     }
 
 
 def chunk_announcement(sections: dict[str, str], faqs: list[dict[str, Any]]) -> list[dict[str, str]]:
     """Split competition announcement and live FAQs into citable passages."""
-    labels = {
-        "description": "개요",
-        "rules": "규칙",
-        "evaluationCriteria": "평가기준",
-        "schedule": "일정",
-        "prizeDescription": "시상",
-        "dataDescription": "데이터",
-        "agreement": "동의사항",
-    }
+    labels = SECTION_LABELS
     chunks: list[dict[str, str]] = []
     for key, label in labels.items():
         txt = str(sections.get(key) or "").strip()
