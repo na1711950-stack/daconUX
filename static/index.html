@@ -1501,20 +1501,20 @@ function renderLintReport(lint) {
       let actionHtml = '';
       if (res && res.choices) {
         const btns = res.choices.map((ch, cIdx) => `
-          <button type="button" class="btn btn-sm ${cIdx === 0 ? 'btn-primary' : 'btn-soft'}" onclick="applyConflictChoice(${idx}, ${cIdx})" title="${esc(ch.detail || '')}">
+          <button type="button" class="btn btn-soft btn-sm" onclick="applyConflictChoice(${idx}, ${cIdx})" title="${esc(ch.detail || '')}">
             ${esc(ch.label)}
           </button>
         `).join('');
         const customHtml = res.kind === 'value'
-          ? `<div class="row" style="gap:6px;margin-top:4px;align-items:center;">
-               <span style="font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap;">직접 결정:</span>
-               <input id="customConflict-${idx}" type="${res.input_type === 'date' ? 'text' : 'number'}" placeholder="${res.input_type === 'date' ? 'YYYY-MM-DD' : '새 값 (' + esc(res.unit || '') + ')'}" style="flex:1 1 110px;min-width:90px;max-width:170px;padding:5px 8px;" />
-               <button type="button" class="btn btn-sm" onclick="applyCustomConflict(${idx})">이 값으로 양쪽 통일</button>
+          ? `<div class="row" style="gap:6px;align-items:center;">
+               <span style="font-size:12px;font-weight:700;color:var(--primary);white-space:nowrap;">C. 직접 결정</span>
+               <input id="customConflict-${idx}" type="${res.input_type === 'date' ? 'text' : 'number'}" placeholder="${res.input_type === 'date' ? 'YYYY-MM-DD' : '새 값 (' + esc(res.unit || '') + ')'}" style="flex:1 1 90px;min-width:80px;max-width:150px;padding:5px 8px;border-color:rgba(59,124,222,0.3);" />
+               <button type="button" class="btn btn-soft btn-sm" onclick="applyCustomConflict(${idx})">이 값으로 통일</button>
              </div>`
-          : `<div class="row" style="gap:6px;margin-top:4px;align-items:center;">
-               <span style="font-size:12px;font-weight:600;color:var(--ink-2);white-space:nowrap;">직접 작성:</span>
-               <input id="customConflict-${idx}" type="text" placeholder="확정할 권리 기준 문구 입력" style="flex:1 1 180px;padding:5px 8px;" />
-               <button type="button" class="btn btn-sm" onclick="applyCustomConflict(${idx})">직접 문구 반영</button>
+          : `<div class="row" style="gap:6px;align-items:center;">
+               <span style="font-size:12px;font-weight:700;color:var(--primary);white-space:nowrap;">C. 직접 작성</span>
+               <input id="customConflict-${idx}" type="text" placeholder="확정할 권리 기준 문구 입력" style="flex:1 1 160px;padding:5px 8px;border-color:rgba(59,124,222,0.3);" />
+               <button type="button" class="btn btn-soft btn-sm" onclick="applyCustomConflict(${idx})">이 문구로 통일</button>
              </div>`;
         actionHtml = `
           <div style="background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;display:flex;flex-direction:column;gap:8px;margin-top:2px;">
