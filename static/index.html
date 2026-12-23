@@ -9,31 +9,33 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --canvas: #f8fafc;
+    --canvas: #ffffff;
     --surface: #ffffff;
-    --surface-2: #f1f5f9;
-    --surface-hover: #f8fafc;
-    --ink: #0f172a;
-    --ink-2: #334155;
-    --muted: #64748b;
-    --border: rgba(15, 23, 42, 0.08);
-    --border-strong: rgba(15, 23, 42, 0.14);
-    --primary: #2563eb;
-    --primary-hover: #1d4ed8;
+    --surface-2: #f8fafc;
+    --surface-hover: #f9fafb;
+    --ink: #262626;
+    --ink-2: #384252;
+    --muted: #5d6970;
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --primary: #3b7cde;
+    --primary-hover: #2f69c4;
     --primary-soft: #eff6ff;
-    --primary-ring: rgba(37, 99, 235, 0.18);
+    --primary-ring: rgba(59, 124, 222, 0.22);
+    --dacon-navy: #031838;
+    --dacon-charcoal: #262626;
     --ok: #059669;
     --ok-bg: #ecfdf5;
     --warn: #d97706;
     --warn-bg: #fffbeb;
     --err: #dc2626;
     --err-bg: #fef2f2;
-    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 0 0 1px #e5e7eb;
     --shadow-float: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 14px;
-    --font-sans: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Pretendard', 'Noto Sans KR', 'Segoe UI', sans-serif;
   }
 
   * { box-sizing: border-box; }
@@ -90,23 +92,21 @@
     flex: 0 0 auto;
     margin-right: 4px;
   }
-  .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--primary);
-    color: #fff;
-    display: grid;
-    place-items: center;
+  .brand-wordmark {
     font-weight: 800;
-    font-size: 14px;
-    letter-spacing: -0.04em;
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    color: var(--primary);
   }
-  .brand {
+  .brand-daker-chip {
     font-weight: 700;
-    font-size: 15px;
-    letter-spacing: -0.02em;
-    color: var(--ink);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    color: var(--primary);
+    border: 1.5px solid var(--primary);
+    border-radius: 5px;
+    padding: 1px 6px;
+    line-height: 1.3;
   }
 
   .persona-switch {
@@ -221,20 +221,20 @@
     font-weight: 600;
   }
 
-  /* Subnav */
+  /* Subnav: Dacon crisp underline tabs */
   .subnav {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
     border-bottom: 1px solid var(--border);
-    padding-bottom: 10px;
+    padding-bottom: 0;
   }
   .nav-tabs {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
     overflow-x: auto;
     scrollbar-width: none;
@@ -242,23 +242,124 @@
   }
   .nav-tabs::-webkit-scrollbar { display: none; }
   .nav-tab {
-    border: 1px solid transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
     background: transparent;
     color: var(--muted);
-    padding: 7px 13px;
-    min-height: 36px;
-    border-radius: var(--radius-sm);
-    font-size: 13.5px;
+    padding: 10px 14px;
+    min-height: 40px;
+    border-radius: 0;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
-    transition: background .15s, color .15s;
+    margin-bottom: -1px;
+    transition: color .15s, border-color .15s;
   }
-  .nav-tab:hover { background: var(--surface-2); color: var(--ink); }
+  .nav-tab:hover { color: var(--ink); }
   .nav-tab.active {
+    background: transparent;
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .btn-charcoal {
+    background: var(--dacon-charcoal);
+    border-color: var(--dacon-charcoal);
+    color: #fff;
+  }
+  .btn-charcoal:hover { background: #111827; border-color: #111827; color: #fff; }
+  .dacon-hero {
+    background: linear-gradient(125deg, #031838 0%, #072959 68%, #0a3b75 100%);
+    color: #fff;
+    border-radius: var(--radius-md);
+    padding: 18px 22px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .dacon-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.82);
+    margin-top: 6px;
+  }
+  .dacon-hero-cta {
+    background: #ffffff;
+    color: #031838;
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+  }
+  .dacon-hero-cta:hover { background: #f1f5f9; }
+  .dacon-guide-shell {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .dacon-side-nav {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    padding-right: 8px;
+    gap: 2px;
+  }
+  .dacon-side-btn {
+    border: 0;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .dacon-side-btn:hover { background: var(--surface-hover); color: var(--ink); }
+  .dacon-side-btn.active {
     background: var(--primary-soft);
     color: var(--primary);
-    border-color: rgba(37, 99, 235, 0.2);
+    border-left-color: var(--primary);
+  }
+  .dacon-reader {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dacon-talk-row {
+    border-bottom: 1px solid var(--border);
+    padding: 12px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .dacon-talk-row:last-child { border-bottom: 0; }
+  .dacon-pill-solid {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .pills-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -644,6 +745,26 @@
       grid-template-columns: 1fr;
     }
     .spec-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dacon-guide-shell { grid-template-columns: 1fr; gap: 12px; }
+    .dacon-side-nav {
+      flex-direction: row;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      padding-right: 0;
+      padding-bottom: 8px;
+      gap: 6px;
+      scrollbar-width: none;
+    }
+    .dacon-side-nav::-webkit-scrollbar { display: none; }
+    .dacon-side-btn {
+      border-left: 0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .dacon-side-btn.active { border-left: 0; }
   }
 
   @media (max-width: 760px) {
@@ -696,8 +817,8 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand-row">
-      <span class="brand-mark" aria-hidden="true">D</span>
-      <span class="brand">Dacon Q&amp;A</span>
+      <span class="brand-wordmark">DACON</span>
+      <span class="brand-daker-chip">DAKER</span>
     </div>
 
     <div class="persona-switch" role="group" aria-label="사용자 역할">
@@ -872,15 +993,28 @@
     </div>
   </section>
 
-  <!-- PARTICIPANT VIEW -->
+  <!-- PARTICIPANT VIEW (Aligned with real Dacon.io layout) -->
   <section id="userView" class="hidden">
+    <div class="dacon-hero">
+      <div style="min-width:0;flex:1 1 320px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2 id="uaTitle" style="margin:0;font-size:20px;font-weight:700;color:#fff;letter-spacing:-0.01em;">공고 요약</h2>
+          <span class="badge" style="background:rgba(59,124,222,0.35);color:#e0f2fe;" id="uaVersionBadge">Living 공고</span>
+        </div>
+        <div class="dacon-hero-meta" id="uaHeroMeta"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="dacon-hero-cta" onclick="goToComposer()">AI 질문 전 확인 →</button>
+      </div>
+    </div>
+
     <div class="subnav">
       <div class="nav-tabs" role="tablist">
-        <button class="nav-tab active" role="tab" onclick="setUserTab('announce', this)">공고 · 실시간 FAQ</button>
-        <button class="nav-tab" role="tab" onclick="setUserTab('composer', this)">질문 전 확인 (AI)</button>
-        <button class="nav-tab" role="tab" onclick="setUserTab('board', this)">Q&amp;A 게시판</button>
+        <button class="nav-tab active" role="tab" onclick="setUserTab('announce', this)">대회안내 · 실시간 FAQ</button>
+        <button class="nav-tab" role="tab" onclick="setUserTab('board', this)">토크 · Q&amp;A 게시판</button>
+        <button class="nav-tab" role="tab" onclick="setUserTab('composer', this)">AI 질문 도우미</button>
       </div>
-      <div class="pills-row">
+      <div class="pills-row" style="padding-bottom:6px;">
         <label for="userStateSim" style="font-size:12px;color:var(--muted);font-weight:600;">참여 상태:</label>
         <select id="userStateSim" aria-label="참가자 상태 시뮬레이터" onchange="renderUserAnnounce()">
           <option value="active">참가 중 (제출 가능)</option>
@@ -890,40 +1024,26 @@
       </div>
     </div>
 
-    <!-- User Tab 1: Hero + Live FAQ + Collapsible Sections -->
-    <div id="user-announce">
-      <div class="user-hero">
-        <div class="row">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h2 class="panel-title" id="uaTitle" style="font-size:17px;">공고 요약</h2>
-            <span class="badge b-ok" id="uaVersionBadge">Living 공고</span>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="goToComposer()">AI에게 질문 전 확인하기 →</button>
-        </div>
-        <div id="uaStateBanner" class="card l-info"></div>
-        <div class="spec-grid-4" id="uaSpecGrid"></div>
-      </div>
+    <!-- User Tab 1: Dacon-style Left Section Nav + Right Content & Live FAQ -->
+    <div id="user-announce" style="display:flex;flex-direction:column;gap:14px;">
+      <div id="uaStateBanner" class="card l-info"></div>
+      <div class="spec-grid-4" id="uaSpecGrid"></div>
 
-      <div class="grid-user-announce">
-        <div class="panel">
-          <div class="panel-hdr">
-            <div>
-              <h2 class="panel-title">운영진 확정 실시간 FAQ</h2>
-              <p class="panel-sub">Q&amp;A 답변 승인 시 공고 기준으로 즉시 추가됩니다.</p>
+      <div class="dacon-guide-shell">
+        <nav class="dacon-side-nav" id="uaSectionNav" aria-label="대회 공고 섹션"></nav>
+        <div class="dacon-reader">
+          <div class="panel" style="padding:14px 16px;">
+            <div class="panel-hdr">
+              <div>
+                <h3 class="panel-title">운영진 확정 실시간 FAQ</h3>
+                <p class="panel-sub">토크 Q&amp;A에서 확정된 운영 기준이 공고 안내 상단에 바로 누적됩니다.</p>
+              </div>
+              <span class="badge b-info tabular" id="uaFaqCount">0건</span>
             </div>
-            <span class="badge b-info tabular" id="uaFaqCount">0건</span>
+            <div id="uaFaqList" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;"></div>
           </div>
-          <div id="uaFaqList" class="scroll-list"></div>
-        </div>
 
-        <div class="panel">
-          <div class="panel-hdr">
-            <div>
-              <h2 class="panel-title">대회 공고 섹션별 보기</h2>
-              <p class="panel-sub">필요한 항목을 펼쳐 세부 규정을 확인하세요.</p>
-            </div>
-          </div>
-          <div id="uaSections" class="scroll-list"></div>
+          <div class="panel" id="uaSections" style="padding:16px 18px;"></div>
         </div>
       </div>
     </div>
@@ -974,22 +1094,23 @@
       </div>
     </div>
 
-    <!-- User Tab 3: Verified Q&A Board -->
+    <!-- User Tab 2: Dacon Talk · Q&A Board -->
     <div id="user-board" class="panel hidden">
       <div class="panel-hdr">
-        <div>
-          <h2 class="panel-title">공식 Q&amp;A 게시판</h2>
-          <p class="panel-sub">답변 주체(운영진 공식 / AI 봇 / 참가자 의견)를 명확히 구분합니다.</p>
+        <div class="pills-row" id="ubFilterTabs">
+          <button type="button" class="tab active" onclick="setBoardFilter('all', this)">전체 <span class="tabular" id="ubCount">0건</span></button>
+          <button type="button" class="tab" onclick="setBoardFilter('answered', this)">공식 확정</button>
+          <button type="button" class="tab" onclick="setBoardFilter('ai_answered', this)">AI 답변</button>
+          <button type="button" class="tab" onclick="setBoardFilter('unanswered', this)">답변 대기</button>
         </div>
-        <span class="badge b-muted tabular" id="ubCount">0건</span>
+        <button type="button" class="btn btn-charcoal btn-sm" onclick="goToComposer()">+ 글쓰기 (AI 확인)</button>
       </div>
-      <div class="pills-row">
-        <span class="badge b-ok">운영진 공식 확정</span>
+      <div class="pills-row" style="font-size:12px;color:var(--muted);">
+        <span class="dacon-pill-solid">공식 확정</span>
         <span class="badge b-info">AI 봇 자동 답변</span>
         <span class="badge b-muted">참가자 의견</span>
-        <span class="badge b-err">스팸 의심</span>
       </div>
-      <div id="ubList" class="scroll-list" style="max-height:660px;"></div>
+      <div id="ubList" style="display:flex;flex-direction:column;max-height:660px;overflow-y:auto;"></div>
     </div>
   </section>
 </main>
@@ -1069,6 +1190,8 @@
 let COMPETITIONS = [];
 let CURRENT = null;
 let CURRENT_LINT_SECTION = 'rules';
+let CURRENT_USER_SECTION = 'rules';
+let BOARD_FILTER = 'all';
 let SELECTED_TRIAGE_ID = null;
 let lintTimer = null;
 let pfTimer = null;
@@ -1270,7 +1393,7 @@ function setUserTab(tab, el) {
 }
 
 function goToComposer() {
-  const composerTab = document.querySelectorAll('#userView .nav-tabs .nav-tab')[1];
+  const composerTab = document.querySelectorAll('#userView .nav-tabs .nav-tab')[2];
   if (composerTab) setUserTab('composer', composerTab);
   document.getElementById('pfTitle').focus();
 }
@@ -1884,6 +2007,12 @@ function renderUserAnnounce() {
   const fullSecText = Object.values(CURRENT.sections || {}).join('\n');
   const hasCertInfo = /(수료증|참가\s*확인서|참가\s*인증서)/.test(fullSecText);
   const hasAiDataRule = /(데이터\s*증강|가상\s*데이터|사전학습|LLM|외부\s*데이터)/.test(fullSecText);
+  document.getElementById('uaHeroMeta').innerHTML = `
+    <span>${esc(safeEvalDisplay(m))}</span>
+    <span>최대 ${m.maxTeamSize ?? '-'}명 · 1일 ${m.maxSubmitPerDay ?? '-'}회</span>
+    <span>마감 ${esc(m.endDate || '-')}</span>
+    <span>참가자 ${m.participantCount || 0}명</span>
+  `;
   document.getElementById('uaSpecGrid').innerHTML = `
     <div class="spec-card"><div class="spec-lbl">최대 팀원 · 제출</div><div class="spec-val">${m.maxTeamSize ?? '공고 참조'}명 · 1일 ${m.maxSubmitPerDay ? m.maxSubmitPerDay + '회' : '-'}</div></div>
     <div class="spec-card"><div class="spec-lbl">평가 방식 · 최종선택</div><div class="spec-val">${esc(safeEvalDisplay(m))} · ${m.numFinalSub ? m.numFinalSub + '개' : '-'}</div></div>
@@ -1894,29 +2023,47 @@ function renderUserAnnounce() {
   document.getElementById('uaFaqCount').textContent = `${CURRENT.live_faqs.length}건`;
   document.getElementById('uaFaqList').innerHTML = CURRENT.live_faqs.length
     ? CURRENT.live_faqs.map(f => `
-      <div class="card l-ok">
-        <div class="row"><strong>Q. ${esc(f.question)}</strong><span class="badge b-ok">운영진 확정</span></div>
+      <div class="card l-info" style="padding:10px 12px;">
+        <div class="row"><strong>Q. ${esc(f.question)}</strong><span class="dacon-pill-solid">공식</span></div>
         <div style="font-size:12.5px;color:var(--ink-2);">${esc(f.answer)}</div>
       </div>
     `).join('')
-    : '<div class="card"><div style="color:var(--muted);font-size:12.5px;">아직 등록된 실시간 FAQ가 없습니다.</div></div>';
+    : '<div style="color:var(--muted);font-size:12.5px;padding:6px 0;">아직 등록된 실시간 FAQ가 없습니다.</div>';
 
-  const secNames = { rules:'규칙', schedule:'일정', evaluationCriteria:'평가기준', dataDescription:'데이터', prizeDescription:'시상', agreement:'동의사항', description:'개요' };
+  const secNames = { description:'개요', evaluationCriteria:'평가', rules:'규칙', schedule:'일정', dataDescription:'데이터', prizeDescription:'상금', agreement:'동의사항' };
+  const availKeys = Object.keys(secNames).filter(k => Boolean(CURRENT.sections[k]));
+  if (!availKeys.includes(CURRENT_USER_SECTION)) {
+    CURRENT_USER_SECTION = availKeys.includes('rules') ? 'rules' : (availKeys[0] || 'description');
+  }
   const updKeys = new Set((CURRENT.rule_updates || []).map(u => u.section_key));
-  document.getElementById('uaSections').innerHTML = Object.entries(secNames).map(([k, lbl], idx) => {
-    const txt = CURRENT.sections[k];
-    if (!txt) return '';
-    const isUpdated = updKeys.has(k);
-    const openAttr = (idx === 0 || isUpdated) ? 'open' : '';
-    return `
-      <details class="fold-box" ${openAttr} style="${isUpdated ? 'border-color:rgba(37,99,235,0.3);background:#f8fbff;' : ''}">
-        <summary>
-          <span>${esc(lbl)} ${isUpdated ? '<span class="badge b-info" style="margin-left:6px;">Q&amp;A 보충됨</span>' : ''}</span>
-        </summary>
-        <div class="fold-body pre-body">${esc(txt)}</div>
-      </details>
-    `;
+
+  document.getElementById('uaSectionNav').innerHTML = availKeys.map(k => {
+    const isAct = k === CURRENT_USER_SECTION;
+    const isUpd = updKeys.has(k);
+    return `<button type="button" class="dacon-side-btn ${isAct ? 'active' : ''}" onclick="selectUserSection('${k}')"><span>${esc(secNames[k])}</span>${isUpd ? '<span class="badge b-info" style="font-size:10.5px;">보충됨</span>' : ''}</button>`;
   }).join('');
+
+  const curText = CURRENT.sections[CURRENT_USER_SECTION] || '등록된 내용이 없습니다.';
+  const curLabel = secNames[CURRENT_USER_SECTION] || '공고';
+  document.getElementById('uaSections').innerHTML = `
+    <div class="row" style="border-bottom:1px solid var(--border);padding-bottom:10px;">
+      <strong style="font-size:15px;">[${esc(curLabel)}]</strong>
+      ${updKeys.has(CURRENT_USER_SECTION) ? '<span class="dacon-pill-solid">Q&amp;A 보충 반영됨</span>' : ''}
+    </div>
+    <div class="pre-body" style="line-height:1.75;color:var(--ink-2);">${esc(curText)}</div>
+  `;
+}
+
+function selectUserSection(secKey) {
+  CURRENT_USER_SECTION = secKey;
+  renderUserAnnounce();
+}
+
+function setBoardFilter(filter, el) {
+  BOARD_FILTER = filter;
+  el.parentElement.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderUserBoard();
 }
 
 function fillAskPresetIdx(idx, el) {
@@ -2153,7 +2300,7 @@ async function submitUserQuestion() {
     } else {
       showToast('운영진 검토 큐로 전달되었습니다.');
     }
-    const boardTab = document.querySelector("#userView .nav-tabs .nav-tab:last-child");
+    const boardTab = document.querySelectorAll("#userView .nav-tabs .nav-tab")[1];
     setUserTab('board', boardTab);
     const post = document.getElementById('board-' + data.submitted.post_id);
     if (post) { post.focus({preventScroll: true}); post.scrollIntoView({block: 'center', behavior: 'smooth'}); }
@@ -2165,36 +2312,41 @@ async function submitUserQuestion() {
 }
 
 function renderUserBoard() {
-  const qas = CURRENT.posts.filter(p => p.bucket === 'qa');
-  document.getElementById('ubCount').textContent = `${qas.length}건`;
+  const allQas = CURRENT.posts.filter(p => p.bucket === 'qa');
+  document.getElementById('ubCount').textContent = `${allQas.length}건`;
+  const qas = allQas.filter(p => {
+    if (BOARD_FILTER === 'answered') return p.status === 'answered';
+    if (BOARD_FILTER === 'ai_answered') return p.status === 'ai_answered';
+    if (BOARD_FILTER === 'unanswered') return p.status !== 'answered' && p.status !== 'ai_answered';
+    return true;
+  });
   document.getElementById('ubList').innerHTML = qas.map(p => {
-    const step1 = 'done';
-    const step2 = p.status === 'answered' || p.status === 'ai_answered' ? 'done' : 'now';
-    const step3 = p.status === 'answered' || p.status === 'ai_answered' ? 'done' : '';
-    const step4 = p.faq_synced || (CURRENT.rule_updates || []).some(update => update.source_post_id === p.id) ? 'done' : '';
-    const step3Label = p.status === 'ai_answered' ? 'AI 봇 자동답변' : '공식 답변';
+    const pill = p.status === 'answered'
+      ? '<span class="dacon-pill-solid">공식 확정</span>'
+      : (p.status === 'ai_answered'
+        ? '<span class="badge b-info">AI 답변</span>'
+        : '<span class="badge b-muted">답변 대기</span>');
+    const faqUpdated = p.faq_synced || (CURRENT.rule_updates || []).some(update => update.source_post_id === p.id);
     return `
-      <article class="card" id="board-${esc(p.id)}" tabindex="-1">
+      <article class="dacon-talk-row" id="board-${esc(p.id)}" tabindex="-1">
         <div class="row">
-          <strong style="font-size:13.5px;">${esc(p.title)}</strong>
-          ${routeBadgeHtml(p.route)}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+            ${pill}
+            <strong style="font-size:14px;color:var(--ink);">${esc(p.title)}</strong>
+            ${faqUpdated ? '<span class="badge b-ok">공고/FAQ 반영됨</span>' : ''}
+          </div>
+          <span style="font-size:12px;color:var(--muted);white-space:nowrap;">${esc(p.author)} · 댓글 ${p.replies.length} · ${esc(p.created_at)}</span>
         </div>
-        <div class="timeline">
-          <span class="step-dot ${step1}">✓ 접수</span><span>→</span>
-          <span class="step-dot ${step2}">검토</span><span>→</span>
-          <span class="step-dot ${step3}">${step3Label}</span><span>→</span>
-          <span class="step-dot ${step4}">공고/FAQ 반영</span>
-        </div>
-        <div style="font-size:12.5px;color:var(--ink-2);white-space:pre-wrap;">${esc((p.body || '').slice(0, 260))}${(p.body || '').length > 260 ? '...' : ''}</div>
+        ${p.body ? `<div style="font-size:13px;color:var(--ink-2);white-space:pre-wrap;">${esc(p.body.slice(0, 220))}${p.body.length > 220 ? '...' : ''}</div>` : ''}
         ${p.replies.map(r => `
-          <div class="card ${r.is_staff ? 'l-ok' : (r.is_ai_bot ? 'l-info' : (r.is_spam ? 'l-err' : ''))}" style="margin-top:4px;">
+          <div class="card ${r.is_staff ? 'l-ok' : (r.is_ai_bot ? 'l-info' : (r.is_spam ? 'l-err' : ''))}" style="margin-top:4px;padding:10px 12px;">
             <div class="row"><span class="badge ${r.is_staff ? 'b-ok' : (r.is_ai_bot ? 'b-info' : (r.is_spam ? 'b-err' : 'b-muted'))}">${r.is_spam ? '스팸 의심' : r.is_staff ? '운영진 공식 확정' : r.is_ai_bot ? 'AI 봇 자동 답변' : '참가자 의견'} · ${esc(r.author)}</span><span style="font-size:11px;color:var(--muted);">${esc(r.time)}</span></div>
             <div style="font-size:12.5px;white-space:pre-wrap;color:var(--ink-2);">${esc(r.text)}</div>
           </div>
         `).join('')}
       </article>
     `;
-  }).join('') || '<div class="card"><div style="color:var(--muted);font-size:12.5px;">아직 등록된 Q&amp;A가 없습니다.</div></div>';
+  }).join('') || '<div class="card" style="margin-top:8px;"><div style="color:var(--muted);font-size:12.5px;">해당 조건의 게시글이 없습니다.</div></div>';
 }
 
 function openNewCompDialog() {
