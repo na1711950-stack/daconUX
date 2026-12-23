@@ -22,7 +22,10 @@ agent_runtime = AgentRuntime()
 
 
 async def index(request: Request) -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(
+        STATIC_DIR / "index.html",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 async def list_competitions(request: Request) -> JSONResponse:
