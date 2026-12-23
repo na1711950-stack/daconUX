@@ -742,8 +742,8 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">감지된 모순 및 질문 예방</h2>
-            <p class="panel-sub">모순과 누락 기준을 먼저 해결한 뒤 공고를 게시하세요.</p>
+            <h2 class="panel-title">공고 모순 · 누락 검증</h2>
+            <p class="panel-sub">모순된 수치·규정 충돌과 빠진 필수 기준을 먼저 해결하세요.</p>
           </div>
           <div class="pills-row">
             <span id="lintScoreBadge" class="badge b-info tabular">-</span>
@@ -1386,31 +1386,16 @@ function renderLintReport(lint) {
     `).join('');
   }
 
-  /* Priority 2: Predicted Question Prevention */
-  if (lint.predicted_questions && lint.predicted_questions.length && lint.apply_all_warnings_fix) {
-    html += `
-      <div class="prevention-card">
-        <div class="row">
-          <div>
-            <strong style="font-size:13.5px;">예상 질문 예방 (${lint.predicted_questions.length}건)</strong>
-            <div style="font-size:12px;color:var(--muted);">참가자가 묻기 전에 누락된 기준을 한 번에 보충합니다.</div>
-          </div>
-          <button class="btn btn-soft btn-sm" onclick="applyAllWarningsFix()">${esc(lint.apply_all_warnings_fix.label)}</button>
-        </div>
-        <ol class="predicted-list">${lint.predicted_questions.map((q, n) => {
-          const index = lint.issues.findIndex(issue => issue.id === q.issue_id);
-          return `<li>
-            <span class="q-num">${n + 1}</span>
-            <div class="q-copy"><strong>${esc(q.predicted_q)}</strong><small>${esc(q.prevention)}</small></div>
-            ${index >= 0 && lint.issues[index].fix ? `<button class="btn btn-sm" onclick="applyLintFix(${index})">반영</button>` : ''}
-          </li>`;
-        }).join('')}</ol>
-      </div>
-    `;
-  }
-
-  /* Priority 3: Remaining Warnings */
+  /* Priority 2: Missing Clauses Summary Bar + Cards (No redundant Q&A box) */
   if (warnings.length) {
+    if (lint.apply_all_warnings_fix) {
+      html += `
+        <div class="row" style="padding:4px 2px;">
+          <span style="font-size:12.5px;font-weight:700;color:var(--ink-2);">보완 권장 기준 (${warnings.length}건)</span>
+          <button type="button" class="btn btn-soft btn-sm" onclick="applyAllWarningsFix()">누락 ${warnings.length}건 일괄 보완</button>
+        </div>
+      `;
+    }
     html += warnings.map(({ iss, idx }) => `
       <div class="card l-warn">
         <div class="row">
@@ -1483,7 +1468,7 @@ async function runHostAiAudit() {
     <div class="agent-box">
       <div class="row"><strong>AI 공고 검수 에이전트 실행 중</strong><span class="badge b-info">분석 중</span></div>
       <div class="agent-steps">
-        <div class="agent-step running"><span class="agent-step-icon">⋯</span><span>시스템 기준값과 공고 7개 섹션을 교차 읽고 잠재 질문을 예측하는 중…</span></div>
+        <div class="agent-step running"><span class="agent-step-icon">⋯</span><span>시스템 기준값과 공고 7개 섹션을 교차 읽고 모순·누락을 점검하는 중…</span></div>
       </div>
     </div>
   `;
@@ -1522,7 +1507,6 @@ async function runHostAiAudit() {
               ${f.fix ? `<button type="button" class="btn btn-primary btn-sm" onclick="applyAiAuditFix(${idx})">${esc(f.fix.label)}</button>` : ''}
             </div>
             <strong style="font-size:13px;">${esc(f.title)}</strong>
-            ${f.predicted_q ? `<div style="font-size:12px;color:var(--primary);font-weight:600;">예상 질문: ${esc(f.predicted_q)}</div>` : ''}
             <div style="font-size:12px;color:var(--ink-2);">${esc(f.detail)}</div>
             ${f.patch_addition ? `<div class="quote">${esc(f.patch_addition)}</div>` : ''}
           </div>
