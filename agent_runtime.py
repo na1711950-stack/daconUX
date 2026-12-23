@@ -58,6 +58,14 @@ class AgentRuntime:
         self.provider: str = "auto"  # auto | ollama | gemini | openai | anthropic | grounded
         self.model: str = ""
         self.api_keys: dict[str, str] = {}
+        self.policy: dict[str, Any] = {
+            "auto_answer_enabled": True,
+            "confidence_mode": "balanced",  # balanced | strict
+            "reply_tone": "polite",         # polite | concise
+            "bot_name": "DACON AI 봇",
+            "cite_sources": True,
+            "disclaimer": "※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다.",
+        }
 
     def _effective_key(self, provider: str) -> str:
         if self.api_keys.get(provider):
@@ -79,6 +87,7 @@ class AgentRuntime:
             "active_model": active_model,
             "ollama_available": ollama_ok,
             "ollama_models": ollama_models,
+            "policy": dict(self.policy),
             "keys": {
                 "gemini": bool(self._effective_key("gemini")),
                 "openai": bool(self._effective_key("openai")),
@@ -87,13 +96,30 @@ class AgentRuntime:
         }
 
     async def configure(self, payload: dict[str, Any]) -> dict[str, Any]:
-        prov = str(payload.get("provider") or "auto").strip().lower()
-        if prov in {"auto", "ollama", "gemini", "openai", "anthropic", "grounded"}:
-            self.provider = prov
+        if "provider" in payload and payload.get("provider"):
+            prov = str(payload.get("provider")).strip().lower()
+            if prov in {"auto", "ollama", "gemini", "openai", "anthropic", "grounded"}:
+                self.provider = prov
         if "model" in payload and payload["model"] is not None:
             self.model = str(payload["model"]).strip()
-        if payload.get("api_key") and prov in {"gemini", "openai", "anthropic"}:
-            self.api_keys[prov] = str(payload["api_key"]).strip()
+        if payload.get("api_key"):
+            key_prov = str(payload.get("provider") or self.provider).strip().lower()
+            if key_prov in {"gemini", "openai", "anthropic"}:
+                self.api_keys[key_prov] = str(payload["api_key"]).strip()
+        pol = payload.get("policy") or {}
+        if isinstance(pol, dict):
+            if "auto_answer_enabled" in pol:
+                self.policy["auto_answer_enabled"] = bool(pol["auto_answer_enabled"])
+            if pol.get("confidence_mode") in {"balanced", "strict"}:
+                self.policy["confidence_mode"] = pol["confidence_mode"]
+            if pol.get("reply_tone") in {"polite", "concise"}:
+                self.policy["reply_tone"] = pol["reply_tone"]
+            if "cite_sources" in pol:
+                self.policy["cite_sources"] = bool(pol["cite_sources"])
+            if "bot_name" in pol and str(pol["bot_name"]).strip():
+                self.policy["bot_name"] = str(pol["bot_name"]).strip()[:40]
+            if "disclaimer" in pol:
+                self.policy["disclaimer"] = str(pol["disclaimer"]).strip()[:200]
         return await self.get_status()
 
     async def _resolve_provider(
@@ -267,7 +293,12 @@ class AgentRuntime:
 
         route = analysis["route"]
         sp = analysis["storage_policy"]
-        can_auto = bool(analysis.get("ai_answer_eligible"))
+        top_intra_score = top_intra["score"] if top_intra else 0.0
+        top_ann_score = top_ann["score"] if top_ann else 0.0
+        can_auto = bool(analysis.get("ai_answer_eligible")) and bool(self.policy.get("auto_answer_enabled", True))
+        if can_auto and self.policy.get("confidence_mode") == "strict":
+            can_auto = (top_intra_score >= 0.48) or (top_ann_score >= 0.34)
+        analysis["ai_answer_eligible"] = can_auto
         steps.append(
             {
                 "tool": "safety_router",
@@ -293,13 +324,23 @@ class AgentRuntime:
 
         if can_auto:
             if allow_llm and evidence_lines:
-                sys_prompt = (
-                    "당신은 데이콘(DACON)/데이커(DAKER) 대회 공식 공고 기반 Q&A AI 에이전트입니다.\n"
-                    "규칙:\n"
-                    "1. 반드시 아래 제공된 [공고 원문]과 [기답변/FAQ] 근거 안에 있는 내용만 사용해 한국어로 친절하고 간결하게 답변하세요.\n"
-                    "2. 근거에 없는 수치, 기한, 예외 허용 여부는 절대 추측하거나 지어내지 마세요.\n"
+                tone_instr = (
+                    "2~3문장의 핵심 요점 위주로 간결하게 답변하세요."
+                    if self.policy.get("reply_tone") == "concise"
+                    else "3~5문장으로 친절하고 정중하게 답변하세요."
+                )
+                cite_instr = (
                     "3. 답변 첫 부분이나 끝부분에 인용한 근거 섹션명(예: [규칙], [평가기준])을 짧게 명시하세요.\n"
-                    "4. 분량은 3~5문장으로 명확하게 작성하세요."
+                    if self.policy.get("cite_sources", True)
+                    else "3. 근거 내용을 자연스럽게 풀어 설명하세요.\n"
+                )
+                sys_prompt = (
+                    f"당신은 데이콘(DACON)/데이커(DAKER) 대회 공식 공고 기반 Q&A AI 에이전트('{self.policy.get('bot_name', 'DACON AI 봇')}')입니다.\n"
+                    "규칙:\n"
+                    "1. 반드시 아래 제공된 [공고 원문]과 [기답변/FAQ] 근거 안에 있는 내용만 사용해 한국어로 답변하세요.\n"
+                    "2. 근거에 없는 수치, 기한, 예외 허용 여부는 절대 추측하거나 지어내지 마세요.\n"
+                    f"{cite_instr}"
+                    f"4. {tone_instr}"
                 )
                 user_prompt = (
                     f"대회명: {comp['title']}\n"

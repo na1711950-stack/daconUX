@@ -219,7 +219,18 @@ def run_tests() -> None:
     client.post("/api/competitions/dacon:236771/reset")
     client.post("/api/agent/config", json={"provider": "auto", "model": ""})
 
-    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + notif & agent verified).")
+    # 11. Host Agent Policy enforcement (turning auto_answer_enabled=False blocks participant auto-answer)
+    cfg_off = client.post("/api/agent/config", json={"policy": {"auto_answer_enabled": False, "bot_name": "커스텀봇"}}).json()
+    assert cfg_off["policy"]["auto_answer_enabled"] is False
+    sub_blocked = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={"title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?", "body": ""},
+    ).json()
+    assert sub_blocked["submitted"]["auto_answered"] is False
+    client.post("/api/agent/config", json={"policy": {"auto_answer_enabled": True, "bot_name": "DACON AI 봇"}})
+    client.post("/api/competitions/dacon:236771/reset")
+
+    print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + host policy verified).")
 
 
 if __name__ == "__main__":

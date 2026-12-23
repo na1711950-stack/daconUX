@@ -1248,6 +1248,9 @@ class CompetitionHub:
         auto_answer: bool = True,
         bot_reply_text: str | None = None,
         async_ai: bool = False,
+        bot_author: str = "DACON AI 봇",
+        bot_disclaimer: str | None = None,
+        cite_sources: bool = True,
     ) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
@@ -1264,21 +1267,26 @@ class CompetitionHub:
                     ai_pending = True
                 else:
                     cite_parts = []
-                    if analysis["ann_hits"]:
-                        cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
-                    if analysis["intra_hits"]:
-                        cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
+                    if cite_sources:
+                        if analysis["ann_hits"]:
+                            cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
+                        if analysis["intra_hits"]:
+                            cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
                     cite_str = " · ".join(cite_parts) or "대회 공고"
                     body_answer = (bot_reply_text or "").strip() or analysis["draft_reply"]
-                    bot_text = (
-                        f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
-                        f"{body_answer}\n\n"
-                        f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                    disc = (
+                        "※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                        if bot_disclaimer is None
+                        else bot_disclaimer
                     )
+                    header_line = f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n" if cite_sources else "[AI 봇 자동 안내]\n\n"
+                    footer_line = f"\n\n{disc}" if disc else ""
+                    bot_text = f"{header_line}{body_answer}{footer_line}"
+                    bot_name = (bot_author or "DACON AI 봇").strip()
                     replies.append(
                         {
                             "id": f"bot_{uuid.uuid4().hex[:8]}",
-                            "author": "DACON AI 봇",
+                            "author": bot_name,
                             "is_staff": False,
                             "is_ai_bot": True,
                             "is_spam": False,
@@ -1295,7 +1303,7 @@ class CompetitionHub:
                             "post_id": post_id,
                             "title": title,
                             "kind": "ai_answered",
-                            "author": "DACON AI 봇",
+                            "author": bot_name,
                             "time": now,
                         },
                     )
@@ -1403,6 +1411,9 @@ class CompetitionHub:
         analysis: dict[str, Any],
         ai_reply_text: str | None = None,
         auto_post_if_eligible: bool = False,
+        bot_author: str = "DACON AI 봇",
+        bot_disclaimer: str | None = None,
+        cite_sources: bool = True,
     ) -> dict[str, Any]:
         """Cache AI copilot analysis on an existing post and optionally post grounded AI auto-reply."""
         with self._lock:
@@ -1420,26 +1431,31 @@ class CompetitionHub:
             ):
                 now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 cite_parts = []
-                if analysis.get("ann_hits"):
-                    cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
-                if analysis.get("intra_hits"):
-                    cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
+                if cite_sources:
+                    if analysis.get("ann_hits"):
+                        cite_parts.append(f"공고 [{analysis['ann_hits'][0]['section']}]")
+                    if analysis.get("intra_hits"):
+                        cite_parts.append(f"기답변 '{analysis['intra_hits'][0]['title'][:28]}'")
                 cite_str = " · ".join(cite_parts) or "대회 공고"
                 body_answer = (ai_reply_text or "").strip() or analysis.get("draft_reply", "")
+                disc = (
+                    "※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
+                    if bot_disclaimer is None
+                    else bot_disclaimer
+                )
+                header_line = f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n" if cite_sources else "[AI 봇 자동 안내]\n\n"
+                footer_line = f"\n\n{disc}" if disc else ""
+                bot_name = (bot_author or "DACON AI 봇").strip()
                 post["replies"].append(
                     {
                         "id": f"bot_{uuid.uuid4().hex[:8]}",
-                        "author": "DACON AI 봇",
+                        "author": bot_name,
                         "is_staff": False,
                         "is_ai_bot": True,
                         "is_spam": False,
                         "badge": "AI 봇 자동 답변 (공고·FAQ 근거)",
                         "time": now,
-                        "text": (
-                            f"[AI 봇 자동 안내 | 근거: {cite_str}]\n\n"
-                            f"{body_answer}\n\n"
-                            f"※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다."
-                        ),
+                        "text": f"{header_line}{body_answer}{footer_line}",
                     }
                 )
                 post["status"] = "ai_answered"
@@ -1450,7 +1466,7 @@ class CompetitionHub:
                         "post_id": post_id,
                         "title": post["title"],
                         "kind": "ai_answered",
-                        "author": "DACON AI 봇",
+                        "author": bot_name,
                         "time": now,
                     },
                 )

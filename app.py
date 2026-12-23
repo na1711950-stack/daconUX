@@ -77,6 +77,9 @@ async def _complete_async_ai_reply(
     cid: str, post_id: str, title: str, body: str, slots: dict[str, Any]
 ) -> None:
     """Run AI Agent synthesis in the background and push automatic reply + notification."""
+    pol = agent_runtime.policy
+    if not pol.get("auto_answer_enabled", True):
+        return
     ai_text: str | None = None
     analysis: dict[str, Any] | None = None
     try:
@@ -92,7 +95,14 @@ async def _complete_async_ai_reply(
         analysis = hub.analyze_question(cid, title, body, slots)
     try:
         hub.attach_ai_triage_result(
-            cid, post_id, analysis, ai_reply_text=ai_text, auto_post_if_eligible=True
+            cid,
+            post_id,
+            analysis,
+            ai_reply_text=ai_text,
+            auto_post_if_eligible=True,
+            bot_author=str(pol.get("bot_name") or "DACON AI 봇"),
+            bot_disclaimer=str(pol.get("disclaimer") or ""),
+            cite_sources=bool(pol.get("cite_sources", True)),
         )
     except Exception:
         pass
@@ -106,7 +116,18 @@ async def submit_question(request: Request) -> JSONResponse:
     if not title:
         return JSONResponse({"error": "제목을 입력해주세요."}, status_code=400)
     slots = payload.get("slots") or {}
-    auto_answer = bool(payload.get("auto_answer", True))
+    pol = agent_runtime.policy
+    auto_answer = (
+        bool(payload["auto_answer"])
+        if "auto_answer" in payload
+        else bool(pol.get("auto_answer_enabled", True))
+    )
+    if pol.get("confidence_mode") == "strict" and auto_answer:
+        pre = hub.analyze_question(cid, title, body, slots)
+        ti = pre["intra_hits"][0]["score"] if pre["intra_hits"] else 0.0
+        ta = pre["ann_hits"][0]["score"] if pre["ann_hits"] else 0.0
+        if ti < 0.48 and ta < 0.34:
+            auto_answer = False
     async_ai = bool(payload.get("async_ai", False))
     bot_reply_text = str(payload.get("bot_reply_text") or "").strip() or None
     if not async_ai and bool(payload.get("use_agent_llm", False)) and not bot_reply_text and auto_answer:
@@ -127,6 +148,9 @@ async def submit_question(request: Request) -> JSONResponse:
         auto_answer=auto_answer,
         bot_reply_text=bot_reply_text,
         async_ai=async_ai,
+        bot_author=str(pol.get("bot_name") or "DACON AI 봇"),
+        bot_disclaimer=str(pol.get("disclaimer") or ""),
+        cite_sources=bool(pol.get("cite_sources", True)),
     )
     bg = BackgroundTasks()
     if res.get("ai_pending"):

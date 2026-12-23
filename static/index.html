@@ -836,10 +836,10 @@
         <option>대회 불러오는 중…</option>
       </select>
       <div class="context-actions">
-        <button type="button" id="agentStatusBtn" class="btn btn-sm agent-pill" onclick="openAgentConfig()" title="AI 에이전트 엔진 설정"><span class="status-dot" id="agentDot"></span><span id="agentLabel">AI 확인 중</span></button>
-        <button type="button" id="btnNewComp" class="btn btn-soft btn-sm" onclick="openNewCompDialog()">+ 새 공고</button>
+        <button type="button" id="agentStatusBtn" class="btn btn-sm agent-pill host-only" onclick="openAgentConfig()" title="AI 에이전트 엔진 설정"><span class="status-dot" id="agentDot"></span><span id="agentLabel">AI 확인 중</span></button>
+        <button type="button" id="btnNewComp" class="btn btn-soft btn-sm host-only" onclick="openNewCompDialog()">+ 새 공고</button>
         <a id="compSourceLink" class="btn btn-sm" href="#" target="_blank" rel="noopener">원본 공고 ↗</a>
-        <button class="btn btn-sm" onclick="resetCurrent()" title="데모 수정사항 초기화">초기화</button>
+        <button type="button" id="btnResetComp" class="btn btn-sm host-only" onclick="resetCurrent()" title="데모 수정사항 초기화">초기화</button>
       </div>
     </div>
   </div>
@@ -854,6 +854,7 @@
       <div class="nav-tabs" role="tablist">
         <button class="nav-tab active" role="tab" onclick="setHostTab('linter', this)">공고 모순 · 누락 점검</button>
         <button class="nav-tab" role="tab" onclick="setHostTab('triage', this)">문의 검토 · 공고 반영</button>
+        <button class="nav-tab" role="tab" onclick="setHostTab('settings', this)">에이전트 정책 · 설정</button>
       </div>
       <div id="hostSummaryBadges" class="pills-row"></div>
     </div>
@@ -923,7 +924,7 @@
         <div class="panel-hdr">
           <h2 class="panel-title">접수된 문의</h2>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-2);">
-            <input type="checkbox" id="chkAutoAnswer" checked style="width:15px;height:15px;min-height:auto;" />
+            <input type="checkbox" id="chkAutoAnswer" checked onchange="syncAutoAnswerToggle(this.checked)" style="width:15px;height:15px;min-height:auto;" />
             공고기반 AI 자동답변
           </label>
         </div>
@@ -989,6 +990,90 @@
         </div>
 
         <div id="tdEvidenceBox"></div>
+      </div>
+    </div>
+
+    <!-- Host Tab 3: AI Agent Policy & Engine Settings -->
+    <div id="host-settings" class="grid-linter hidden">
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h2 class="panel-title">질문 답변 에이전트 운영 정책</h2>
+            <p class="panel-sub">참가자가 질문을 올릴 때 AI 봇이 어떻게 개입·응답할지 운영진이 정합니다.</p>
+          </div>
+          <span class="badge b-info" id="policyStateBadge">자동답변 활성</span>
+        </div>
+
+        <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);">
+          <div>
+            <strong style="font-size:13.5px;">공고 기반 AI 자동답변 사용</strong>
+            <div style="font-size:12px;color:var(--muted);">끄면 모든 질문이 AI 답변 없이 운영진 대기열로만 들어옵니다.</div>
+          </div>
+          <input type="checkbox" id="polAutoAnswer" checked onchange="syncAutoAnswerToggle(this.checked)" style="width:18px;height:18px;min-height:auto;" />
+        </label>
+
+        <div class="meta-grid-2x2">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+            자동답변 안전 기준
+            <select id="polConfidence">
+              <option value="balanced">균형 (공고·FAQ 근거 확보 시)</option>
+              <option value="strict">엄격 (높은 일치도·확정 FAQ만)</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+            AI 답변 말투
+            <select id="polTone">
+              <option value="polite">정중한 안내형 (3~5문장)</option>
+              <option value="concise">핵심 요약형 (2~3문장)</option>
+            </select>
+          </label>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;">
+          <input type="checkbox" id="polCiteSources" checked style="width:16px;height:16px;min-height:auto;" />
+          답변 상단에 인용한 공고 섹션 · 기답변 출처 표시
+        </label>
+
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+          AI 봇 표시 이름
+          <input id="polBotName" type="text" placeholder="예: DACON AI 봇" value="DACON AI 봇" />
+        </label>
+
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+          자동답변 하단 안내 문구
+          <textarea id="polDisclaimer" rows="2" placeholder="예: 공고 근거 기반 자동 응답입니다."></textarea>
+        </label>
+
+        <button type="button" id="btnSaveHostSettings" class="btn btn-primary" onclick="saveHostAgentPolicy()">에이전트 정책 · 모델 설정 저장</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h2 class="panel-title">AI 엔진 · 모델 연결</h2>
+            <p class="panel-sub">로컬 Ollama 모델 또는 클라우드 LLM API를 선택합니다.</p>
+          </div>
+          <span class="badge b-ok" id="hostModelStatusBadge">-</span>
+        </div>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+          실행 백엔드
+          <select id="polProvider" onchange="onHostProviderChange()">
+            <option value="auto">자동 감지 (API 키 → 로컬 Ollama → 근거원문)</option>
+            <option value="ollama">로컬 Ollama</option>
+            <option value="gemini">Google Gemini API</option>
+            <option value="openai">OpenAI API</option>
+            <option value="anthropic">Anthropic Claude API</option>
+            <option value="grounded">근거 원문 전용 (LLM 미사용)</option>
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+          모델 선택
+          <select id="polModel"></select>
+        </label>
+        <label id="polKeyRow" class="hidden" style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
+          세션 API Key (서버 메모리에만 보관)
+          <input id="polApiKey" type="password" placeholder="API Key 입력 (미입력 시 기존 키 유지)" />
+        </label>
       </div>
     </div>
   </section>
@@ -1272,6 +1357,95 @@ async function refreshAgentStatus() {
     const shortModel = (AGENT_STATUS.active_model || '').split(':')[0];
     lbl.textContent = `AI: ${shortModel || AGENT_STATUS.active_provider}`;
   }
+  hydrateHostSettingsPanel();
+}
+
+function hydrateHostSettingsPanel() {
+  if (!AGENT_STATUS) return;
+  const pol = AGENT_STATUS.policy || {};
+  const enabled = pol.auto_answer_enabled !== false;
+  document.getElementById('polAutoAnswer').checked = enabled;
+  document.getElementById('chkAutoAnswer').checked = enabled;
+  document.getElementById('polConfidence').value = pol.confidence_mode || 'balanced';
+  document.getElementById('polTone').value = pol.reply_tone || 'polite';
+  document.getElementById('polCiteSources').checked = pol.cite_sources !== false;
+  document.getElementById('polBotName').value = pol.bot_name || 'DACON AI 봇';
+  document.getElementById('polDisclaimer').value = pol.disclaimer || '';
+  const stBadge = document.getElementById('policyStateBadge');
+  stBadge.textContent = enabled ? `자동답변 활성 (${pol.confidence_mode === 'strict' ? '엄격' : '균형'})` : '자동답변 꺼짐';
+  stBadge.className = 'badge ' + (enabled ? 'b-info' : 'b-muted');
+
+  document.getElementById('polProvider').value = AGENT_STATUS.configured_provider || 'auto';
+  document.getElementById('hostModelStatusBadge').textContent = `${AGENT_STATUS.active_provider} · ${AGENT_STATUS.active_model}`;
+  onHostProviderChange();
+}
+
+function onHostProviderChange() {
+  const prov = document.getElementById('polProvider').value;
+  const sel = document.getElementById('polModel');
+  const keyRow = document.getElementById('polKeyRow');
+  keyRow.classList.toggle('hidden', !['gemini', 'openai', 'anthropic'].includes(prov));
+  const models = getModelsForProvider(prov);
+  sel.innerHTML = models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  if (AGENT_STATUS?.active_model && models.includes(AGENT_STATUS.active_model)) {
+    sel.value = AGENT_STATUS.active_model;
+  }
+}
+
+function getModelsForProvider(prov) {
+  let models = [];
+  if (prov === 'ollama' || prov === 'auto') {
+    models = (AGENT_STATUS?.ollama_models || []).slice();
+  } else if (prov === 'gemini') {
+    models = ['gemini-2.5-flash', 'gemini-2.5-pro'];
+  } else if (prov === 'openai') {
+    models = ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'];
+  } else if (prov === 'anthropic') {
+    models = ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'];
+  } else {
+    models = ['deterministic-rag'];
+  }
+  return models.length ? models : ['기본 자동 선택'];
+}
+
+async function syncAutoAnswerToggle(checked) {
+  document.getElementById('polAutoAnswer').checked = checked;
+  document.getElementById('chkAutoAnswer').checked = checked;
+  const resp = await apiFetch('/api/agent/config', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ policy: { auto_answer_enabled: checked } }),
+  });
+  AGENT_STATUS = await resp.json();
+  hydrateHostSettingsPanel();
+  showToast(checked ? '공고 기반 AI 자동답변이 활성화되었습니다.' : 'AI 자동답변이 꺼졌습니다. 모든 문의가 운영진 대기열로 접수됩니다.');
+}
+
+async function saveHostAgentPolicy() {
+  const prov = document.getElementById('polProvider').value;
+  const modelVal = document.getElementById('polModel').value;
+  const apiKey = document.getElementById('polApiKey').value.trim();
+  const payload = {
+    provider: prov,
+    model: modelVal === '기본 자동 선택' ? '' : modelVal,
+    policy: {
+      auto_answer_enabled: document.getElementById('polAutoAnswer').checked,
+      confidence_mode: document.getElementById('polConfidence').value,
+      reply_tone: document.getElementById('polTone').value,
+      cite_sources: document.getElementById('polCiteSources').checked,
+      bot_name: document.getElementById('polBotName').value.trim() || 'DACON AI 봇',
+      disclaimer: document.getElementById('polDisclaimer').value.trim(),
+    },
+  };
+  if (apiKey) payload.api_key = apiKey;
+  const resp = await apiFetch('/api/agent/config', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload),
+  });
+  AGENT_STATUS = await resp.json();
+  await refreshAgentStatus();
+  showToast('운영진 에이전트 정책과 모델 설정이 저장되었습니다.');
 }
 
 function openAgentConfig() {
@@ -1290,19 +1464,7 @@ function onProviderChange() {
   const sel = document.getElementById('cfgModelSelect');
   const keyRow = document.getElementById('cfgKeyRow');
   keyRow.classList.toggle('hidden', !['gemini', 'openai', 'anthropic'].includes(prov));
-  let models = [];
-  if (prov === 'ollama' || prov === 'auto') {
-    models = (AGENT_STATUS?.ollama_models || []).slice();
-  } else if (prov === 'gemini') {
-    models = ['gemini-2.5-flash', 'gemini-2.5-pro'];
-  } else if (prov === 'openai') {
-    models = ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'];
-  } else if (prov === 'anthropic') {
-    models = ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'];
-  } else {
-    models = ['deterministic-rag'];
-  }
-  if (!models.length) models = ['기본 자동 선택'];
+  const models = getModelsForProvider(prov);
   sel.innerHTML = models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
   if (AGENT_STATUS?.active_model && models.includes(AGENT_STATUS.active_model)) {
     sel.value = AGENT_STATUS.active_model;
@@ -1379,11 +1541,12 @@ function setPersona(p) {
   document.getElementById('btnPersonaUser').classList.toggle('active', p === 'user');
   document.getElementById('hostView').classList.toggle('hidden', p !== 'host');
   document.getElementById('userView').classList.toggle('hidden', p !== 'user');
+  document.querySelectorAll('.host-only').forEach(el => el.classList.toggle('hidden', p !== 'host'));
   syncPressedStates();
 }
 
 function setHostTab(tab, el) {
-  ['linter', 'triage'].forEach(t => document.getElementById('host-' + t).classList.toggle('hidden', t !== tab));
+  ['linter', 'triage', 'settings'].forEach(t => document.getElementById('host-' + t).classList.toggle('hidden', t !== tab));
   el.parentElement.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
   el.classList.add('active');
   syncPressedStates();
@@ -2229,7 +2392,6 @@ async function submitUserQuestion() {
     document.querySelectorAll('.pf-slot-input').forEach(inp => {
       if (inp.value.trim()) slots[inp.dataset.key] = inp.value.trim();
     });
-    const autoAnswer = document.getElementById('chkAutoAnswer')?.checked ?? true;
     const resp = await apiFetch('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/questions', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -2238,7 +2400,6 @@ async function submitUserQuestion() {
         body,
         author: '참가자_테스트',
         slots,
-        auto_answer: autoAnswer,
         async_ai: true,
       }),
     });
@@ -2365,7 +2526,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }
