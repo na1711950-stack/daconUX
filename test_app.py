@@ -240,7 +240,11 @@ def run_tests() -> None:
     client.post("/api/competitions/dacon:236771/reset")
     client.post("/api/agent/config", json={"provider": "auto", "model": ""})
 
-    # 11. Host Agent Policy enforcement (turning auto_answer_enabled=False blocks participant auto-answer)
+    # 11. Host Agent Policy enforcement + empirical policy flags + DB meta_source attribution
+    errs_697_src = [i for i in client.get("/api/competitions/dacon:235697").json()["lint"]["issues"] if i["severity"] == "error"]
+    assert any("max_team_member" in (e.get("resolution", {}).get("meta_source") or "") for e in errs_697_src)
+    assert any("period_start" in (e.get("resolution", {}).get("meta_source") or "") for e in errs_697_src)
+
     cfg_off = client.post("/api/agent/config", json={"policy": {"auto_answer_enabled": False, "bot_name": "커스텀봇"}}).json()
     assert cfg_off["policy"]["auto_answer_enabled"] is False
     sub_blocked = client.post(
@@ -248,7 +252,28 @@ def run_tests() -> None:
         json={"title": "최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?", "body": ""},
     ).json()
     assert sub_blocked["submitted"]["auto_answered"] is False
-    client.post("/api/agent/config", json={"policy": {"auto_answer_enabled": True, "bot_name": "DACON AI 봇"}})
+
+    # Turning require_d1_slots=False clears D1 slots; turning it back ON restores slots
+    client.post("/api/agent/config", json={"policy": {"auto_answer_enabled": True, "require_d1_slots": False}})
+    pf_no_slot = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "채점 대기 시간이 길고 submission 파일 오류가 발생합니다", "body": ""},
+    ).json()
+    assert pf_no_slot["required_slots"] == []
+    client.post(
+        "/api/agent/config",
+        json={
+            "policy": {
+                "preset": "recommended",
+                "auto_answer_enabled": True,
+                "block_high_risk_auto": True,
+                "escalate_contradiction_c": True,
+                "require_d1_slots": True,
+                "prioritize_live_faq": True,
+                "bot_name": "DACON AI 봇",
+            }
+        },
+    )
     client.post("/api/competitions/dacon:236771/reset")
 
     print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + host policy verified).")

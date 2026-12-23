@@ -61,16 +61,40 @@ async def apply_lint_fix(request: Request) -> JSONResponse:
     return JSONResponse(comp)
 
 
+def _apply_policy_to_analysis(res: dict[str, Any], pol: dict[str, Any]) -> dict[str, Any]:
+    """Apply Host Agent Policy thresholds and safety rules onto a preflight/submit analysis."""
+    if not pol.get("require_d1_slots", True):
+        res["required_slots"] = []
+    if not pol.get("auto_answer_enabled", True):
+        res["ai_answer_eligible"] = False
+        return res
+    route = res.get("route")
+    ti = res["intra_hits"][0]["score"] if res.get("intra_hits") else 0.0
+    ta = res["ann_hits"][0]["score"] if res.get("ann_hits") else 0.0
+    can_auto = bool(res.get("ai_answer_eligible"))
+    if not can_auto:
+        if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not pol.get("block_high_risk_auto", True):
+            can_auto = ti >= 0.30 or ta >= 0.24
+        elif route == "C_공고모순_누락" and not pol.get("escalate_contradiction_c", True):
+            can_auto = ta >= 0.28
+    if can_auto and pol.get("confidence_mode") == "strict":
+        can_auto = ti >= 0.48 or ta >= 0.34
+    res["ai_answer_eligible"] = can_auto
+    return res
+
+
 async def preflight(request: Request) -> JSONResponse:
     cid = request.path_params["cid"]
     payload: dict[str, Any] = await request.json()
+    pol = agent_runtime.policy
     res = hub.analyze_question(
         cid,
         str(payload.get("title") or ""),
         str(payload.get("body") or ""),
         payload.get("slots"),
+        prioritize_live_faq=bool(pol.get("prioritize_live_faq", True)),
     )
-    return JSONResponse(res)
+    return JSONResponse(_apply_policy_to_analysis(res, pol))
 
 
 async def _complete_async_ai_reply(
@@ -122,11 +146,12 @@ async def submit_question(request: Request) -> JSONResponse:
         if "auto_answer" in payload
         else bool(pol.get("auto_answer_enabled", True))
     )
-    if pol.get("confidence_mode") == "strict" and auto_answer:
-        pre = hub.analyze_question(cid, title, body, slots)
-        ti = pre["intra_hits"][0]["score"] if pre["intra_hits"] else 0.0
-        ta = pre["ann_hits"][0]["score"] if pre["ann_hits"] else 0.0
-        if ti < 0.48 and ta < 0.34:
+    if auto_answer:
+        pre = hub.analyze_question(
+            cid, title, body, slots, prioritize_live_faq=bool(pol.get("prioritize_live_faq", True))
+        )
+        _apply_policy_to_analysis(pre, pol)
+        if not pre["ai_answer_eligible"]:
             auto_answer = False
     async_ai = bool(payload.get("async_ai", False))
     bot_reply_text = str(payload.get("bot_reply_text") or "").strip() or None
@@ -151,6 +176,8 @@ async def submit_question(request: Request) -> JSONResponse:
         bot_author=str(pol.get("bot_name") or "DACON AI 봇"),
         bot_disclaimer=str(pol.get("disclaimer") or ""),
         cite_sources=bool(pol.get("cite_sources", True)),
+        prioritize_live_faq=bool(pol.get("prioritize_live_faq", True)),
+        allow_policy_auto=auto_answer,
     )
     bg = BackgroundTasks()
     if res.get("ai_pending"):

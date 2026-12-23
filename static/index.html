@@ -883,39 +883,46 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">공고 설정 · 본문 편집</h2>
-            <p class="panel-sub">수정 시 좌측 진단 결과에 즉시 반영됩니다.</p>
+            <h2 class="panel-title">대회 관리자 콘솔 · DB 설정 &amp; 공고 본문</h2>
+            <p class="panel-sub">실제 데이콘/데이커 관리자 대시보드처럼 ① 플랫폼 제어 설정(DB 폼)과 ② 공고 탭 본문이 분리되어 있으며, 한쪽만 고치면 불일치가 발생합니다.</p>
           </div>
         </div>
 
+        <div style="font-size:12px;font-weight:700;color:var(--ink-2);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>① 플랫폼 운영 설정값 (실제 제출·팀·일정 DB 제어)</span>
+          <span class="badge b-muted">API 메타데이터 출처</span>
+        </div>
+
         <div class="meta-grid-2x2">
-          <label class="spec-field">
-            <span class="spec-lbl">최대 팀원 수</span>
+          <label class="spec-field" title="Dacon API DB 필드: max_team_member (팀 병합 시 실제 인원 제한)">
+            <span class="spec-lbl">최대 팀원 수 · max_team_member</span>
             <input id="editMaxTeam" aria-label="최대 팀원 수" type="number" oninput="scheduleLiveLint()" />
           </label>
-          <label class="spec-field">
-            <span class="spec-lbl">1일 최대 제출</span>
+          <label class="spec-field" title="Dacon API DB 필드: max_file_per_day (제출 버튼 일일 차감 한도)">
+            <span class="spec-lbl">1일 최대 제출 · max_file_per_day</span>
             <input id="editMaxDay" aria-label="1일 최대 제출 수" type="number" oninput="scheduleLiveLint()" />
           </label>
-          <label class="spec-field">
-            <span class="spec-lbl">최종 선택 수</span>
+          <label class="spec-field" title="Dacon API DB 필드: num_final_sub (Private 평가 선택 파일 수)">
+            <span class="spec-lbl">최종 선택 수 · num_final_sub</span>
             <input id="editNumFinal" aria-label="최종 선택 수" type="number" oninput="scheduleLiveLint()" />
           </label>
-          <label class="spec-field">
-            <span class="spec-lbl">시작일</span>
+          <label class="spec-field" title="Dacon API DB 필드: period_start (대회 오픈·제출 시작 타이머)">
+            <span class="spec-lbl">시작일 · period_start</span>
             <input id="editStartDate" aria-label="시스템 시작일" type="text" placeholder="YYYY-MM-DD" oninput="scheduleLiveLint()" />
           </label>
-          <label class="spec-field">
-            <span class="spec-lbl">종료일</span>
+          <label class="spec-field" title="Dacon API DB 필드: period_end (대회 마감·제출 종료 타이머)">
+            <span class="spec-lbl">종료일 · period_end</span>
             <input id="editEndDate" aria-label="시스템 종료일" type="text" placeholder="YYYY-MM-DD" oninput="scheduleLiveLint()" />
           </label>
-          <label class="spec-field">
-            <span class="spec-lbl">팀 병합 마감</span>
+          <label class="spec-field" title="Dacon API DB 필드: merge_deadline (팀 병합 기능 잠금 시점)">
+            <span class="spec-lbl">팀 병합 마감 · merge_deadline</span>
             <input id="editMergeDeadline" aria-label="팀 병합 마감일" type="text" placeholder="YYYY-MM-DD" oninput="scheduleLiveLint()" />
           </label>
         </div>
 
         <div class="meta-chips" id="hostMetaExtra"></div>
+
+        <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-top:2px;">② 공고 본문 에디터 (참가자 안내 탭 텍스트)</div>
 
         <div class="tabs" id="lintSectionTabs">
           <button class="tab active" data-sec="rules" onclick="selectLintSection('rules', this)">규칙</button>
@@ -1008,31 +1015,89 @@
       </div>
     </div>
 
-    <!-- Host Tab 3: AI Agent Policy & Engine Settings -->
+    <!-- Host Tab 3: Data-Grounded AI Agent Policy & Engine Settings -->
     <div id="host-settings" class="grid-linter hidden">
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">질문 답변 에이전트 운영 정책</h2>
-            <p class="panel-sub">참가자가 질문을 올릴 때 AI 봇이 어떻게 개입·응답할지 운영진이 정합니다.</p>
+            <h2 class="panel-title">실측 데이터 기반 에이전트 운영 정책</h2>
+            <p class="panel-sub">Dacon·Daker 1,445건(순수 Q&amp;A 486건) 실측 분석과 회귀 평가(안전율 88.9% vs 무가드 11.1%)를 반영한 세밀한 가드레일입니다.</p>
           </div>
-          <span class="badge b-info" id="policyStateBadge">자동답변 활성</span>
+          <span class="badge b-info" id="policyStateBadge">표준 권장형</span>
+        </div>
+
+        <div class="card l-info" style="gap:6px;">
+          <div style="font-size:12px;font-weight:700;color:var(--primary);">크롤링 실측 근거 요약 (486건 Q&amp;A · 959건 노이즈)</div>
+          <div style="font-size:12px;color:var(--ink-2);line-height:1.5;">
+            • 공고·기답변 해결 가능(<b>A/B</b>): <b>60.9%</b> (296건, p90 대기 <b>68.4h → 수 초</b>, 중복 차단 <b>95.2%</b>)<br/>
+            • AI 자동답변 위험 영역(<b>D1 21.8% · D2-a 13.8% · C 3.5%</b>): <b>39.1%</b> (190건, 무가드 시 안전율 <b>11.1%</b> 추락)<br/>
+            • 운영 누락 원인: 공고 사후 수정 각 <b>11~13건</b>, 답변 후 공고 미반영 <b>65건</b>, 메일 회신으로 게시판 미축적
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;">대회 성격별 1-Click 정책 프리셋</div>
+          <div class="pills-row" id="policyPresetRow">
+            <button type="button" class="btn btn-sm" data-preset="conservative" onclick="applyPolicyPreset('conservative')">보수형 (법령·공공/고위험)</button>
+            <button type="button" class="btn btn-soft btn-sm" data-preset="recommended" onclick="applyPolicyPreset('recommended')">표준 권장형 (실측 안전율 88.9%)</button>
+            <button type="button" class="btn btn-sm" data-preset="responsive" onclick="applyPolicyPreset('responsive')">적극 응대형 (마감 임박·폭주)</button>
+          </div>
         </div>
 
         <label style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-2);">
           <div>
-            <strong style="font-size:13.5px;">공고 기반 AI 자동답변 사용</strong>
-            <div style="font-size:12px;color:var(--muted);">끄면 모든 질문이 AI 답변 없이 운영진 대기열로만 들어옵니다.</div>
+            <strong style="font-size:13.5px;">공고 기반(A/B 60.9%) AI 자동답변 사용</strong>
+            <div style="font-size:12px;color:var(--muted);">끄면 모든 질문이 AI 답변 없이 운영진 대기열로만 접수됩니다.</div>
           </div>
           <input type="checkbox" id="polAutoAnswer" checked onchange="syncAutoAnswerToggle(this.checked)" style="width:18px;height:18px;min-height:auto;" />
         </label>
 
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12px;font-weight:700;color:var(--ink-2);">세부 실측 가드레일 규칙</div>
+          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong style="font-size:12.5px;">고위험 유권해석·개별조치(D1·D2a 35.6%) 자동답변 차단</strong>
+              <div style="font-size:11.5px;color:var(--muted);">외국인·미성년·저작권·가상데이터·시스템 오류를 운영진 승인 큐로 격리 (안전율 11.1%→88.9% 핵심)</div>
+            </div>
+            <input type="checkbox" id="polBlockHighRisk" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong style="font-size:12.5px;">공고 모순·오류 제보(C 3.5%) 즉시 AI 중단 및 경보</strong>
+              <div style="font-size:11.5px;color:var(--muted);">모순 공고를 AI가 옹호하지 않도록 차단하고 공고 수정 큐로 에스컬레이션</div>
+            </div>
+            <input type="checkbox" id="polEscalateC" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong style="font-size:12.5px;">D1 불완전 문의 필수 슬롯(팀명·제출ID·출생연도) 역질문</strong>
+              <div style="font-size:11.5px;color:var(--muted);">누락 정보 확인용 추가 답글 왕복(최대 256h 지연 사례) 사전 방지</div>
+            </div>
+            <input type="checkbox" id="polRequireSlots" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong style="font-size:12.5px;">실시간 FAQ · 사후 수정 문단(65건 미반영 방지) 우선 인용</strong>
+              <div style="font-size:11.5px;color:var(--muted);">운영진이 확정 반영한 FAQ·규칙 수정본에 검색 가중치 부여</div>
+            </div>
+            <input type="checkbox" id="polPrioritizeLiveFaq" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <label class="card" style="padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong style="font-size:12.5px;">비-Q&amp;A(66.4%)·스팸 격리 &amp; 메일 회신 시 익명 FAQ 환류 권장</strong>
+              <div style="font-size:11.5px;color:var(--muted);">팀모집·인터뷰·카지노 스팸 분리 + 메일 답변의 동일 질문 3~6회 재유입 차단</div>
+            </div>
+            <input type="checkbox" id="polMailFaqFeedback" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <input type="hidden" id="polIsolateNoise" value="1" />
+        </div>
+
         <div class="meta-grid-2x2">
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-            자동답변 안전 기준
+            자동답변 일치도 기준
             <select id="polConfidence">
-              <option value="balanced">균형 (공고·FAQ 근거 확보 시)</option>
-              <option value="strict">엄격 (높은 일치도·확정 FAQ만)</option>
+              <option value="balanced">균형 (유사도 ≥36% 또는 공고 ≥28%)</option>
+              <option value="strict">엄격 (유사도 ≥48% 또는 공고 ≥34%)</option>
             </select>
           </label>
           <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
@@ -1359,9 +1424,8 @@ async function init() {
   await renderCompSelect();
 }
 
-async function refreshAgentStatus() {
-  const resp = await apiFetch('/api/agent/status');
-  AGENT_STATUS = await resp.json();
+function applyAgentStatusToUI() {
+  if (!AGENT_STATUS) return;
   const dot = document.getElementById('agentDot');
   const lbl = document.getElementById('agentLabel');
   if (AGENT_STATUS.active_provider === 'grounded') {
@@ -1375,24 +1439,81 @@ async function refreshAgentStatus() {
   hydrateHostSettingsPanel();
 }
 
+async function refreshAgentStatus() {
+  const resp = await apiFetch('/api/agent/status');
+  AGENT_STATUS = await resp.json();
+  applyAgentStatusToUI();
+}
+
 function hydrateHostSettingsPanel() {
   if (!AGENT_STATUS) return;
   const pol = AGENT_STATUS.policy || {};
   const enabled = pol.auto_answer_enabled !== false;
+  const preset = pol.preset || 'recommended';
   document.getElementById('polAutoAnswer').checked = enabled;
   document.getElementById('chkAutoAnswer').checked = enabled;
+  document.getElementById('polBlockHighRisk').checked = pol.block_high_risk_auto !== false;
+  document.getElementById('polEscalateC').checked = pol.escalate_contradiction_c !== false;
+  document.getElementById('polRequireSlots').checked = pol.require_d1_slots !== false;
+  document.getElementById('polPrioritizeLiveFaq').checked = pol.prioritize_live_faq !== false;
+  document.getElementById('polMailFaqFeedback').checked = pol.mail_faq_feedback !== false;
+  document.getElementById('polIsolateNoise').value = pol.isolate_noise === false ? '0' : '1';
   document.getElementById('polConfidence').value = pol.confidence_mode || 'balanced';
   document.getElementById('polTone').value = pol.reply_tone || 'polite';
   document.getElementById('polCiteSources').checked = pol.cite_sources !== false;
   document.getElementById('polBotName').value = pol.bot_name || 'DACON AI 봇';
   document.getElementById('polDisclaimer').value = pol.disclaimer || '';
+
+  const presetNames = { conservative: '보수형', recommended: '표준 권장형', responsive: '적극 응대형' };
+  document.querySelectorAll('#policyPresetRow button[data-preset]').forEach(btn => {
+    const active = btn.dataset.preset === preset;
+    btn.className = 'btn btn-sm ' + (active ? 'btn-soft' : '');
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
   const stBadge = document.getElementById('policyStateBadge');
-  stBadge.textContent = enabled ? `자동답변 활성 (${pol.confidence_mode === 'strict' ? '엄격' : '균형'})` : '자동답변 꺼짐';
+  stBadge.textContent = enabled ? `${presetNames[preset] || '표준'} · ${pol.confidence_mode === 'strict' ? '엄격' : '균형'}` : '자동답변 꺼짐';
   stBadge.className = 'badge ' + (enabled ? 'b-info' : 'b-muted');
 
   document.getElementById('polProvider').value = AGENT_STATUS.configured_provider || 'auto';
   document.getElementById('hostModelStatusBadge').textContent = `${AGENT_STATUS.active_provider} · ${AGENT_STATUS.active_model}`;
   onHostProviderChange();
+}
+
+function applyPolicyPreset(preset) {
+  const presets = {
+    conservative: {
+      auto: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'strict', tone: 'concise', cite: true,
+    },
+    recommended: {
+      auto: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
+    },
+    responsive: {
+      auto: true, block: false, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
+    },
+  };
+  const cfg = presets[preset] || presets.recommended;
+  document.getElementById('polAutoAnswer').checked = cfg.auto;
+  document.getElementById('polBlockHighRisk').checked = cfg.block;
+  document.getElementById('polEscalateC').checked = cfg.escC;
+  document.getElementById('polRequireSlots').checked = cfg.slots;
+  document.getElementById('polPrioritizeLiveFaq').checked = cfg.liveFaq;
+  document.getElementById('polMailFaqFeedback').checked = cfg.mailFaq;
+  document.getElementById('polIsolateNoise').value = cfg.noise;
+  document.getElementById('polConfidence').value = cfg.conf;
+  document.getElementById('polTone').value = cfg.tone;
+  document.getElementById('polCiteSources').checked = cfg.cite;
+  document.querySelectorAll('#policyPresetRow button[data-preset]').forEach(btn => {
+    const active = btn.dataset.preset === preset;
+    btn.className = 'btn btn-sm ' + (active ? 'btn-soft' : '');
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  window._SELECTED_POLICY_PRESET = preset;
+  const presetNames = { conservative: '보수형', recommended: '표준 권장형', responsive: '적극 응대형' };
+  const stBadge = document.getElementById('policyStateBadge');
+  stBadge.textContent = `${presetNames[preset] || '표준'} · ${cfg.conf === 'strict' ? '엄격' : '균형'}`;
+  stBadge.className = 'badge b-info';
+  saveHostAgentPolicy();
 }
 
 function onHostProviderChange() {
@@ -1444,7 +1565,14 @@ async function saveHostAgentPolicy() {
     provider: prov,
     model: modelVal === '기본 자동 선택' ? '' : modelVal,
     policy: {
+      preset: window._SELECTED_POLICY_PRESET || AGENT_STATUS?.policy?.preset || 'recommended',
       auto_answer_enabled: document.getElementById('polAutoAnswer').checked,
+      block_high_risk_auto: document.getElementById('polBlockHighRisk').checked,
+      escalate_contradiction_c: document.getElementById('polEscalateC').checked,
+      require_d1_slots: document.getElementById('polRequireSlots').checked,
+      prioritize_live_faq: document.getElementById('polPrioritizeLiveFaq').checked,
+      isolate_noise: document.getElementById('polIsolateNoise').value !== '0',
+      mail_faq_feedback: document.getElementById('polMailFaqFeedback').checked,
       confidence_mode: document.getElementById('polConfidence').value,
       reply_tone: document.getElementById('polTone').value,
       cite_sources: document.getElementById('polCiteSources').checked,
@@ -1459,7 +1587,7 @@ async function saveHostAgentPolicy() {
     body: JSON.stringify(payload),
   });
   AGENT_STATUS = await resp.json();
-  await refreshAgentStatus();
+  applyAgentStatusToUI();
   showToast('운영진 에이전트 정책과 모델 설정이 저장되었습니다.');
 }
 
@@ -1717,7 +1845,10 @@ function renderLintReport(lint) {
       }
       return `
         <div class="card l-err">
-          <div class="row"><span class="badge b-err">충돌 · ${esc(iss.category)}</span></div>
+          <div class="row">
+            <span class="badge b-err">충돌 · ${esc(iss.category)}</span>
+            ${res?.meta_source ? `<span class="badge b-muted">${esc(res.meta_source)}</span>` : ''}
+          </div>
           <strong style="font-size:13.5px;">${esc(iss.title)}</strong>
           <div style="font-size:12.5px;color:var(--ink-2);">${esc(iss.detail)}</div>
           ${iss.snippet ? `<div class="quote">${esc(iss.snippet)}</div>` : ''}
@@ -2084,7 +2215,9 @@ async function selectTriagePost(pid, userInitiated = false) {
   document.getElementById('tdDraftTarget').innerHTML = `<b>${esc(p.author)}</b>님 · “${esc(p.title.slice(0, 32))}${p.title.length > 32 ? '…' : ''}”에 대한 답변`;
   document.getElementById('tdEvidenceBox').innerHTML = '<div style="font-size:12px;color:var(--muted);" role="status">공고 근거를 확인하고 있습니다…</div>';
   document.getElementById('tdReplyArea').classList.add('hidden');
-  document.getElementById('chkMailHandoff').checked = false;
+  const wantsMailFeedback = AGENT_STATUS?.policy?.mail_faq_feedback !== false;
+  const mentionsMail = /(메일|이메일|dacon@dacon\.io|개별\s*회신)/i.test((p.title || '') + ' ' + (p.body || ''));
+  document.getElementById('chkMailHandoff').checked = wantsMailFeedback && mentionsMail;
   renderTriageListSelectionOnly(pid);
 
   let analysis = p.copilot;

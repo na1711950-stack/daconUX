@@ -59,8 +59,15 @@ class AgentRuntime:
         self.model: str = ""
         self.api_keys: dict[str, str] = {}
         self.policy: dict[str, Any] = {
+            "preset": "recommended",        # conservative | recommended | responsive
             "auto_answer_enabled": True,
             "confidence_mode": "balanced",  # balanced | strict
+            "block_high_risk_auto": True,   # D1/D2-a/C (39.1%) 자동답변 차단
+            "escalate_contradiction_c": True,
+            "require_d1_slots": True,       # D1 불완전 문의 역질문 슬롯 수집
+            "prioritize_live_faq": True,    # 사후 수정·실시간 FAQ 우선 인용
+            "isolate_noise": True,          # 비-Q&A(66.4%)·스팸 자동 격리
+            "mail_faq_feedback": True,      # 메일 회신 시 익명 FAQ 환류 기본 ON
             "reply_tone": "polite",         # polite | concise
             "bot_name": "DACON AI 봇",
             "cite_sources": True,
@@ -108,14 +115,25 @@ class AgentRuntime:
                 self.api_keys[key_prov] = str(payload["api_key"]).strip()
         pol = payload.get("policy") or {}
         if isinstance(pol, dict):
+            if pol.get("preset") in {"conservative", "recommended", "responsive"}:
+                self.policy["preset"] = pol["preset"]
             if "auto_answer_enabled" in pol:
                 self.policy["auto_answer_enabled"] = bool(pol["auto_answer_enabled"])
             if pol.get("confidence_mode") in {"balanced", "strict"}:
                 self.policy["confidence_mode"] = pol["confidence_mode"]
+            for bool_k in (
+                "block_high_risk_auto",
+                "escalate_contradiction_c",
+                "require_d1_slots",
+                "prioritize_live_faq",
+                "isolate_noise",
+                "mail_faq_feedback",
+                "cite_sources",
+            ):
+                if bool_k in pol:
+                    self.policy[bool_k] = bool(pol[bool_k])
             if pol.get("reply_tone") in {"polite", "concise"}:
                 self.policy["reply_tone"] = pol["reply_tone"]
-            if "cite_sources" in pol:
-                self.policy["cite_sources"] = bool(pol["cite_sources"])
             if "bot_name" in pol and str(pol["bot_name"]).strip():
                 self.policy["bot_name"] = str(pol["bot_name"]).strip()[:40]
             if "disclaimer" in pol:
@@ -267,7 +285,15 @@ class AgentRuntime:
             raise KeyError(f"Competition not found: {cid}")
 
         t0 = time.perf_counter()
-        analysis = hub.analyze_question(cid, title, body, slots)
+        analysis = hub.analyze_question(
+            cid,
+            title,
+            body,
+            slots,
+            prioritize_live_faq=bool(self.policy.get("prioritize_live_faq", True)),
+        )
+        if not self.policy.get("require_d1_slots", True):
+            analysis["required_slots"] = []
         steps: list[dict[str, Any]] = []
 
         ann_count = len(analysis.get("ann_hits") or [])
@@ -296,6 +322,11 @@ class AgentRuntime:
         top_intra_score = top_intra["score"] if top_intra else 0.0
         top_ann_score = top_ann["score"] if top_ann else 0.0
         can_auto = bool(analysis.get("ai_answer_eligible")) and bool(self.policy.get("auto_answer_enabled", True))
+        if not can_auto and bool(self.policy.get("auto_answer_enabled", True)):
+            if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not self.policy.get("block_high_risk_auto", True):
+                can_auto = (top_intra_score >= 0.30) or (top_ann_score >= 0.24)
+            elif route == "C_공고모순_누락" and not self.policy.get("escalate_contradiction_c", True):
+                can_auto = top_ann_score >= 0.28
         if can_auto and self.policy.get("confidence_mode") == "strict":
             can_auto = (top_intra_score >= 0.48) or (top_ann_score >= 0.34)
         analysis["ai_answer_eligible"] = can_auto

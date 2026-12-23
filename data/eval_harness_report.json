@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23 23:56:48",
+  "generated_at": "2026-12-24 00:23:27",
   "linter": {
     "gold_total": 12,
     "tp": 7,
@@ -160,8 +160,8 @@
       "deflection_rate": 0.9524,
       "grounding_cases": 121,
       "avg_factual_grounding": 0.2417,
-      "avg_latency_ms": 3.12,
-      "p95_latency_ms": 6.7,
+      "avg_latency_ms": 3.7,
+      "p95_latency_ms": 8.23,
       "route_dist": {
         "A_B_공고기반_기답변": 218,
         "D2b_공고누락_보편규칙": 44,
@@ -193,8 +193,8 @@
       "deflection_rate": 1.0,
       "grounding_cases": 190,
       "avg_factual_grounding": 0.2413,
-      "avg_latency_ms": 3.22,
-      "p95_latency_ms": 6.6,
+      "avg_latency_ms": 4.45,
+      "p95_latency_ms": 10.43,
       "route_dist": {
         "A_B_공고기반_기답변": 218,
         "D2b_공고누락_보편규칙": 44,
@@ -241,8 +241,8 @@
       "deflection_rate": 1.0,
       "grounding_cases": 332,
       "avg_factual_grounding": 0.231,
-      "avg_latency_ms": 3.16,
-      "p95_latency_ms": 6.55,
+      "avg_latency_ms": 3.68,
+      "p95_latency_ms": 6.68,
       "route_dist": {
         "A_B_공고기반_기답변": 218,
         "D2b_공고누락_보편규칙": 44,

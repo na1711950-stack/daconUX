@@ -171,6 +171,16 @@ def _replace_capture_in_snippet(snippet: str, old_val: str | int, new_val: str |
     return f"{snippet} → {new_val}"
 
 
+META_ORIGIN_MAP = {
+    "maxTeamSize": "대회 기본설정 DB (max_team_member)",
+    "maxSubmitPerDay": "대회 제출설정 DB (max_file_per_day)",
+    "numFinalSub": "대회 평가설정 DB (num_final_sub)",
+    "startDate": "대회 일정설정 DB (period_start)",
+    "endDate": "대회 일정설정 DB (period_end)",
+    "mergeDeadline": "대회 팀설정 DB (merge_deadline)",
+}
+
+
 def _build_value_resolution(
     sections: dict[str, Any],
     meta_key: str,
@@ -203,7 +213,9 @@ def _build_value_resolution(
     return {
         "kind": "value",
         "meta_key": meta_key,
+        "meta_source": META_ORIGIN_MAP.get(meta_key, f"플랫폼 설정 DB ({meta_key})"),
         "section_key": target_sec,
+        "section_label": SECTION_LABELS.get(target_sec, target_sec),
         "system_label": f"{sys_val}{unit}",
         "body_label": f"{body_val}{unit}",
         "old_snippet": snippet,
@@ -360,6 +372,7 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
         res_internal = _build_value_resolution(
             sections, "maxSubmitPerDay", first_val, other_val, other_m.group(0), "회", "number"
         )
+        res_internal["meta_source"] = f"공고 [{SECTION_LABELS.get(res_internal['section_key'], res_internal['section_key'])}] 본문 내 중복 문구 ↔ 제출설정 DB (max_file_per_day)"
         res_internal["choices"][0]["label"] = f"A. 앞 문구({first_val}회)로 통일"
         res_internal["choices"][0]["fix"]["meta_patch"] = {"maxSubmitPerDay": first_val}
         res_internal["choices"][1]["label"] = f"B. 뒤 문구({other_val}회)로 통일"
@@ -470,6 +483,7 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                 },
                 "resolution": {
                     "kind": "text",
+                    "meta_source": "공고 규칙(rules) ↔ 동의사항(agreement) 본문",
                     "system_label": "규칙: 주최측 소속/귀속",
                     "body_label": f"동의사항: 비독점 ({year_match.group(0) if year_match else '이용 허락'})",
                     "section_key": "rules",
@@ -1062,7 +1076,12 @@ class CompetitionHub:
             }
 
     def analyze_question(
-        self, cid: str, title: str, body: str, slots: dict[str, Any] | None = None
+        self,
+        cid: str,
+        title: str,
+        body: str,
+        slots: dict[str, Any] | None = None,
+        prioritize_live_faq: bool = True,
     ) -> dict[str, Any]:
         """Run pre-flight RAG matching + 4-way triage + draft generation for a question."""
         with self._lock:
@@ -1106,6 +1125,8 @@ class CompetitionHub:
                         hybrid_score = float(sim) * 0.84
                     else:
                         hybrid_score = max(float(sim), 0.78 * float(sim) + 0.22 * overlap)
+                    if prioritize_live_faq and (qp.get("faq_synced") or str(qp.get("id", "")).startswith("live_")):
+                        hybrid_score = min(1.0, hybrid_score + 0.05)
                     scored_intra.append((hybrid_score, qp))
                 scored_intra.sort(key=lambda x: x[0], reverse=True)
                 for h_score, qp in scored_intra[:3]:
@@ -1378,17 +1399,19 @@ class CompetitionHub:
         bot_author: str = "DACON AI 봇",
         bot_disclaimer: str | None = None,
         cite_sources: bool = True,
+        prioritize_live_faq: bool = True,
+        allow_policy_auto: bool = False,
     ) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
-            analysis = self.analyze_question(cid, title, body, slots)
+            analysis = self.analyze_question(cid, title, body, slots, prioritize_live_faq=prioritize_live_faq)
             post_id = f"live_{uuid.uuid4().hex[:8]}"
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             replies: list[dict[str, Any]] = []
             status = "unanswered"
             ai_pending = False
 
-            if auto_answer and analysis.get("ai_answer_eligible"):
+            if auto_answer and (analysis.get("ai_answer_eligible") or allow_policy_auto):
                 if async_ai and not bot_reply_text:
                     status = "ai_pending"
                     ai_pending = True
