@@ -395,9 +395,26 @@
   }
   .grid-triage {
     display: grid;
-    grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+    gap: 18px;
     align-items: start;
+  }
+  .triage-sidebar {
+    position: sticky;
+    top: 66px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+  .triage-back-btn { display: none; }
+  .triage-qa-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #fff;
+    border: 1px solid #dbe4f0;
+    border-radius: var(--radius);
+    padding: 14px;
   }
   .grid-user-announce {
     display: grid;
@@ -752,6 +769,11 @@
     .grid-linter, .grid-triage, .grid-user-announce, .grid-composer {
       grid-template-columns: 1fr;
     }
+    .triage-sidebar { position: static; }
+    .triage-back-btn { display: inline-flex; }
+    #host-triage.mobile-detail-open #triageQueuePanel { display: none; }
+    #host-triage:not(.mobile-detail-open) #triageDetailPanel { display: none; }
+    #host-triage:not(.mobile-detail-open) #triageList { max-height: none; }
     .spec-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dacon-guide-shell { grid-template-columns: 1fr; gap: 12px; }
     .dacon-side-nav {
@@ -941,11 +963,11 @@
       </div>
     </div>
 
-    <!-- Host Tab 2: 4-Way Triage Inbox -->
+    <!-- Host Tab 2: Master-Detail Triage (Left Queue Sidebar / Right Q+A Workspace) -->
     <div id="host-triage" class="grid-triage hidden">
-      <div class="panel">
+      <div class="panel triage-sidebar" id="triageQueuePanel">
         <div class="panel-hdr">
-          <h2 class="panel-title">접수된 문의</h2>
+          <h2 class="panel-title">접수된 문의 목록</h2>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-2);">
             <input type="checkbox" id="chkAutoAnswer" checked onchange="syncAutoAnswerToggle(this.checked)" style="width:15px;height:15px;min-height:auto;" />
             공고기반 AI 자동답변
@@ -968,38 +990,40 @@
       </div>
 
       <div class="panel" id="triageDetailPanel">
-        <!-- Zone 1: Question & Context Inspection -->
-        <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:14px;border-bottom:2px solid var(--border);">
-          <div class="panel-hdr">
-            <div style="min-width:0;flex:1 1 200px;">
-              <div style="font-size:11.5px;color:var(--muted);font-weight:600;" id="tdAuthorMeta">질문 확인</div>
-              <h2 class="panel-title" id="tdHeader" style="margin-top:2px;">질문을 선택하세요</h2>
-            </div>
-            <div class="pills-row">
-              <button type="button" class="btn btn-sm mobile-only" onclick="document.getElementById('triageList').scrollIntoView({behavior:'smooth', block:'start'})">↑ 목록으로</button>
-              <span id="tdRouteBadge" class="badge b-muted">-</span>
-            </div>
+        <div class="panel-hdr">
+          <div style="min-width:0;flex:1 1 200px;">
+            <div style="font-size:11.5px;color:var(--muted);font-weight:600;" id="tdAuthorMeta">선택된 질문과 답변</div>
+            <h2 class="panel-title" id="tdHeader" style="margin-top:2px;">질문을 선택하세요</h2>
           </div>
-
-          <div id="tdBody" class="pre-body" style="background:var(--surface-2);padding:12px;border-radius:var(--radius-sm);">문의 목록에서 질문을 선택하면 원문과 댓글, 관련 공고 근거를 확인할 수 있습니다.</div>
-          <div id="tdPostReplies"></div>
-          <div id="tdEvidenceBox"></div>
+          <div class="pills-row">
+            <button type="button" id="btnBackToTriageList" class="btn btn-sm triage-back-btn" onclick="openTriageQueueMobile()">← 질문 목록</button>
+            <span id="tdRouteBadge" class="badge b-muted">-</span>
+          </div>
         </div>
 
-        <!-- Zone 2: Host Reply & Storage Action -->
-        <div id="tdReplyArea" class="reply-box hidden" style="margin-top:2px;">
-          <div class="row">
-            <label for="tdDraftInput" id="tdDraftTarget" style="font-weight:700;font-size:13px;color:var(--primary);">Step 1 · 참가자에게 보낼 답변</label>
-            <div class="pills-row">
-              <span style="font-size:11.5px;color:var(--primary);font-weight:600;" id="tdSlotStatus"></span>
-              <button type="button" id="btnAiRedraft" class="btn btn-soft btn-sm" onclick="redraftSelectedWithAi()">AI 초안 다듬기</button>
-            </div>
-          </div>
-          <textarea id="tdDraftInput" aria-label="운영진 답변 초안" rows="4" style="width:100%;"></textarea>
+        <!-- Paired Q & A Block: Selected Question + Direct Answer Together -->
+        <div class="triage-qa-group">
+          <div style="font-size:11.5px;font-weight:700;color:var(--muted);">참가자 질문</div>
+          <div id="tdBody" class="pre-body" style="background:var(--surface-2);padding:12px;border-radius:var(--radius-sm);">좌측 목록에서 질문을 선택하면 질문 내용과 답변 입력란이 나란히 표시됩니다.</div>
+          <div id="tdPostReplies"></div>
 
-          <div id="triageStorageRadioGroup" style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px dashed var(--border);" role="radiogroup" aria-label="답변 후 처리 방식">
+          <div id="tdReplyDraftWrap" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px dashed var(--border);">
             <div class="row">
-              <strong style="font-size:13px;color:var(--ink);">Step 2 · 답변 후 저장 위치 결정</strong>
+              <label for="tdDraftInput" id="tdDraftTarget" style="font-weight:700;font-size:13px;color:var(--primary);">이 질문에 대한 운영진 답변</label>
+              <div class="pills-row">
+                <span style="font-size:11.5px;color:var(--primary);font-weight:600;" id="tdSlotStatus"></span>
+                <button type="button" id="btnAiRedraft" class="btn btn-soft btn-sm" onclick="redraftSelectedWithAi()">AI 초안 다듬기</button>
+              </div>
+            </div>
+            <textarea id="tdDraftInput" aria-label="운영진 답변 초안" rows="4" style="width:100%;"></textarea>
+          </div>
+        </div>
+
+        <!-- Secondary Actions: Where to save & announcement addition -->
+        <div id="tdReplyArea" class="reply-box hidden" style="margin-top:0;">
+          <div id="triageStorageRadioGroup" style="display:flex;flex-direction:column;gap:6px;" role="radiogroup" aria-label="답변 후 처리 방식">
+            <div class="row">
+              <strong style="font-size:13px;color:var(--ink);">답변 후 저장 위치 결정</strong>
               <span class="badge b-info" id="triageStorageAiBadge">AI 추천</span>
             </div>
             <div id="triageStorageReason" class="card l-info" style="padding:8px 10px;font-size:12px;color:var(--ink-2);"></div>
@@ -1053,6 +1077,8 @@
 
           <button class="btn btn-primary" style="width:100%;" onclick="approveSelectedTriage()">답변 등록하기</button>
         </div>
+
+        <div id="tdEvidenceBox"></div>
       </div>
     </div>
 
@@ -1676,7 +1702,7 @@ async function init() {
         tfEl.value = 'needs_action';
       }
       renderTriageList();
-      await selectTriagePost(route.qid, false);
+      await selectTriagePost(route.qid, true);
     }
   }
 
@@ -2704,6 +2730,7 @@ function renderTriageList() {
     document.getElementById('tdBody').textContent = '다른 큐를 선택하면 해당 문의와 근거를 확인할 수 있습니다.';
     document.getElementById('tdPostReplies').innerHTML = '';
     document.getElementById('tdEvidenceBox').innerHTML = '';
+    document.getElementById('tdReplyDraftWrap').classList.add('hidden');
     document.getElementById('tdReplyArea').classList.add('hidden');
     el.innerHTML = `<div class="card"><div style="font-size:12.5px;color:var(--muted);">해당 큐에 게시글이 없습니다.</div></div>`;
     return;
@@ -2729,14 +2756,21 @@ function renderTriageList() {
   }
 }
 
+function openTriageQueueMobile() {
+  document.getElementById('host-triage')?.classList.remove('mobile-detail-open');
+}
+
 async function selectTriagePost(pid, userInitiated = false) {
   const version = ++triageVersion;
   const cid = CURRENT.id;
   SELECTED_TRIAGE_ID = pid;
+  if (userInitiated) {
+    document.getElementById('host-triage')?.classList.add('mobile-detail-open');
+  }
   syncUrlState();
   const p = CURRENT.posts.find(x => x.id === pid);
   if (!p) return;
-  if (userInitiated && window.innerWidth <= 760) {
+  if (userInitiated && window.innerWidth <= 1024) {
     document.getElementById('triageDetailPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   document.getElementById('tdAuthorMeta').textContent = `질문자: ${p.author} · ${p.created_at}`;
@@ -2744,12 +2778,13 @@ async function selectTriagePost(pid, userInitiated = false) {
   document.getElementById('tdRouteBadge').outerHTML = `<span id="tdRouteBadge">${routeBadgeHtml(p.route)}</span>`;
   document.getElementById('tdBody').textContent = p.body || '(본문 없음)';
   document.getElementById('tdPostReplies').innerHTML = p.replies?.length
-    ? `<div style="display:flex;flex-direction:column;gap:6px;"><div style="font-size:12px;font-weight:700;color:var(--ink-2);">이 문의에 달린 댓글 (${p.replies.length}건)</div>` +
+    ? `<div style="display:flex;flex-direction:column;gap:6px;"><div style="font-size:12px;font-weight:700;color:var(--ink-2);">기존 댓글 (${p.replies.length}건)</div>` +
       p.replies.map(r => `<div class="card" style="padding:9px 12px;"><div class="row"><span class="badge ${r.is_staff ? 'b-ok' : (r.is_ai_bot ? 'b-info' : (r.is_spam ? 'b-err' : 'b-muted'))}">${esc(r.badge)} · ${esc(r.author)}</span><span style="font-size:11px;color:var(--muted);">${esc(r.time)}</span></div><div style="font-size:12.5px;white-space:pre-wrap;color:var(--ink-2);">${esc(r.text)}</div></div>`).join('') +
       `</div>`
     : '';
-  document.getElementById('tdDraftTarget').innerHTML = `Step 1 · <b>${esc(p.author)}</b>님께 보낼 답변`;
-  document.getElementById('tdEvidenceBox').innerHTML = '<div style="font-size:12px;color:var(--muted);" role="status">공고 근거를 확인하고 있습니다…</div>';
+  document.getElementById('tdDraftTarget').innerHTML = `<b>${esc(p.author)}</b>님 질문에 대한 운영진 답변`;
+  document.getElementById('tdEvidenceBox').innerHTML = '<div style="font-size:12px;color:var(--muted);" role="status">참고 근거를 확인하고 있습니다…</div>';
+  document.getElementById('tdReplyDraftWrap').classList.add('hidden');
   document.getElementById('tdReplyArea').classList.add('hidden');
   const wantsMailFeedback = AGENT_STATUS?.policy?.mail_faq_feedback !== false;
   const mentionsMail = /(메일|이메일|dacon@dacon\.io|개별\s*회신)/i.test((p.title || '') + ' ' + (p.body || ''));
@@ -2769,42 +2804,49 @@ async function selectTriagePost(pid, userInitiated = false) {
   if (version !== triageVersion || cid !== CURRENT.id || SELECTED_TRIAGE_ID !== pid) return;
 
   const evBox = document.getElementById('tdEvidenceBox');
-  let evHtml = '';
+  let evSections = [];
+  let gapCount = 0;
 
   if (analysis?.domain_context) {
     const dc = analysis.domain_context;
     const typeKo = { algorithm: '알고리즘', development: '개발·에이전트', idea: '아이디어' }[dc.comp_type] || dc.comp_type;
     if ((dc.rule_gaps || []).length) {
-      evHtml += `<div class="card l-err">
-        <div class="row"><strong>Context DB 공고 누락 감지</strong><span class="badge b-muted">${esc(typeKo)} 대회</span></div>
+      gapCount = dc.rule_gaps.length;
+      evSections.push(`<div class="card l-err">
+        <div class="row"><strong>공고 누락 감지</strong><span class="badge b-muted">${esc(typeKo)} 대회</span></div>
         ${dc.rule_gaps.map(g => `<div style="font-size:12px;color:var(--ink-2);">• <b>${esc(g.concept_id)}</b>: ${esc(g.reason)}</div>`).join('')}
-      </div>`;
+      </div>`);
     }
     if ((dc.resolved_rules || []).length || (dc.explicit_rules || []).length) {
       const items = [
         ...(dc.resolved_rules || []).map(r => `<div style="font-size:12px;color:var(--ink-2);">• <b>[운영진 확정 · ${esc(r.concept_id)}]</b> ${esc(r.answer || '')}</div>`),
         ...(dc.explicit_rules || []).map(r => `<div style="font-size:12px;color:var(--ink-2);">• <b>[공고 명시 · ${esc(r.concept_id)} / ${esc(r.source_section)}]</b> ${esc(r.excerpt || '')}</div>`),
       ].join('');
-      evHtml += `<details class="fold-box"><summary><span>Context DB 확인된 규칙 (${(dc.resolved_rules || []).length + (dc.explicit_rules || []).length}건 · ${esc(typeKo)})</span></summary><div class="fold-body">${items}</div></details>`;
+      evSections.push(`<div class="card l-info"><strong style="font-size:12px;">확인된 규칙 (${(dc.resolved_rules || []).length + (dc.explicit_rules || []).length}건 · ${esc(typeKo)})</strong><div style="display:flex;flex-direction:column;gap:4px;">${items}</div></div>`);
     }
     if ((dc.tacit_hints || []).length) {
-      evHtml += `<details class="fold-box"><summary><span>기존 대회 운영 암묵지 참고 (${dc.tacit_hints.length}건)</span></summary><div class="fold-body">${dc.tacit_hints.map(tk => {
+      evSections.push(`<div style="display:flex;flex-direction:column;gap:6px;">${dc.tacit_hints.map(tk => {
         const singleWarn = tk.competition_count < 2 || tk.authority === 'needs_host_confirmation_per_comp';
         return `<div class="card l-warn" style="padding:8px 10px;"><div class="row"><strong style="font-size:12px;">${esc(tk.id)} · ${esc(tk.title)}</strong><span class="badge ${singleWarn ? 'b-warn' : 'b-ok'}">${singleWarn ? '대회별 확인 필요' : tk.competition_count + '개 대회 검증'}</span></div><div style="font-size:12px;color:var(--ink-2);">${esc(tk.rule_statement)}</div></div>`;
-      }).join('')}</div></details>`;
+      }).join('')}</div>`);
     }
   }
 
   if (analysis?.ann_hits?.length) {
-    evHtml += `<details class="fold-box"><summary><span>이 대회 공고 참고 문단 (${analysis.ann_hits.length}건)</span></summary><div class="fold-body">${analysis.ann_hits.slice(0, 2).map(a => `<div class="quote"><b>[${esc(a.section)}]</b>\n${esc(a.text)}</div>`).join('')}</div></details>`;
+    evSections.push(`<div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:12px;">이 대회 공고 참고 문단 (${analysis.ann_hits.length}건)</strong>${analysis.ann_hits.slice(0, 2).map(a => `<div class="quote"><b>[${esc(a.section)}]</b>\n${esc(a.text)}</div>`).join('')}</div>`);
   }
   if (analysis?.cross_hits?.length) {
-    evHtml += `<details class="fold-box"><summary><span>다른 대회 유사 문의 참고 (이 질문과 별개 · ${analysis.cross_hits.length}건)</span></summary><div class="fold-body">${analysis.cross_hits.slice(0, 2).map(hit => `<div class="card l-info"><div class="row"><b style="font-size:12px;">${esc(hit.platform.toUpperCase())} · ${esc(hit.comp_title)}</b><span class="badge b-muted">타 대회 참고용</span></div><div style="font-size:12px;">Q: ${esc(hit.title)}<br/>A: ${esc(hit.answer)}</div></div>`).join('')}</div></details>`;
+    evSections.push(`<div style="display:flex;flex-direction:column;gap:6px;"><strong style="font-size:12px;">다른 대회 유사 문의 참고 (${analysis.cross_hits.length}건)</strong>${analysis.cross_hits.slice(0, 2).map(hit => `<div class="card l-info"><div class="row"><b style="font-size:12px;">${esc(hit.platform.toUpperCase())} · ${esc(hit.comp_title)}</b><span class="badge b-muted">타 대회 참고용</span></div><div style="font-size:12px;">Q: ${esc(hit.title)}<br/>A: ${esc(hit.answer)}</div></div>`).join('')}</div>`);
   }
-  evBox.innerHTML = evHtml;
 
+  evBox.innerHTML = evSections.length
+    ? `<details class="fold-box" id="tdEvidenceFold"><summary><span>AI 참고 근거 보기 (${evSections.length}묶음)</span>${gapCount ? `<span class="badge b-err">공고 누락 ${gapCount}건</span>` : ''}</summary><div class="fold-body">${evSections.join('')}</div></details>`
+    : '';
+
+  const draftWrap = document.getElementById('tdReplyDraftWrap');
   const area = document.getElementById('tdReplyArea');
   if (p.bucket === 'qa') {
+    draftWrap.classList.remove('hidden');
     area.classList.remove('hidden');
     document.getElementById('tdDraftInput').value = analysis ? analysis.draft_reply : '';
     const slotText = p.slots && Object.keys(p.slots).length
@@ -2842,6 +2884,7 @@ async function selectTriagePost(pid, userInitiated = false) {
     if (rEl) rEl.checked = true;
     onTriageStorageChange(target);
   } else {
+    draftWrap.classList.add('hidden');
     area.classList.add('hidden');
   }
   renderTriageListSelectionOnly(pid);
@@ -3334,7 +3377,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'selectTriagePost', 'onPatchSectionChange', 'onTriageStorageChange', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'openTriageQueueMobile', 'selectTriagePost', 'onPatchSectionChange', 'onTriageStorageChange', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }
