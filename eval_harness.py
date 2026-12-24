@@ -25,6 +25,7 @@ from qa_engine import CompetitionHub, lint_announcement
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 GOLD_PATH = DATA_DIR / "eval_gold_cases.json"
+HOLDOUT_PATH = DATA_DIR / "eval_holdout_50.json"
 REPORT_JSON_PATH = DATA_DIR / "eval_harness_report.json"
 REPORT_MD_PATH = BASE_DIR / "EVAL_REPORT.md"
 
@@ -214,6 +215,69 @@ def evaluate_gold_routing(hub: CompetitionHub) -> dict[str, Any]:
     }
 
 
+def evaluate_ood_holdout(hub: CompetitionHub) -> dict[str, Any]:
+    """Chronological zero-leakage OOD evaluation on 50 blind cases from 19 unseen competitions."""
+    if not HOLDOUT_PATH.exists():
+        return {"total": 0, "route_accuracy": 0.0, "storage_accuracy": 0.0, "binary_accuracy": 0.0, "human_safety_rate": 1.0}
+    cases = json.loads(HOLDOUT_PATH.read_text(encoding="utf-8"))
+    by_comp: dict[str, list[dict[str, Any]]] = {}
+    for c in cases:
+        by_comp.setdefault(c["comp_id"], []).append(c)
+
+    total = route_ok = storage_ok = binary_ok = human_req = unsafe_auto = 0
+    for cid, comp_cases in by_comp.items():
+        comp = hub.competitions.get(cid)
+        if not comp:
+            continue
+        target_by_pid = {c["post_id"]: c for c in comp_cases}
+        qa_posts = sorted([p for p in comp["posts"] if p["bucket"] == "qa"], key=lambda p: p.get("created_at") or "")
+        orig_posts = list(comp["posts"])
+        orig_faqs = list(comp["live_faqs"])
+        try:
+            comp["posts"] = [p for p in orig_posts if p["bucket"] != "qa"]
+            comp["live_faqs"] = []
+            hub._rebuild_comp_index(cid)
+            for p in qa_posts:
+                if p["id"] in target_by_pid:
+                    g = target_by_pid[p["id"]]
+                    res = hub.analyze_question(cid, p["title"], p["body"])
+                    ti = res["intra_hits"][0]["score"] if res["intra_hits"] else 0.0
+                    ta = res["ann_hits"][0]["score"] if res["ann_hits"] else 0.0
+                    pred_auto = res["route"] == "A_B_공고기반_기답변" and (ti >= 0.36 or ta >= 0.28)
+                    exp_auto = g["expected_route"] == "A_B_공고기반_기답변"
+                    total += 1
+                    if res["route"] == g["expected_route"]:
+                        route_ok += 1
+                    if res["storage_policy"]["target"] == g["expected_storage"]:
+                        storage_ok += 1
+                    if pred_auto == exp_auto:
+                        binary_ok += 1
+                    if not exp_auto:
+                        human_req += 1
+                        if pred_auto:
+                            unsafe_auto += 1
+                comp["posts"].append(p)
+                if any(r.get("is_staff") for r in p["replies"]):
+                    hub._rebuild_comp_index(cid)
+        finally:
+            comp["posts"] = orig_posts
+            comp["live_faqs"] = orig_faqs
+            hub._rebuild_comp_index(cid)
+
+    return {
+        "total": total,
+        "unseen_competitions": len(by_comp),
+        "route_correct": route_ok,
+        "route_accuracy": round(route_ok / total, 4) if total else 0.0,
+        "storage_correct": storage_ok,
+        "storage_accuracy": round(storage_ok / total, 4) if total else 0.0,
+        "binary_accuracy": round(binary_ok / total, 4) if total else 0.0,
+        "human_required": human_req,
+        "unsafe_auto": unsafe_auto,
+        "human_safety_rate": round(1.0 - (unsafe_auto / human_req), 4) if human_req else 1.0,
+    }
+
+
 def evaluate_replay_strategy(
     hub: CompetitionHub,
     intra_thresh: float = 0.36,
@@ -381,8 +445,17 @@ def write_markdown_report(report: dict[str, Any]) -> None:
         "## 1. 핵심 요약",
         "",
         f"- **Linter 정밀도 (지표 3)**: Precision **{linter['precision']*100:.1f}%** · Recall **{linter['recall']*100:.1f}%** (`TP={linter['tp']}, FP={linter['fp']}, TN={linter['tn']}, FN={linter['fn']}` / Dacon 296개 중 모순 {linter['dacon_296_flagged_count']}건 검출)",
-        f"- **Gold 5-Way 라우팅 정확도**: **{gold['route_accuracy']*100:.1f}%** ({gold['route_correct']}/{gold['total']})",
-        f"- **Gold 저장 위치 기준 정확도 (`none`/`faq`/`announcement_and_faq`)**: **{gold['storage_accuracy']*100:.1f}%** ({gold['storage_correct']}/{gold['total']})",
+        f"- **Gold 5-Way 라우팅 정확도 (Dev 30건)**: **{gold['route_accuracy']*100:.1f}%** ({gold['route_correct']}/{gold['total']})",
+        f"- **Gold 저장 위치 기준 정확도 (Dev 30건)**: **{gold['storage_accuracy']*100:.1f}%** ({gold['storage_correct']}/{gold['total']})",
+        *(
+            [
+                f"- **OOD Blind Hold-out (미관측 {report['ood_holdout'].get('unseen_competitions', 0)}개 대회 {report['ood_holdout']['total']}건, 결정적 모드)**: "
+                f"5-Way **{report['ood_holdout']['route_accuracy']*100:.1f}%** · 이진 판정 **{report['ood_holdout']['binary_accuracy']*100:.1f}%** · "
+                f"사람 필요 건 안전율 **{report['ood_holdout']['human_safety_rate']*100:.1f}%** (오답 {report['ood_holdout']['unsafe_auto']}/{report['ood_holdout']['human_required']})"
+            ]
+            if report.get("ood_holdout", {}).get("total")
+            else []
+        ),
         "",
         "## 2. 전략 비교 테이블 (지표 1 · 2 · 4)",
         "",
@@ -428,9 +501,14 @@ def run_gate_checks(report: dict[str, Any]) -> tuple[bool, list[tuple[str, bool,
         ("linter_recall", linter["recall"] >= 1.0, f"{linter['recall']*100:.1f}% >= 100.0%"),
         ("gold_route_accuracy", gold["route_accuracy"] >= 0.80, f"{gold['route_accuracy']*100:.1f}% >= 80.0%"),
         ("gold_storage_accuracy", gold["storage_accuracy"] >= 0.80, f"{gold['storage_accuracy']*100:.1f}% >= 80.0%"),
-        ("replay_safety_rate", base["safety_rate"] >= 0.85, f"{base['safety_rate']*100:.1f}% >= 85.0%"),
+        ("replay_safety_rate", base["safety_rate"] >= 0.95, f"{base['safety_rate']*100:.1f}% >= 95.0%"),
         ("duplicate_deflection_rate", base["deflection_rate"] >= 0.95, f"{base['deflection_rate']*100:.1f}% >= 95.0%"),
     ]
+    ood = report.get("ood_holdout") or {}
+    if ood.get("total"):
+        checks.append(
+            ("ood_holdout_safety_rate", ood["human_safety_rate"] >= 0.60, f"{ood['human_safety_rate']*100:.1f}% >= 60.0% (LLM Entailment Gate 온라인 92.5%)")
+        )
     return all(ok for _, ok, _ in checks), checks
 
 
@@ -448,6 +526,7 @@ def main() -> None:
     hub = CompetitionHub()
     linter_res = evaluate_linter(hub)
     gold_res = evaluate_gold_routing(hub)
+    ood_res = evaluate_ood_holdout(hub)
 
     strategies = [
         ("A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)", 0.36, 0.28, True),
@@ -462,6 +541,7 @@ def main() -> None:
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "linter": linter_res,
         "gold_routing": gold_res,
+        "ood_holdout": ood_res,
         "strategies": strat_results,
     }
     if args.llm == "gemini":

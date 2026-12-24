@@ -318,6 +318,68 @@ def run_tests() -> None:
     assert sub_blk["submitted"]["auto_answered"] is False
     assert "운영진이 확인" in sub_blk["submitted"]["handoff_message"]
 
+    # 13. Decoupled 2-Stage Architecture: Generic boilerplate SAFE_GUARD + Context DB + Binary LLM Entailment veto
+    pf_generic = client.post(
+        "/api/competitions/dacon:236666/preflight",
+        json={"title": "안녕하세요 본선 발표평가 관련하여 문의드립니다", "body": ""},
+    ).json()
+    assert pf_generic["ai_answer_eligible"] is False, "Generic empty-body inquiry must not auto-answer"
+    assert pf_generic["route"] == "D2a_유권해석_상황안내"
+    assert "domain_context" in pf_generic and isinstance(pf_generic["domain_context"]["concepts"], list)
+
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from app import agent_runtime as app_agent_runtime, hub as app_hub
+
+    with patch.object(
+        app_agent_runtime,
+        "verify_entailment",
+        new=AsyncMock(
+            return_value={
+                "checked": True,
+                "entailed": False,
+                "reason": "질문의 세부 조건이 공고에 명시되어 있지 않습니다.",
+                "provider": "mock",
+                "model": "mock-entailment",
+                "latency_ms": 12,
+            }
+        ),
+    ):
+        vetoed = asyncio.run(
+            app_agent_runtime.run_participant_agent(
+                app_hub,
+                "dacon:236771",
+                title="최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?",
+                body="",
+                allow_llm=True,
+            )
+        )
+    assert vetoed["agent"]["can_auto_answer"] is False, "Binary entailment veto must block auto-answer"
+    assert vetoed["route"] == "D2a_유권해석_상황안내", "Veto must route cleanly to D2a (not over-predict D2b)"
+    assert any(s["tool"] == "entailment_gate" and s["status"] == "escalate" for s in vetoed["agent"]["steps"])
+
+    # 14. RuleGap detection -> Host approve_triage resolves RuleGap into A/B for repeat questions (and /reset restores)
+    pf_gap = client.post(
+        "/api/competitions/dacon:236647/preflight",
+        json={"title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의", "body": ""},
+    ).json()
+    assert pf_gap["route"] == "D2b_공고누락_보편규칙"
+    assert pf_gap["ai_answer_eligible"] is False
+    sub_gap = client.post(
+        "/api/competitions/dacon:236647/questions",
+        json={"title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의", "body": "미선택 파일 점수도 보이나요?", "auto_answer": True},
+    ).json()
+    client.post(
+        f"/api/competitions/dacon:236647/triage/{sub_gap['submitted']['post_id']}/approve",
+        json={"reply_text": "최종 선택 외 제출물은 Private 점수가 공개되지 않습니다.", "sync_faq": True, "apply_patch": True, "patch_section": "evaluationCriteria", "patch_addition": "• [Q&A 반영] 최종 선택 외 Private 점수 비공개"},
+    )
+    pf_resolved = client.post(
+        "/api/competitions/dacon:236647/preflight",
+        json={"title": "최종 선택한 것 말고 다른 제출물 Private 점수도 볼 수 있나요?", "body": ""},
+    ).json()
+    assert pf_resolved["ai_answer_eligible"] is True, f"Resolved concept should allow A/B auto-answer, got {pf_resolved}"
+    client.post("/api/competitions/dacon:236647/reset")
+
     # Restore default agent policy
     client.post(
         "/api/agent/config",

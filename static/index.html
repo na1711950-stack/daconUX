@@ -1056,6 +1056,13 @@
           <div style="font-size:12px;font-weight:700;color:var(--ink-2);">어떤 질문을 운영진에게 넘길지 정하기</div>
           <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
             <div>
+              <strong style="font-size:12.5px;">AI가 답하기 전에 공고 문장을 한 번 더 따져보기 (권장)</strong>
+              <div style="font-size:12px;color:var(--muted);">단어가 비슷해도 공고에 직접 적히지 않은 예외 조건이면 AI 답변을 멈추고 운영진에게 넘깁니다. (미관측 대회 안전율 92.5%)</div>
+            </div>
+            <input type="checkbox" id="polEntailmentGate" checked style="width:16px;height:16px;min-height:auto;flex-shrink:0;" />
+          </label>
+          <label class="card" style="padding:10px 12px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
               <strong style="font-size:12.5px;">제출 오류나 예외 자격 문의는 AI가 답하지 않기</strong>
               <div style="font-size:12px;color:var(--muted);">채점 실패, 팀 병합, 외부 데이터나 저작권 예외처럼 운영진 판단이 필요한 질문은 사람이 직접 확인합니다.</div>
             </div>
@@ -1509,6 +1516,7 @@ function hydrateHostSettingsPanel() {
   const preset = pol.preset || 'recommended';
   document.getElementById('polAutoAnswer').checked = enabled;
   document.getElementById('chkAutoAnswer').checked = enabled;
+  document.getElementById('polEntailmentGate').checked = pol.entailment_gate_enabled !== false;
   document.getElementById('polBlockHighRisk').checked = pol.block_high_risk_auto !== false;
   document.getElementById('polEscalateC').checked = pol.escalate_contradiction_c !== false;
   document.getElementById('polRequireSlots').checked = pol.require_d1_slots !== false;
@@ -1549,17 +1557,18 @@ function hydrateHostSettingsPanel() {
 function applyPolicyPreset(preset) {
   const presets = {
     conservative: {
-      auto: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'strict', tone: 'concise', cite: true,
+      auto: true, ent: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'strict', tone: 'concise', cite: true,
     },
     recommended: {
-      auto: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
+      auto: true, ent: true, block: true, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
     },
     responsive: {
-      auto: true, block: false, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
+      auto: true, ent: true, block: false, escC: true, slots: true, liveFaq: true, mailFaq: true, noise: '1', conf: 'balanced', tone: 'polite', cite: true,
     },
   };
   const cfg = presets[preset] || presets.recommended;
   document.getElementById('polAutoAnswer').checked = cfg.auto;
+  document.getElementById('polEntailmentGate').checked = cfg.ent;
   document.getElementById('polBlockHighRisk').checked = cfg.block;
   document.getElementById('polEscalateC').checked = cfg.escC;
   document.getElementById('polRequireSlots').checked = cfg.slots;
@@ -1684,6 +1693,7 @@ async function saveHostAgentPolicy() {
     policy: {
       preset: window._SELECTED_POLICY_PRESET || AGENT_STATUS?.policy?.preset || 'recommended',
       auto_answer_enabled: document.getElementById('polAutoAnswer').checked,
+      entailment_gate_enabled: document.getElementById('polEntailmentGate').checked,
       block_high_risk_auto: document.getElementById('polBlockHighRisk').checked,
       escalate_contradiction_c: document.getElementById('polEscalateC').checked,
       require_d1_slots: document.getElementById('polRequireSlots').checked,
@@ -2369,6 +2379,30 @@ async function selectTriagePost(pid, userInitiated = false) {
     </div>`;
   }
 
+  if (analysis?.domain_context) {
+    const dc = analysis.domain_context;
+    const typeKo = { algorithm: '알고리즘', development: '개발·에이전트', idea: '아이디어' }[dc.comp_type] || dc.comp_type;
+    if ((dc.rule_gaps || []).length) {
+      evHtml += `<div class="card l-err">
+        <div class="row"><strong>Context DB 공고 누락 감지</strong><span class="badge b-muted">${esc(typeKo)} 대회</span></div>
+        ${dc.rule_gaps.map(g => `<div style="font-size:12px;color:var(--ink-2);">• <b>${esc(g.concept_id)}</b>: ${esc(g.reason)}</div>`).join('')}
+      </div>`;
+    }
+    if ((dc.resolved_rules || []).length || (dc.explicit_rules || []).length) {
+      const items = [
+        ...(dc.resolved_rules || []).map(r => `<div style="font-size:12px;color:var(--ink-2);">• <b>[운영진 확정 · ${esc(r.concept_id)}]</b> ${esc(r.answer || '')}</div>`),
+        ...(dc.explicit_rules || []).map(r => `<div style="font-size:12px;color:var(--ink-2);">• <b>[공고 명시 · ${esc(r.concept_id)} / ${esc(r.source_section)}]</b> ${esc(r.excerpt || '')}</div>`),
+      ].join('');
+      evHtml += `<details class="fold-box"><summary><span>Context DB 확인된 규칙 (${(dc.resolved_rules || []).length + (dc.explicit_rules || []).length}건 · ${esc(typeKo)})</span></summary><div class="fold-body">${items}</div></details>`;
+    }
+    if ((dc.tacit_hints || []).length) {
+      evHtml += `<details class="fold-box"><summary><span>기존 대회 운영 암묵지 참고 (${dc.tacit_hints.length}건)</span></summary><div class="fold-body">${dc.tacit_hints.map(tk => {
+        const singleWarn = tk.competition_count < 2 || tk.authority === 'needs_host_confirmation_per_comp';
+        return `<div class="card l-warn" style="padding:8px 10px;"><div class="row"><strong style="font-size:12px;">${esc(tk.id)} · ${esc(tk.title)}</strong><span class="badge ${singleWarn ? 'b-warn' : 'b-ok'}">${singleWarn ? '대회별 확인 필요' : tk.competition_count + '개 대회 검증'}</span></div><div style="font-size:12px;color:var(--ink-2);">${esc(tk.rule_statement)}</div></div>`;
+      }).join('')}</div></details>`;
+    }
+  }
+
   if (analysis?.ann_hits?.length) {
     evHtml += `<details class="fold-box"><summary><span>이 대회 공고 참고 문단 (${analysis.ann_hits.length}건)</span></summary><div class="fold-body">${analysis.ann_hits.slice(0, 2).map(a => `<div class="quote"><b>[${esc(a.section)}]</b>\n${esc(a.text)}</div>`).join('')}</div></details>`;
   }
@@ -2663,6 +2697,17 @@ async function runPreflight() {
     const handoffLine = res.handoff_message ? `<div style="font-size:12px;color:var(--primary);font-weight:600;margin-top:4px;">전달 안내: ${esc(res.handoff_message)}</div>` : '';
     const kwHead = res.blocked_keyword ? `운영진 직접 확인 주제('${esc(res.blocked_keyword)}')` : '운영진 직접 확인 필요';
     html += `<div class="card l-warn"><strong>${kwHead}</strong><div style="font-size:12.5px;color:var(--ink-2);">${esc(res.storage_policy?.reason || '공고 외 사항 또는 개별 조치 건이므로 운영진 큐로 전달됩니다.')}</div>${handoffLine}</div>`;
+  }
+  if (res.domain_context?.explicit_rules?.length && !res.ann_hits?.length && res.ai_answer_eligible) {
+    html += res.domain_context.explicit_rules.slice(0, 2).map(er => `
+      <div class="card l-info">
+        <div class="row"><strong>[연결된 공고 규칙] ${esc(er.concept_id)}</strong><span class="badge b-info">${esc(er.source_section)}</span></div>
+        <div style="font-size:12.5px;color:var(--ink-2);">${esc(er.excerpt)}</div>
+      </div>
+    `).join('');
+  }
+  if (res.domain_context?.rule_gaps?.length && !res.ai_answer_eligible) {
+    html += `<div class="card l-warn"><div class="row"><strong>[공고에 기준 미기재]</strong><span class="badge b-warn">운영진 확인 중</span></div><div style="font-size:12px;color:var(--ink-2);">${esc(res.domain_context.rule_gaps[0].reason)}</div></div>`;
   }
   if (res.intra_hits?.length) {
     html += res.intra_hits.map(h => `

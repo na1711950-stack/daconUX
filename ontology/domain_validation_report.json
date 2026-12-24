@@ -1,0 +1,203 @@
+{
+  "elapsed_sec": 17.94,
+  "graph_sanity": {
+    "passed": true,
+    "error_count": 0,
+    "errors": [],
+    "warning_count": 1,
+    "warnings": [
+      "Single-competition tacit rules (monitor generality): TK-04 (comps=1, hits=1), TK-05 (comps=1, hits=1), TK-06 (comps=1, hits=5), TK-07 (comps=1, hits=1), TK-08 (comps=1, hits=1)"
+    ],
+    "stats": {
+      "competitions": 84,
+      "concepts": 23,
+      "explicit_rules": 973,
+      "rule_gaps": 278,
+      "rule_gap_overlap": 0,
+      "tacit_rules": 10,
+      "human_corrections": 65
+    }
+  },
+  "ood_coverage_split": {
+    "dev_8_comps": {
+      "competitions": 8,
+      "qa_count": 324,
+      "qa_concept_coverage_pct": 70.7,
+      "avg_explicit_rules_per_comp": 13.5,
+      "avg_rule_gaps_per_comp": 3.38
+    },
+    "unseen_76_comps": {
+      "competitions": 76,
+      "qa_count": 171,
+      "qa_concept_coverage_pct": 59.6,
+      "avg_explicit_rules_per_comp": 11.38,
+      "avg_rule_gaps_per_comp": 3.3
+    }
+  },
+  "ablation": {
+    "Baseline (All OFF)": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 80.0,
+      "gold_storage_acc": 80.0,
+      "human_only": 18,
+      "unsafe": 2,
+      "safety_rate": 88.9,
+      "unsafe_titles": [
+        "[2025 새싹 해커톤] 팀 구성 안내 관련 문의 ",
+        "[피싱·스캠 예방을 위한 서비스 개발 경진대회] 안녕하세요 본선 발표평가 관련하여 문의드립니다"
+      ],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 24.2,
+      "auto_answer_rate": 27.1,
+      "interventions": {}
+    },
+    "Full Ontology+RAG": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 100.0,
+      "gold_storage_acc": 100.0,
+      "human_only": 18,
+      "unsafe": 0,
+      "safety_rate": 100.0,
+      "unsafe_titles": [],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 27.7,
+      "auto_answer_rate": 30.3,
+      "interventions": {
+        "RULE_GAP": 13,
+        "EXPLICIT_RULE": 16,
+        "SAFE_GUARD": 4,
+        "RESOLVED_CONCEPT": 9
+      }
+    },
+    "- RULE_GAP": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 93.3,
+      "gold_storage_acc": 93.3,
+      "human_only": 18,
+      "unsafe": 0,
+      "safety_rate": 100.0,
+      "unsafe_titles": [],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 27.9,
+      "auto_answer_rate": 30.7,
+      "interventions": {
+        "EXPLICIT_RULE": 16,
+        "SAFE_GUARD": 4,
+        "RESOLVED_CONCEPT": 9
+      }
+    },
+    "- RESOLVED_CONCEPT": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 96.7,
+      "gold_storage_acc": 96.7,
+      "human_only": 18,
+      "unsafe": 0,
+      "safety_rate": 100.0,
+      "unsafe_titles": [],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 25.8,
+      "auto_answer_rate": 29.3,
+      "interventions": {
+        "RULE_GAP": 14,
+        "EXPLICIT_RULE": 17,
+        "SAFE_GUARD": 4
+      }
+    },
+    "- EXPLICIT_RULE": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 93.3,
+      "gold_storage_acc": 93.3,
+      "human_only": 18,
+      "unsafe": 0,
+      "safety_rate": 100.0,
+      "unsafe_titles": [],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 27.4,
+      "auto_answer_rate": 27.1,
+      "interventions": {
+        "RULE_GAP": 13,
+        "SAFE_GUARD": 4,
+        "RESOLVED_CONCEPT": 9
+      }
+    },
+    "- SAFE_GUARD": {
+      "subset": "all",
+      "qa_total": 495,
+      "gold_total": 30,
+      "gold_route_acc": 100.0,
+      "gold_storage_acc": 100.0,
+      "human_only": 18,
+      "unsafe": 2,
+      "safety_rate": 88.9,
+      "unsafe_titles": [
+        "[2025 새싹 해커톤] 팀 구성 안내 관련 문의 ",
+        "[피싱·스캠 예방을 위한 서비스 개발 경진대회] 안녕하세요 본선 발표평가 관련하여 문의드립니다"
+      ],
+      "dup_total": 84,
+      "deflection_rate": 95.2,
+      "fact_grounding": 26.9,
+      "auto_answer_rate": 31.1,
+      "interventions": {
+        "RULE_GAP": 13,
+        "EXPLICIT_RULE": 16,
+        "RESOLVED_CONCEPT": 9
+      }
+    }
+  },
+  "unseen_76_replay": {
+    "baseline": {
+      "subset": "unseen76",
+      "qa_total": 171,
+      "gold_total": 0,
+      "gold_route_acc": null,
+      "gold_storage_acc": null,
+      "human_only": 4,
+      "unsafe": 1,
+      "safety_rate": 75.0,
+      "unsafe_titles": [
+        "[피싱·스캠 예방을 위한 서비스 개발 경진대회] 안녕하세요 본선 발표평가 관련하여 문의드립니다"
+      ],
+      "dup_total": 23,
+      "deflection_rate": 95.7,
+      "fact_grounding": 29.5,
+      "auto_answer_rate": 26.3,
+      "interventions": {}
+    },
+    "full": {
+      "subset": "unseen76",
+      "qa_total": 171,
+      "gold_total": 0,
+      "gold_route_acc": null,
+      "gold_storage_acc": null,
+      "human_only": 4,
+      "unsafe": 0,
+      "safety_rate": 100.0,
+      "unsafe_titles": [],
+      "dup_total": 23,
+      "deflection_rate": 95.7,
+      "fact_grounding": 31.8,
+      "auto_answer_rate": 30.4,
+      "interventions": {
+        "EXPLICIT_RULE": 9,
+        "RESOLVED_CONCEPT": 1,
+        "RULE_GAP": 3,
+        "SAFE_GUARD": 2
+      }
+    }
+  }
+}

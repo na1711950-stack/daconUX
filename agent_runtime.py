@@ -63,6 +63,7 @@ class AgentRuntime:
             "auto_answer_enabled": True,
             "confidence_mode": "balanced",  # balanced | strict
             "block_high_risk_auto": True,   # D1/D2-a/C (39.1%) 자동답변 차단
+            "entailment_gate_enabled": True,  # Stage-1 이진 LLM 함의(Entailment) 게이트 (OOD 안전율 92.5% 검증)
             "escalate_contradiction_c": True,
             "require_d1_slots": True,       # D1 불완전 문의 역질문 슬롯 수집
             "prioritize_live_faq": True,    # 사후 수정·실시간 FAQ 우선 인용
@@ -132,6 +133,7 @@ class AgentRuntime:
                 self.policy["confidence_mode"] = pol["confidence_mode"]
             for bool_k in (
                 "block_high_risk_auto",
+                "entailment_gate_enabled",
                 "escalate_contradiction_c",
                 "require_d1_slots",
                 "prioritize_live_faq",
@@ -312,6 +314,77 @@ class AgentRuntime:
                 "error": str(exc),
             }
 
+    async def verify_entailment(
+        self,
+        comp: dict[str, Any],
+        analysis: dict[str, Any],
+        title: str,
+        body: str,
+    ) -> dict[str, Any]:
+        """Stage-1 Binary Entailment Gate: verifies if Context DB + Announcement explicitly entail the question.
+
+        Strictly binary (entailed: true/false) per OOD Hold-out 50 findings (p=0.0075):
+        LLM NEVER overrides 5-Way sub-routing (D2a vs D2b vs C); it only vetoes unsupported A/B auto-answers.
+        """
+        provider, _ = await self._resolve_provider()
+        if provider == "grounded":
+            return {"checked": False, "entailed": True, "reason": "grounded-only mode (deterministic guard active)"}
+
+        dctx = analysis.get("domain_context") or {}
+        ctx_lines: list[str] = [
+            f"대회명: {comp['title']} (유형: {dctx.get('comp_type', 'unknown')})",
+        ]
+        if dctx.get("explicit_rules"):
+            ctx_lines.append(
+                "[Context DB 명시규칙]\n"
+                + "\n".join(
+                    f"- [{r['concept_id']}|{r['source_section']}|{r['polarity']}] {r['excerpt']}"
+                    for r in dctx["explicit_rules"][:3]
+                )
+            )
+        if dctx.get("rule_gaps"):
+            ctx_lines.append(
+                "[Context DB 공고 누락 경보]\n"
+                + "\n".join(f"- [{g['concept_id']}] {g['reason']}" for g in dctx["rule_gaps"][:3])
+            )
+        for h in (analysis.get("intra_hits") or [])[:2]:
+            ctx_lines.append(f"[기답변/FAQ: {h['title']}]\n{h['answer'][:220]}")
+        for a in (analysis.get("ann_hits") or [])[:2]:
+            ctx_lines.append(f"[공고 원문 - {a['section']}]\n{a['text'][:240]}")
+
+        sys_prompt = (
+            "당신은 AI 경진대회 공고 함의(Entailment) 이진 검증기입니다.\n"
+            "제공된 [Context DB 명시규칙·공고 원문·기답변/FAQ]에 참가자 질문의 핵심 조건에 대한 명확한 답이 **직접 명시되어 있는지**만 판정하세요.\n"
+            "규칙:\n"
+            "1. 근거에 명확히 적혀 있어 추측 없이 그대로 답할 수 있으면 entailed=true.\n"
+            "2. 특정 기법·라이선스·예외 자격·공고 누락(RuleGap) 등 유권해석이나 운영진 확인이 조금이라도 필요하면 반드시 entailed=false.\n"
+            '3. 반드시 JSON 객체 하나만 출력하세요: {"entailed": true|false, "reason": "한국어 1문장 근거"}'
+        )
+        user_prompt = (
+            "\n\n".join(ctx_lines)
+            + f"\n\n=== 참가자 질문 ===\n제목: {title}\n본문: {body[:400] if body.strip() else '(없음)'}"
+        )
+        gen = await self._generate(sys_prompt, user_prompt, max_tokens=110)
+        if not gen["ok"]:
+            return {"checked": False, "entailed": True, "reason": f"LLM 검증 생략({gen.get('error')})"}
+        m = re.search(r"\{.*\}", gen["text"], re.S)
+        if not m:
+            return {"checked": False, "entailed": True, "reason": "JSON 파싱 생략"}
+        try:
+            parsed = json.loads(m.group(0))
+            entailed = bool(parsed.get("entailed", True))
+            reason = str(parsed.get("reason") or ("근거 일치 확인" if entailed else "근거 미명시 — 운영진 확인 필요"))[:160]
+            return {
+                "checked": True,
+                "entailed": entailed,
+                "reason": reason,
+                "provider": gen["provider"],
+                "model": gen["model"],
+                "latency_ms": gen["latency_ms"],
+            }
+        except Exception:
+            return {"checked": False, "entailed": True, "reason": "JSON 파싱 오류"}
+
     async def run_participant_agent(
         self,
         hub: CompetitionHub,
@@ -385,6 +458,41 @@ class AgentRuntime:
             }
         )
 
+        # Stage-1b Decoupled Binary LLM Entailment Gate (only vets A/B candidates; never mutates 5-way sub-routing)
+        if can_auto and allow_llm and bool(self.policy.get("entailment_gate_enabled", True)):
+            ent = await self.verify_entailment(comp, analysis, title, body)
+            if ent.get("checked"):
+                if not ent["entailed"]:
+                    can_auto = False
+                    analysis["ai_answer_eligible"] = False
+                    analysis["deflectable"] = False
+                    analysis["route"] = "D2a_유권해석_상황안내"
+                    analysis["route_label"] = "D2-a · AI 함의 검증 보류 (운영진 확인)"
+                    analysis["storage_policy"] = {
+                        "target": "faq",
+                        "label": "저장 기준: 자주 묻는 질문(FAQ) 저장 (함의 검증 보류)",
+                        "reason": ent["reason"],
+                    }
+                    sp = analysis["storage_policy"]
+                    route = analysis["route"]
+                    steps.append(
+                        {
+                            "tool": "entailment_gate",
+                            "title": f"Context DB · LLM 함의 검증 보류 ({ent.get('model')})",
+                            "status": "escalate",
+                            "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
+                        }
+                    )
+                else:
+                    steps.append(
+                        {
+                            "tool": "entailment_gate",
+                            "title": f"Context DB · LLM 함의 검증 통과 ({ent.get('model')})",
+                            "status": "ok",
+                            "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
+                        }
+                    )
+
         citations: list[dict[str, str]] = []
         evidence_lines: list[str] = []
         for h in (analysis.get("intra_hits") or [])[:2]:
@@ -394,6 +502,14 @@ class AgentRuntime:
         for a in (analysis.get("ann_hits") or [])[:2]:
             citations.append({"kind": "announcement", "title": a["section"], "excerpt": a["text"][:200]})
             evidence_lines.append(f"[공고 원문 - {a['section']}]\n{a['text']}")
+        dctx = analysis.get("domain_context") or {}
+        if (self.policy.get("allowed_sources") or {}).get("announcement", True):
+            for er in (dctx.get("explicit_rules") or [])[:2]:
+                citations.append({"kind": "explicit_rule", "title": f"{er['concept_id']} ({er['source_section']})", "excerpt": er["excerpt"][:180]})
+                evidence_lines.append(f"[Context DB 명시규칙 - {er['concept_id']} ({er['source_section']})]\n{er['excerpt']}")
+        for rr in (dctx.get("resolved_rules") or [])[:1]:
+            citations.append({"kind": "resolved_concept", "title": f"운영진 확정 ({rr['concept_id']})", "excerpt": str(rr.get("answer") or "")[:180]})
+            evidence_lines.append(f"[운영진 확정 기준 - {rr['concept_id']}]\n{rr.get('answer', '')}")
 
         used_llm = False
         llm_provider = "grounded"
@@ -638,6 +754,14 @@ class AgentRuntime:
             ev_chunks.append(f"[기존 답변: {h['title']}]\n{h['answer'][:280]}")
         for c in (analysis.get("cross_hits") or [])[:1]:
             ev_chunks.append(f"[타 대회 선례 참고용: {c['comp_title']}]\nQ: {c['title']}\nA: {c['answer'][:240]}")
+        dctx = analysis.get("domain_context") or {}
+        for er in (dctx.get("explicit_rules") or [])[:2]:
+            ev_chunks.append(f"[Context DB 명시규칙({er['concept_id']} | {er['source_section']})]\n{er['excerpt']}")
+        for rg in (dctx.get("rule_gaps") or [])[:2]:
+            ev_chunks.append(f"[공고 누락 경보({rg['concept_id']})]\n{rg['reason']}")
+        for tk in (dctx.get("tacit_hints") or [])[:2]:
+            caution = " (단일 대회 사례 — 본 대회 적용 여부 운영진 확인 필수)" if tk.get("competition_count", 1) < 2 or tk.get("authority") == "needs_host_confirmation_per_comp" else ""
+            ev_chunks.append(f"[과거 대회 암묵지 참고({tk['id']}{caution})]\n{tk['rule_statement']}")
 
         sys_prompt = (
             "당신은 데이콘(DACON) 대회 운영진을 보조하는 Q&A 답변 초안 작성 AI입니다.\n"

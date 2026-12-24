@@ -94,9 +94,14 @@ flowchart LR
      ```powershell
      python ontology/sync_check.py --section SEC-04
      ```
-3. **CI / 커밋 전 정합성 자동 검증**:
-   - 아래 명령이 exit code `0`으로 통과해야 코드·UI·기획서·온톨로지 간 불일치가 없음을 보장합니다:
+3. **강제 훅 & 정합성 자동 검증 (푸시 기준 게이트)**:
+   - 소규모 수정이나 중간 WIP 커밋은 막지 않고, **원격 저장소로 푸시(`git push`)하는 시점**에 푸시 대상 전체 커밋 범위(`<remote_sha>..<local_sha>`)를 합산 검사합니다.
+   - **Git Pre-push 훅** (`.githooks/pre-push`, `git config core.hooksPath .githooks`): 푸시 시 `python ontology/sync_check.py --enforce-diff --push --stdin-refs` 자동 실행 → 한쪽만 변경된 푸시 차단.
+   - **AI 에이전트 훅** (`.agents/hooks.json` → `.agents/hooks/enforce_sync.py`):
+     - `PreToolUse` 훅: `git push --no-verify` 우회 시도 및 미동기화 푸시를 실행 전 차단(`{"decision": "deny"}`).
+   - **워크스페이스 규칙** (`AGENTS.md`): 모든 에이전트가 작업 시작 시 푸시 기준 양방향 동기화 계약을 자동 로드.
+   - 수동 사전 점검 명령:
      ```powershell
-     python ontology/sync_check.py --check
+     python ontology/sync_check.py --enforce-diff --push
      ```
-   - 검증 항목: ① 모든 엣지 참조 무결성 ② `app.py`의 모든 Route가 `APIEndpoint` 노드에 등록되어 있는지 ③ `static/index.html`에 선언된 `dom_ids`가 실제로 존재하는지 ④ `SERVICE_PROPOSAL_V1.md`에 모든 `SEC-*` 앵커가 존재하는지 ⑤ `implemented` 기능의 `code_refs` 파일·심볼이 실제로 존재하는지.
+   - 검증 항목: ① 모든 엣지 참조 무결성 ② `app.py`의 모든 Route가 `APIEndpoint` 노드에 등록되어 있는지 ③ `static/index.html`에 선언된 `dom_ids`가 실제로 존재하는지 ④ `SERVICE_PROPOSAL_V1.md`에 모든 `SEC-*` 앵커가 존재하는지 ⑤ `implemented` 기능의 `code_refs` 파일·심볼이 실제로 존재하는지 ⑥ **푸시 범위 기준 양방향 변경 강제(`CODE_TO_PROPOSAL` & `PROPOSAL_TO_CODE`)**.

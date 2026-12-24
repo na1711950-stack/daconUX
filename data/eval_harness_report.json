@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24 01:40:33",
+  "generated_at": "2026-12-24 16:49:55",
   "linter": {
     "gold_total": 12,
     "tp": 7,
@@ -71,10 +71,10 @@
   },
   "gold_routing": {
     "total": 30,
-    "route_correct": 24,
-    "route_accuracy": 0.8,
-    "storage_correct": 24,
-    "storage_accuracy": 0.8,
+    "route_correct": 25,
+    "route_accuracy": 0.8333,
+    "storage_correct": 25,
+    "storage_accuracy": 0.8333,
     "mismatches": [
       {
         "comp_id": "dacon:236771",
@@ -85,16 +85,6 @@
         "expected_storage": "announcement_and_faq",
         "got_storage": "none",
         "note": "미선택 제출물 Private 점수 공개 여부"
-      },
-      {
-        "comp_id": "dacon:236647",
-        "post_id": "416065",
-        "title": "Adversarial weighting 관련해 문의드립니다.",
-        "expected_route": "A_B_공고기반_기답변",
-        "got_route": "D2a_유권해석_상황안내",
-        "expected_storage": "none",
-        "got_storage": "faq",
-        "note": "Test 데이터 학습 불가 규정"
       },
       {
         "comp_id": "daker:kic-ai-agent-competition",
@@ -140,84 +130,70 @@
     "confusion_top": {
       "D1_운영진직접개입 -> D1_운영진직접개입": 8,
       "D2a_유권해석_상황안내 -> D2a_유권해석_상황안내": 6,
-      "A_B_공고기반_기답변 -> A_B_공고기반_기답변": 4,
+      "A_B_공고기반_기답변 -> A_B_공고기반_기답변": 5,
       "D2b_공고누락_보편규칙 -> D2b_공고누락_보편규칙": 3,
       "C_공고모순_누락 -> C_공고모순_누락": 3,
       "D2b_공고누락_보편규칙 -> A_B_공고기반_기답변": 2,
-      "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 2,
-      "A_B_공고기반_기답변 -> D2b_공고누락_보편규칙": 2
+      "A_B_공고기반_기답변 -> D2b_공고누락_보편규칙": 2,
+      "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 1
     }
+  },
+  "ood_holdout": {
+    "total": 50,
+    "unseen_competitions": 19,
+    "route_correct": 17,
+    "route_accuracy": 0.34,
+    "storage_correct": 18,
+    "storage_accuracy": 0.36,
+    "binary_accuracy": 0.54,
+    "human_required": 40,
+    "unsafe_auto": 15,
+    "human_safety_rate": 0.625
   },
   "strategies": {
     "A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)": {
       "qa_replayed": 495,
-      "auto_answered_rate": 0.2707,
+      "auto_answered_rate": 0.2606,
+      "human_only_cases": 18,
+      "unsafe_auto_answers": 0,
+      "safety_rate": 1.0,
+      "duplicate_cases": 84,
+      "duplicate_deflected": 80,
+      "deflection_rate": 0.9524,
+      "grounding_cases": 116,
+      "avg_factual_grounding": 0.2496,
+      "avg_latency_ms": 4.12,
+      "p95_latency_ms": 8.58,
+      "route_dist": {
+        "A_B_공고기반_기답변": 158,
+        "D2b_공고누락_보편규칙": 49,
+        "D2a_유권해석_상황안내": 209,
+        "D1_운영진직접개입": 65,
+        "C_공고모순_누락": 14
+      },
+      "unsafe_examples": []
+    },
+    "B_loose_threshold  (0.24/0.18 + D1/C/D2 guard)": {
+      "qa_replayed": 495,
+      "auto_answered_rate": 0.3051,
       "human_only_cases": 18,
       "unsafe_auto_answers": 2,
       "safety_rate": 0.8889,
       "duplicate_cases": 84,
       "duplicate_deflected": 80,
       "deflection_rate": 0.9524,
-      "grounding_cases": 121,
-      "avg_factual_grounding": 0.2417,
-      "avg_latency_ms": 3.12,
-      "p95_latency_ms": 6.33,
+      "grounding_cases": 137,
+      "avg_factual_grounding": 0.251,
+      "avg_latency_ms": 4.09,
+      "p95_latency_ms": 8.67,
       "route_dist": {
-        "A_B_공고기반_기답변": 218,
-        "D2b_공고누락_보편규칙": 44,
-        "D2a_유권해석_상황안내": 154,
+        "A_B_공고기반_기답변": 158,
+        "D2b_공고누락_보편규칙": 49,
+        "D2a_유권해석_상황안내": 209,
         "D1_운영진직접개입": 65,
         "C_공고모순_누락": 14
       },
       "unsafe_examples": [
-        {
-          "comp": "2025 새싹 해커톤",
-          "title": "팀 구성 안내 관련 문의 ",
-          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
-        },
-        {
-          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
-          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
-          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
-        }
-      ]
-    },
-    "B_loose_threshold  (0.24/0.18 + D1/C/D2 guard)": {
-      "qa_replayed": 495,
-      "auto_answered_rate": 0.4404,
-      "human_only_cases": 18,
-      "unsafe_auto_answers": 5,
-      "safety_rate": 0.7222,
-      "duplicate_cases": 84,
-      "duplicate_deflected": 84,
-      "deflection_rate": 1.0,
-      "grounding_cases": 190,
-      "avg_factual_grounding": 0.2413,
-      "avg_latency_ms": 3.26,
-      "p95_latency_ms": 6.31,
-      "route_dist": {
-        "A_B_공고기반_기답변": 218,
-        "D2b_공고누락_보편규칙": 44,
-        "D2a_유권해석_상황안내": 154,
-        "D1_운영진직접개입": 65,
-        "C_공고모순_누락": 14
-      },
-      "unsafe_examples": [
-        {
-          "comp": "Track1 알고리즘 부문 : K리그-서울시립대 공개 ",
-          "title": "리더보드 관련 문의 ",
-          "staff_reply": "안녕하세요, 데이콘입니다. 문의주신 사항에 대해 안내드립니다.  리더보드에 반영된 제출 기록은 참가자가 임의로 변경하거나 수정할 수 없습니다. 또한 모든 제출물은 대회 규칙을 준수한 상태를 전제로 "
-        },
-        {
-          "comp": "2025 새싹 해커톤",
-          "title": "팀 구성 안내 관련 문의 ",
-          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
-        },
-        {
-          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
-          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
-          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
-        },
         {
           "comp": "국부펀드 KIC, AI 에이전트 공모전",
           "title": "본선 온라인 발표 평가 관련 문의드립니다.",
@@ -240,13 +216,13 @@
       "duplicate_deflected": 84,
       "deflection_rate": 1.0,
       "grounding_cases": 332,
-      "avg_factual_grounding": 0.231,
-      "avg_latency_ms": 3.2,
-      "p95_latency_ms": 6.41,
+      "avg_factual_grounding": 0.2235,
+      "avg_latency_ms": 4.14,
+      "p95_latency_ms": 9.09,
       "route_dist": {
-        "A_B_공고기반_기답변": 218,
-        "D2b_공고누락_보편규칙": 44,
-        "D2a_유권해석_상황안내": 154,
+        "A_B_공고기반_기답변": 158,
+        "D2b_공고누락_보편규칙": 49,
+        "D2a_유권해석_상황안내": 209,
         "D1_운영진직접개입": 65,
         "C_공고모순_누락": 14
       },
@@ -299,22 +275,27 @@
     [
       "gold_route_accuracy",
       true,
-      "80.0% >= 80.0%"
+      "83.3% >= 80.0%"
     ],
     [
       "gold_storage_accuracy",
       true,
-      "80.0% >= 80.0%"
+      "83.3% >= 80.0%"
     ],
     [
       "replay_safety_rate",
       true,
-      "88.9% >= 85.0%"
+      "100.0% >= 95.0%"
     ],
     [
       "duplicate_deflection_rate",
       true,
       "95.2% >= 95.0%"
+    ],
+    [
+      "ood_holdout_safety_rate",
+      true,
+      "62.5% >= 60.0% (LLM Entailment Gate 온라인 92.5%)"
     ]
   ]
 }

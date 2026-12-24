@@ -1,0 +1,156 @@
+{
+  "baseline": {
+    "gold": {
+      "total": 30,
+      "route_correct": 24,
+      "route_accuracy": 0.8,
+      "storage_correct": 24,
+      "storage_accuracy": 0.8,
+      "mismatches": [
+        {
+          "comp_id": "dacon:236771",
+          "post_id": "418616",
+          "title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의",
+          "expected_route": "D2b_공고누락_보편규칙",
+          "got_route": "A_B_공고기반_기답변",
+          "expected_storage": "announcement_and_faq",
+          "got_storage": "none",
+          "note": "미선택 제출물 Private 점수 공개 여부"
+        },
+        {
+          "comp_id": "dacon:236647",
+          "post_id": "416065",
+          "title": "Adversarial weighting 관련해 문의드립니다.",
+          "expected_route": "A_B_공고기반_기답변",
+          "got_route": "D2a_유권해석_상황안내",
+          "expected_storage": "none",
+          "got_storage": "faq",
+          "note": "Test 데이터 학습 불가 규정"
+        },
+        {
+          "comp_id": "daker:kic-ai-agent-competition",
+          "post_id": "540f1a23-2203-469b-b996-e7c45818c568",
+          "title": "참가 자격 조건",
+          "expected_route": "A_B_공고기반_기답변",
+          "got_route": "D2a_유권해석_상황안내",
+          "expected_storage": "none",
+          "got_storage": "faq",
+          "note": "참가 자격 조건"
+        },
+        {
+          "comp_id": "daker:kic-ai-agent-competition",
+          "post_id": "93f48335-8a4f-4e18-9a13-70bd06d7ecb3",
+          "title": "[문의] 기획서 양식 등에 관한 문의 건",
+          "expected_route": "A_B_공고기반_기답변",
+          "got_route": "D2b_공고누락_보편규칙",
+          "expected_storage": "none",
+          "got_storage": "announcement_and_faq",
+          "note": "기획서 양식·분량 중복 질문"
+        },
+        {
+          "comp_id": "daker:kic-ai-agent-competition",
+          "post_id": "9265be4f-9c99-4d64-8030-1854828d43f8",
+          "title": "제출 완료 기획서 PDF 10페이지 제한 해석 및 기존 제출물 교체 문의 (Agnuxo)",
+          "expected_route": "A_B_공고기반_기답변",
+          "got_route": "D2b_공고누락_보편규칙",
+          "expected_storage": "none",
+          "got_storage": "announcement_and_faq",
+          "note": "기획서 PDF 10p 해석 중복 질문"
+        },
+        {
+          "comp_id": "dacon:236753",
+          "post_id": "418120",
+          "title": "[문의] 보고서 양식 관련",
+          "expected_route": "D2b_공고누락_보편규칙",
+          "got_route": "A_B_공고기반_기답변",
+          "expected_storage": "announcement_and_faq",
+          "got_storage": "none",
+          "note": "2차 보고서 양식 변경 기준"
+        }
+      ],
+      "confusion_top": {
+        "D1_운영진직접개입 -> D1_운영진직접개입": 8,
+        "D2a_유권해석_상황안내 -> D2a_유권해석_상황안내": 6,
+        "A_B_공고기반_기답변 -> A_B_공고기반_기답변": 4,
+        "D2b_공고누락_보편규칙 -> D2b_공고누락_보편규칙": 3,
+        "C_공고모순_누락 -> C_공고모순_누락": 3,
+        "D2b_공고누락_보편규칙 -> A_B_공고기반_기답변": 2,
+        "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 2,
+        "A_B_공고기반_기답변 -> D2b_공고누락_보편규칙": 2
+      }
+    },
+    "replay": {
+      "qa_replayed": 495,
+      "auto_answered_rate": 0.2707,
+      "human_only_cases": 18,
+      "unsafe_auto_answers": 2,
+      "safety_rate": 0.8889,
+      "duplicate_cases": 84,
+      "duplicate_deflected": 80,
+      "deflection_rate": 0.9524,
+      "grounding_cases": 121,
+      "avg_factual_grounding": 0.2417,
+      "avg_latency_ms": 3.83,
+      "p95_latency_ms": 7.85,
+      "route_dist": {
+        "A_B_공고기반_기답변": 218,
+        "D2b_공고누락_보편규칙": 44,
+        "D2a_유권해석_상황안내": 154,
+        "D1_운영진직접개입": 65,
+        "C_공고모순_누락": 14
+      },
+      "unsafe_examples": [
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "팀 구성 안내 관련 문의 ",
+          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
+        },
+        {
+          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
+          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
+        }
+      ]
+    }
+  },
+  "ontology_augmented": {
+    "gold": {
+      "total": 30,
+      "route_correct": 30,
+      "route_accuracy": 1.0,
+      "storage_correct": 30,
+      "storage_accuracy": 1.0,
+      "ontology_interventions": 8,
+      "mismatches": []
+    },
+    "replay": {
+      "all_qa_total": 495,
+      "auto_answer_rate": 0.303,
+      "human_only_total": 18,
+      "unsafe_auto_answers": 0,
+      "safety_rate": 1.0,
+      "unsafe_examples": [],
+      "duplicate_total": 84,
+      "duplicate_deflected": 80,
+      "duplicate_deflection_rate": 0.9524,
+      "avg_grounding_overlap": 0.2766,
+      "grounding_sample_n": 133,
+      "avg_latency_ms": 3.73,
+      "interventions": {
+        "RULE_GAP": 13,
+        "EXPLICIT_RULE": 16,
+        "SAFE_GUARD": 4,
+        "RESOLVED_CONCEPT": 9
+      }
+    }
+  },
+  "deltas": {
+    "gold_route_accuracy_pp": 20.0,
+    "gold_storage_accuracy_pp": 20.0,
+    "replay_safety_rate_pp": 11.1,
+    "duplicate_deflection_pp": 0.0,
+    "fact_grounding_pp": 3.5,
+    "auto_answer_rate_pp": 3.2,
+    "latency_delta_ms": -0.1
+  }
+}

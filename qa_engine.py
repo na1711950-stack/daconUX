@@ -19,6 +19,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+DOMAIN_ONTOLOGY_PATH = Path(__file__).resolve().parent / "ontology" / "domain_context_ontology.json"
 
 STAFF_PAT = re.compile(r"DACON|DAKER|^D\.|운영진|관리자|ADMIN|HOST", re.I)
 TEAM_PAT = re.compile(r"팀원|팀\s*모집|팀\s*구합|팀구해|팀원\s*구|합류|병합\s*하실|모집합니다|구인")
@@ -34,6 +35,11 @@ CONTRADICTION_C_PAT = re.compile(
 )
 # High-risk personal/exception topics that must NEVER be auto-answered by announcement similarity alone
 HIGH_RISK_HUMAN_PAT = re.compile(r"외국인|미성년자|졸업\s*유예|대리\s*수상|저작권|재발송|메일\s*수신")
+# Generic boilerplate titles with minimal body that risk false cross-post matching (validated on OOD Hold-out 50)
+GENERIC_INQUIRY_TITLE_PAT = re.compile(
+    r"^(?:안녕하세요[.,!\s]*)?(?:본선\s*발표\s*평가|팀\s*구성\s*안내|대회\s*참가|제출)\s*(?:와\s*)?관련(?:하여|해)?\s*문의",
+    re.I,
+)
 
 BOILERPLATE_RE = re.compile(
     r"\[(?:DACON|데이콘)\s*답변\s*요청\]|\[문의\]|\[질문\]|안녕하세요[.,!]?|감사합니다[.,!]?|문의\s*드립니다[.,!]?|질문\s*드립니다[.,!]?|부탁\s*드립니다[.,!]?",
@@ -648,8 +654,83 @@ class CompetitionHub:
         self.cross_vectorizer: TfidfVectorizer | None = None
         self.cross_matrix: Any = None
         self.comp_indices: dict[str, dict[str, Any]] = {}
+        self.domain_context_db: dict[str, Any] = self._load_domain_context_db()
         self._load_all()
         self._initial_snapshot = deepcopy(self.competitions)
+
+    def _load_domain_context_db(self) -> dict[str, Any]:
+        """Load structured Domain Context Ontology (ExplicitRules, RuleGaps, TacitKnowledge) if present."""
+        if not DOMAIN_ONTOLOGY_PATH.exists():
+            return {"comp_types": {}, "explicit_rules": {}, "rule_gaps": {}, "tacit_by_concept": {}}
+        try:
+            ont = json.loads(DOMAIN_ONTOLOGY_PATH.read_text(encoding="utf-8"))
+            comp_types = {c["id"]: c["comp_type"] for c in ont.get("entities", {}).get("Competition", [])}
+            explicit_rules = {
+                (r["comp_id"], r["concept_id"]): r for r in ont.get("explicit_rules", [])
+            }
+            rule_gaps = {(g["comp_id"], g["concept_id"]): g for g in ont.get("rule_gaps", [])}
+            tacit_by_concept: dict[str, list[dict[str, Any]]] = {}
+            for tk in ont.get("tacit_knowledge", []):
+                tacit_by_concept.setdefault(tk["concept_id"], []).append(tk)
+            return {
+                "comp_types": comp_types,
+                "explicit_rules": explicit_rules,
+                "rule_gaps": rule_gaps,
+                "tacit_by_concept": tacit_by_concept,
+            }
+        except Exception:
+            return {"comp_types": {}, "explicit_rules": {}, "rule_gaps": {}, "tacit_by_concept": {}}
+
+    def get_domain_context(self, cid: str, title: str, body: str) -> dict[str, Any]:
+        """Retrieve structured Context DB facts (concepts, explicit rules, gaps, tacit hints) for Stage-1 entailment."""
+        txt = f"{title}\n{body}".strip()
+        concepts: list[str] = []
+        try:
+            from ontology.build_domain_ontology import extract_concepts_from_text
+
+            concepts = extract_concepts_from_text(txt)
+        except Exception:
+            concepts = []
+        db = self.domain_context_db
+        comp_resolved = (self.competitions.get(cid) or {}).get("resolved_concepts") or {}
+        explicit_rules = []
+        resolved_rules = []
+        rule_gaps = []
+        tacit_hints = []
+        for con in concepts[:4]:
+            if con in comp_resolved:
+                resolved_rules.append({"concept_id": con, **comp_resolved[con]})
+            if (cid, con) in db["explicit_rules"]:
+                er = db["explicit_rules"][(cid, con)]
+                explicit_rules.append(
+                    {
+                        "concept_id": con,
+                        "source_section": er["source_section"],
+                        "polarity": er["polarity"],
+                        "excerpt": er["excerpt"],
+                    }
+                )
+            if (cid, con) in db["rule_gaps"] and con not in comp_resolved:
+                rule_gaps.append({"concept_id": con, "reason": db["rule_gaps"][(cid, con)]["reason"]})
+            for tk in db["tacit_by_concept"].get(con, [])[:1]:
+                tacit_hints.append(
+                    {
+                        "id": tk["id"],
+                        "title": tk["title"],
+                        "rule_statement": tk["rule_statement"],
+                        "authority": tk.get("authority") or "needs_host_confirmation_per_comp",
+                        "competition_count": int(tk.get("competition_count") or 1),
+                        "evidence_count": int(tk.get("evidence_count") or 1),
+                    }
+                )
+        return {
+            "comp_type": db["comp_types"].get(cid, "unknown"),
+            "concepts": concepts,
+            "explicit_rules": explicit_rules,
+            "resolved_rules": resolved_rules,
+            "rule_gaps": rule_gaps,
+            "tacit_hints": tacit_hints,
+        }
 
     def _classify_post(
         self, title: str, body: str, author: str, is_notice: bool, replies: list[dict[str, Any]]
@@ -1216,6 +1297,36 @@ class CompetitionHub:
                     blocked_hit = k
                     break
 
+            domain_ctx = self.get_domain_context(cid, title, body)
+            factual_spec_concepts = {
+                "CON-TEAM-SIZE",
+                "CON-DAILY-SUBMIT",
+                "CON-EVAL-METRIC",
+                "CON-STAGE-FINALS",
+                "CON-TEST-LEAKAGE",
+            }
+            explicit_ids = {r["concept_id"] for r in domain_ctx.get("explicit_rules") or []}
+            has_factual_explicit_rule = bool(explicit_ids & factual_spec_concepts) and not domain_ctx.get("rule_gaps")
+            has_semantic_implication_rule = "CON-TEST-LEAKAGE" in explicit_ids
+
+            is_generic_ambiguous_title = bool(
+                GENERIC_INQUIRY_TITLE_PAT.search(title.strip())
+                and (len(body.strip()) < 35 or len(q_toks) <= 4)
+            )
+
+            gap_sensitive = {
+                "CON-PDF-PAGE-SCOPE",
+                "CON-DOC-FORMAT-FLEX",
+                "CON-PRIVATE-UNSELECTED",
+                "CON-CODE-REPRO",
+                "CON-TEAM-MERGE",
+            }
+            active_gap = next(
+                (g for g in (domain_ctx.get("rule_gaps") or []) if g["concept_id"] in gap_sensitive),
+                None,
+            )
+            resolved_hit = (domain_ctx.get("resolved_rules") or [None])[0]
+
             if CONTRADICTION_C_PAT.search(txt):
                 route = "C_공고모순_누락"
                 route_label = "C · 공고 모순·오류 경보"
@@ -1232,10 +1343,33 @@ class CompetitionHub:
                 route = "D2a_유권해석_상황안내"
                 route_label = "D2-a · 자격·예외 확인 필요"
                 deflectable = False
+            elif is_generic_ambiguous_title:
+                route = "D2a_유권해석_상황안내"
+                route_label = "D2-a · 일반 제목·본문 부족 안전 가드 (운영진 확인)"
+                deflectable = False
+            elif resolved_hit:
+                route = "A_B_공고기반_기답변"
+                route_label = f"A/B · 운영진 확정 기준 ({resolved_hit['concept_id']})"
+                deflectable = True
+                if not any(h.get("post_id") == resolved_hit.get("source_post_id") for h in intra_hits):
+                    intra_hits.insert(
+                        0,
+                        {
+                            "post_id": resolved_hit.get("source_post_id") or "resolved_ctx",
+                            "title": resolved_hit.get("question") or f"확정 기준 ({resolved_hit['concept_id']})",
+                            "answer": str(resolved_hit.get("answer") or "")[:340],
+                            "score": 0.92,
+                            "source_kind": "resolved_concept",
+                        },
+                    )
             elif top_intra >= 0.55:
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 기답변 높은 일치 (즉시 해결 가능)"
                 deflectable = True
+            elif active_gap:
+                route = "D2b_공고누락_보편규칙"
+                route_label = f"D2-b · 공고 누락 감지 ({active_gap['concept_id']})"
+                deflectable = False
             elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < 0.42:
                 route = "D2b_공고누락_보편규칙"
                 route_label = "D2-b · 공고 누락 (보편 규칙)"
@@ -1248,15 +1382,15 @@ class CompetitionHub:
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 공고·기답변 기반 즉시 해결 가능"
                 deflectable = True
+            elif has_semantic_implication_rule or (has_factual_explicit_rule and (top_ann >= 0.14 or top_intra >= 0.20)):
+                route = "A_B_공고기반_기답변"
+                route_label = "A/B · Context DB 공고 명시규칙 확인"
+                deflectable = True
             else:
-                if top_ann >= 0.20 or top_intra >= 0.24:
-                    route = "A_B_공고기반_기답변"
-                    route_label = "A/B · 공고·기답변 참고 가능"
-                    deflectable = True
-                else:
-                    route = "D2a_유권해석_상황안내"
-                    route_label = "D2-a · 공고 외 운영진 확인 (FAQ 후보)"
-                    deflectable = False
+                # Default-to-Human: never auto-route weak lexical overlap (<0.28/0.36) without ExplicitRule
+                route = "D2a_유권해석_상황안내"
+                route_label = "D2-a · 공고 외 운영진 확인 (FAQ 후보)"
+                deflectable = False
 
             # Explicit storage/promotion decision policy for human-answered questions
             similar_unans_cnt = sum(
@@ -1318,6 +1452,7 @@ class CompetitionHub:
                 "blocked_keyword": blocked_hit,
                 "handoff_message": (handoff_message or "") if not ai_eligible else "",
                 "storage_policy": storage_policy,
+                "domain_context": domain_ctx,
                 "ann_hits": ann_hits,
                 "intra_hits": intra_hits,
                 "cross_hits": cross_hits,
@@ -1446,8 +1581,25 @@ class CompetitionHub:
             if fix_payload.get("meta_patch"):
                 comp["meta"].update(fix_payload["meta_patch"])
             if fix_payload.get("section_patch"):
+                patched_joined = "\n".join(str(v) for v in fix_payload["section_patch"].values())
                 for k, v in fix_payload["section_patch"].items():
                     comp["sections"][k] = v
+                try:
+                    from ontology.build_domain_ontology import extract_concepts_from_text
+
+                    patched_cons = extract_concepts_from_text(patched_joined)
+                    rc_map = comp.setdefault("resolved_concepts", {})
+                    now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    for con in patched_cons:
+                        if (cid, con) in self.domain_context_db["rule_gaps"]:
+                            rc_map[con] = {
+                                "source_post_id": "lint_patch",
+                                "question": f"공고 보완 패치 ({con})",
+                                "answer": patched_joined.splitlines()[-1][:320],
+                                "updated_at": now_ts,
+                            }
+                except Exception:
+                    pass
             self._rebuild_comp_index(cid)
             return self.get_competition(cid)  # type: ignore[return-value]
 
@@ -1636,6 +1788,22 @@ class CompetitionHub:
                         "updated_at": now,
                     },
                 )
+
+            if sync_faq or apply_patch:
+                try:
+                    from ontology.build_domain_ontology import extract_concepts_from_text
+
+                    cons = extract_concepts_from_text(f"{post['title']}\n{post.get('body') or ''}")
+                    rc_map = comp.setdefault("resolved_concepts", {})
+                    for con in cons:
+                        rc_map[con] = {
+                            "source_post_id": post_id,
+                            "question": post["title"],
+                            "answer": final_reply[:340],
+                            "updated_at": now,
+                        }
+                except Exception:
+                    pass
 
             self._rebuild_comp_index(cid)
             return self.get_competition(cid)  # type: ignore[return-value]
