@@ -77,7 +77,9 @@ class AgentRuntime:
                 "past_qa": True,
                 "cross_comp": True,
             },
-            "custom_qa_pairs": [],          # 운영진이 직접 등록한 질문-모범답변 쌍
+            "custom_qa_pairs": [],          # 전역 기본 Q&A 쌍 (대회별은 comp['bot_settings']에 저장)
+            "global_custom_rules": [],      # 전체 대회 승격된 운영진 커스텀 규칙
+            "global_custom_lint_checks": [],  # 전체 대회 승격된 사전 점검 규칙
             "reply_tone": "polite",         # polite | concise
             "bot_name": "DACON AI 봇",
             "cite_sources": True,
@@ -182,7 +184,46 @@ class AgentRuntime:
                             }
                         )
                 self.policy["custom_qa_pairs"] = cleaned_pairs
+            if isinstance(pol.get("global_custom_rules"), list):
+                from qa_engine import _clean_comp_bot_settings
+
+                self.policy["global_custom_rules"] = _clean_comp_bot_settings(
+                    {"custom_rules": pol["global_custom_rules"]}
+                )["custom_rules"]
+            if isinstance(pol.get("global_custom_lint_checks"), list):
+                from qa_engine import _clean_comp_bot_settings
+
+                self.policy["global_custom_lint_checks"] = _clean_comp_bot_settings(
+                    {"custom_lint_checks": pol["global_custom_lint_checks"]}
+                )["custom_lint_checks"]
         return await self.get_status()
+
+    def effective_policy_for_comp(
+        self, comp: dict[str, Any], override_bs: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Merge global AgentRuntime defaults with per-competition overrides safely."""
+        from qa_engine import _clean_comp_bot_settings
+
+        pol = dict(self.policy)
+        bs = _clean_comp_bot_settings(override_bs) if override_bs is not None else (comp.get("bot_settings") or {})
+        if bs.get("auto_answer_enabled") is not None:
+            pol["auto_answer_enabled"] = bool(bs["auto_answer_enabled"])
+        if str(bs.get("handoff_message") or "").strip():
+            pol["handoff_message"] = str(bs["handoff_message"]).strip()
+        if isinstance(bs.get("allowed_sources"), dict):
+            pol["allowed_sources"] = dict(bs["allowed_sources"])
+        merged_blk: list[str] = []
+        for kw in list(pol.get("blocked_keywords") or []) + list(bs.get("blocked_keywords") or []):
+            k = str(kw).strip()
+            if k and k not in merged_blk:
+                merged_blk.append(k)
+        pol["blocked_keywords"] = merged_blk
+        pol["custom_qa_pairs"] = list(bs.get("custom_qa_pairs") or []) + list(pol.get("custom_qa_pairs") or [])
+        pol["custom_rules"] = list(bs.get("custom_rules") or []) + list(pol.get("global_custom_rules") or [])
+        pol["custom_lint_checks"] = list(bs.get("custom_lint_checks") or []) + list(
+            pol.get("global_custom_lint_checks") or []
+        )
+        return pol
 
     async def _resolve_provider(
         self,
@@ -393,25 +434,28 @@ class AgentRuntime:
         body: str,
         slots: dict[str, Any] | None = None,
         allow_llm: bool = True,
+        override_bs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run tool-assisted participant Q&A agent with explicit safety & storage guardrails."""
-        comp = hub.get_competition(cid)
+        comp = hub.competitions.get(cid)
         if not comp:
             raise KeyError(f"Competition not found: {cid}")
 
+        eff = self.effective_policy_for_comp(comp, override_bs=override_bs)
         t0 = time.perf_counter()
         analysis = hub.analyze_question(
             cid,
             title,
             body,
             slots,
-            prioritize_live_faq=bool(self.policy.get("prioritize_live_faq", True)),
-            allowed_sources=self.policy.get("allowed_sources"),
-            blocked_keywords=self.policy.get("blocked_keywords"),
-            custom_qa_pairs=self.policy.get("custom_qa_pairs"),
-            handoff_message=self.policy.get("handoff_message"),
+            prioritize_live_faq=bool(eff.get("prioritize_live_faq", True)),
+            allowed_sources=eff.get("allowed_sources"),
+            blocked_keywords=eff.get("blocked_keywords"),
+            custom_qa_pairs=eff.get("custom_qa_pairs"),
+            handoff_message=eff.get("handoff_message"),
+            custom_rules=eff.get("custom_rules"),
         )
-        if not self.policy.get("require_d1_slots", True):
+        if not eff.get("require_d1_slots", True):
             analysis["required_slots"] = []
         steps: list[dict[str, Any]] = []
 
@@ -440,13 +484,13 @@ class AgentRuntime:
         sp = analysis["storage_policy"]
         top_intra_score = top_intra["score"] if top_intra else 0.0
         top_ann_score = top_ann["score"] if top_ann else 0.0
-        can_auto = bool(analysis.get("ai_answer_eligible")) and bool(self.policy.get("auto_answer_enabled", True))
-        if not analysis.get("blocked_keyword") and not can_auto and bool(self.policy.get("auto_answer_enabled", True)):
-            if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not self.policy.get("block_high_risk_auto", True):
+        can_auto = bool(analysis.get("ai_answer_eligible")) and bool(eff.get("auto_answer_enabled", True))
+        if not analysis.get("blocked_keyword") and not can_auto and bool(eff.get("auto_answer_enabled", True)):
+            if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not eff.get("block_high_risk_auto", True):
                 can_auto = (top_intra_score >= 0.30) or (top_ann_score >= 0.24)
-            elif route == "C_공고모순_누락" and not self.policy.get("escalate_contradiction_c", True):
+            elif route == "C_공고모순_누락" and not eff.get("escalate_contradiction_c", True):
                 can_auto = top_ann_score >= 0.28
-        if can_auto and self.policy.get("confidence_mode") == "strict":
+        if can_auto and eff.get("confidence_mode") == "strict":
             can_auto = (top_intra_score >= 0.48) or (top_ann_score >= 0.34)
         analysis["ai_answer_eligible"] = can_auto
         steps.append(
@@ -459,7 +503,7 @@ class AgentRuntime:
         )
 
         # Stage-1b Decoupled Binary LLM Entailment Gate (only vets A/B candidates; never mutates 5-way sub-routing)
-        if can_auto and allow_llm and bool(self.policy.get("entailment_gate_enabled", True)):
+        if can_auto and allow_llm and bool(eff.get("entailment_gate_enabled", True)):
             ent = await self.verify_entailment(comp, analysis, title, body)
             if ent.get("checked"):
                 if not ent["entailed"]:
@@ -503,7 +547,7 @@ class AgentRuntime:
             citations.append({"kind": "announcement", "title": a["section"], "excerpt": a["text"][:200]})
             evidence_lines.append(f"[공고 원문 - {a['section']}]\n{a['text']}")
         dctx = analysis.get("domain_context") or {}
-        if (self.policy.get("allowed_sources") or {}).get("announcement", True):
+        if (eff.get("allowed_sources") or {}).get("announcement", True):
             for er in (dctx.get("explicit_rules") or [])[:2]:
                 citations.append({"kind": "explicit_rule", "title": f"{er['concept_id']} ({er['source_section']})", "excerpt": er["excerpt"][:180]})
                 evidence_lines.append(f"[Context DB 명시규칙 - {er['concept_id']} ({er['source_section']})]\n{er['excerpt']}")

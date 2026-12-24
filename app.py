@@ -30,7 +30,8 @@ async def index(request: Request) -> FileResponse:
 
 
 async def list_competitions(request: Request) -> JSONResponse:
-    return JSONResponse({"competitions": hub.list_competitions()})
+    glc = agent_runtime.policy.get("global_custom_lint_checks") or []
+    return JSONResponse({"competitions": hub.list_competitions(global_lint_checks=glc)})
 
 
 async def create_custom_competition(request: Request) -> JSONResponse:
@@ -40,7 +41,8 @@ async def create_custom_competition(request: Request) -> JSONResponse:
 
 async def get_competition(request: Request) -> JSONResponse:
     cid = request.path_params["cid"]
-    comp = hub.get_competition(cid)
+    glc = agent_runtime.policy.get("global_custom_lint_checks") or []
+    comp = hub.get_competition(cid, global_lint_checks=glc)
     if not comp:
         return JSONResponse({"error": "Competition not found"}, status_code=404)
     return JSONResponse(comp)
@@ -48,7 +50,10 @@ async def get_competition(request: Request) -> JSONResponse:
 
 async def run_lint(request: Request) -> JSONResponse:
     payload: dict[str, Any] = await request.json()
-    return JSONResponse(lint_announcement(payload))
+    extra_lc = list(payload.get("custom_lint_checks") or []) + list(
+        agent_runtime.policy.get("global_custom_lint_checks") or []
+    )
+    return JSONResponse(lint_announcement(payload, extra_checks=extra_lc))
 
 
 async def apply_lint_fix(request: Request) -> JSONResponse:
@@ -88,7 +93,10 @@ def _apply_policy_to_analysis(res: dict[str, Any], pol: dict[str, Any]) -> dict[
 async def preflight(request: Request) -> JSONResponse:
     cid = request.path_params["cid"]
     payload: dict[str, Any] = await request.json()
-    pol = agent_runtime.policy
+    comp = hub.competitions.get(cid)
+    if not comp:
+        return JSONResponse({"error": "Competition not found"}, status_code=404)
+    pol = agent_runtime.effective_policy_for_comp(comp)
     res = hub.analyze_question(
         cid,
         str(payload.get("title") or ""),
@@ -99,6 +107,7 @@ async def preflight(request: Request) -> JSONResponse:
         blocked_keywords=pol.get("blocked_keywords"),
         custom_qa_pairs=pol.get("custom_qa_pairs"),
         handoff_message=pol.get("handoff_message"),
+        custom_rules=pol.get("custom_rules"),
     )
     return JSONResponse(_apply_policy_to_analysis(res, pol))
 
@@ -107,7 +116,10 @@ async def _complete_async_ai_reply(
     cid: str, post_id: str, title: str, body: str, slots: dict[str, Any]
 ) -> None:
     """Run AI Agent synthesis in the background and push automatic reply + notification."""
-    pol = agent_runtime.policy
+    comp = hub.competitions.get(cid)
+    if not comp:
+        return
+    pol = agent_runtime.effective_policy_for_comp(comp)
     if not pol.get("auto_answer_enabled", True):
         return
     ai_text: str | None = None
@@ -146,7 +158,10 @@ async def submit_question(request: Request) -> JSONResponse:
     if not title:
         return JSONResponse({"error": "제목을 입력해주세요."}, status_code=400)
     slots = payload.get("slots") or {}
-    pol = agent_runtime.policy
+    comp = hub.competitions.get(cid)
+    if not comp:
+        return JSONResponse({"error": "Competition not found"}, status_code=404)
+    pol = agent_runtime.effective_policy_for_comp(comp)
     auto_answer = (
         bool(payload["auto_answer"])
         if "auto_answer" in payload
@@ -163,6 +178,7 @@ async def submit_question(request: Request) -> JSONResponse:
             blocked_keywords=pol.get("blocked_keywords"),
             custom_qa_pairs=pol.get("custom_qa_pairs"),
             handoff_message=pol.get("handoff_message"),
+            custom_rules=pol.get("custom_rules"),
         )
         _apply_policy_to_analysis(pre, pol)
         if not pre["ai_answer_eligible"]:
@@ -196,11 +212,13 @@ async def submit_question(request: Request) -> JSONResponse:
         blocked_keywords=pol.get("blocked_keywords"),
         custom_qa_pairs=pol.get("custom_qa_pairs"),
         handoff_message=pol.get("handoff_message"),
+        custom_rules=pol.get("custom_rules"),
     )
     bg = BackgroundTasks()
     if res.get("ai_pending"):
         bg.add_task(_complete_async_ai_reply, cid, res["post_id"], title, body, slots)
-    return JSONResponse({"submitted": res, "competition": hub.get_competition(cid)}, background=bg)
+    glc = agent_runtime.policy.get("global_custom_lint_checks") or []
+    return JSONResponse({"submitted": res, "competition": hub.get_competition(cid, global_lint_checks=glc)}, background=bg)
 
 
 async def approve_triage(request: Request) -> JSONResponse:
@@ -297,6 +315,45 @@ async def agent_triage_batch(request: Request) -> JSONResponse:
     return JSONResponse(res)
 
 
+async def save_comp_bot_settings(request: Request) -> JSONResponse:
+    """Save per-competition Q&A bot overrides + custom rules (plus optional global rule promotions)."""
+    cid = request.path_params["cid"]
+    if cid not in hub.competitions:
+        return JSONResponse({"error": "Competition not found"}, status_code=404)
+    payload: dict[str, Any] = await request.json()
+    if "global_custom_rules" in payload or "global_custom_lint_checks" in payload:
+        await agent_runtime.configure({"policy": {
+            k: payload[k]
+            for k in ("global_custom_rules", "global_custom_lint_checks")
+            if k in payload
+        }})
+    glc = agent_runtime.policy.get("global_custom_lint_checks") or []
+    comp = hub.set_comp_bot_settings(cid, payload.get("bot_settings") or payload, global_lint_checks=glc)
+    return JSONResponse({"competition": comp, "agent_status": await agent_runtime.get_status()})
+
+
+async def test_comp_bot_settings(request: Request) -> JSONResponse:
+    """Dry-run one question against unsaved competition rules & global policy without mutating state."""
+    cid = request.path_params["cid"]
+    payload: dict[str, Any] = await request.json()
+    title = str(payload.get("title") or "").strip()
+    body = str(payload.get("body") or "").strip()
+    if not title:
+        return JSONResponse({"error": "테스트할 질문 제목을 입력해 주세요."}, status_code=400)
+    try:
+        res = await agent_runtime.run_participant_agent(
+            hub,
+            cid,
+            title=title,
+            body=body,
+            allow_llm=bool(payload.get("use_llm", False)),
+            override_bs=payload.get("pending_settings"),
+        )
+    except KeyError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404)
+    return JSONResponse(res)
+
+
 routes = [
     Route("/", index, methods=["GET"]),
     Route("/api/competitions", list_competitions, methods=["GET"]),
@@ -304,6 +361,8 @@ routes = [
     Route("/api/competitions/{cid:str}", get_competition, methods=["GET"]),
     Route("/api/lint", run_lint, methods=["POST"]),
     Route("/api/competitions/{cid:str}/apply-lint-fix", apply_lint_fix, methods=["POST"]),
+    Route("/api/competitions/{cid:str}/bot-settings", save_comp_bot_settings, methods=["POST"]),
+    Route("/api/competitions/{cid:str}/bot-settings/test", test_comp_bot_settings, methods=["POST"]),
     Route("/api/competitions/{cid:str}/preflight", preflight, methods=["POST"]),
     Route("/api/competitions/{cid:str}/questions", submit_question, methods=["POST"]),
     Route("/api/competitions/{cid:str}/triage/{qid:str}/approve", approve_triage, methods=["POST"]),

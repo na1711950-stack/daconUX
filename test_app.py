@@ -380,6 +380,58 @@ def run_tests() -> None:
     assert pf_resolved["ai_answer_eligible"] is True, f"Resolved concept should allow A/B auto-answer, got {pf_resolved}"
     client.post("/api/competitions/dacon:236647/reset")
 
+    # 15. Separation of Global Agent Policy vs Competition-Scoped Bot Overrides + Host Custom Rules + Dry-run Test
+    bs_resp = client.post(
+        "/api/competitions/dacon:235697/bot-settings",
+        json={
+            "bot_settings": {
+                "auto_answer_enabled": True,
+                "blocked_keywords": ["원천징수"],
+                "handoff_message": "235697 전용 세금 안내: 담당자 확인 중입니다.",
+                "custom_qa_pairs": [
+                    {"id": "cqa_697", "question": "오프라인 시상식 주차 지원 되나요?", "answer": "당일 4시간 무료 주차가 지원됩니다."}
+                ],
+                "custom_rules": [
+                    {"id": "cr_1", "kind": "link_rule", "keywords": ["mosaic", "cutmix"], "target_section": "rules", "note": "제공 데이터 내 증강 허용 기준 연결", "scope": "comp"},
+                    {"id": "cr_2", "kind": "gap_guard", "keywords": ["해외 계좌"], "target_section": "prizeDescription", "note": "해외 계좌 지급 기준 미기재", "scope": "comp"},
+                ],
+                "custom_lint_checks": [
+                    {"id": "clc_1", "title": "재학증명서 안내 포함 여부", "keywords": ["재학증명서"], "patch_section": "rules", "patch_text": "• [증빙] 최종 수상 시 재학증명서를 제출합니다.", "scope": "comp"}
+                ],
+            }
+        },
+    ).json()
+    assert any(i["id"] == "custom_chk_clc_1" for i in bs_resp["competition"]["lint"]["issues"]), "Custom lint check should flag missing keyword"
+
+    # Dry-run test on unsaved link_rule without mutating state
+    dry_res = client.post(
+        "/api/competitions/dacon:235697/bot-settings/test",
+        json={"title": "학습할 때 Mosaic이나 CutMix 써도 되나요?", "pending_settings": bs_resp["competition"]["bot_settings"]},
+    ).json()
+    assert dry_res["agent"]["can_auto_answer"] is True
+    assert dry_res["matched_custom_rule"]["matched_keyword"] == "mosaic"
+
+    # Competition isolation: dacon:236771 must NOT inherit dacon:235697 custom rules / Q&As / lint checks
+    comp_771_after = client.get("/api/competitions/dacon:236771").json()
+    assert not any(i["id"] == "custom_chk_clc_1" for i in comp_771_after["lint"]["issues"])
+    pf_771_iso = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "오프라인 시상식 주차 지원 되나요?", "body": ""},
+    ).json()
+    assert not any(h.get("post_id") == "cqa_697" for h in pf_771_iso["intra_hits"]), "235697 custom Q&A leaked to 236771"
+
+    # Safety lower bound: D1 / C still block even if custom rule keywords match
+    pf_d1_safe = client.post(
+        "/api/competitions/dacon:235697/bot-settings/test",
+        json={
+            "title": "Mosaic 적용 파일 제출했는데 채점 오류가 발생합니다",
+            "pending_settings": bs_resp["competition"]["bot_settings"],
+        },
+    ).json()
+    assert pf_d1_safe["agent"]["can_auto_answer"] is False and pf_d1_safe["route"] == "D1_운영진직접개입"
+
+    client.post("/api/competitions/dacon:235697/reset")
+
     # Restore default agent policy
     client.post(
         "/api/agent/config",

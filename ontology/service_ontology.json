@@ -221,7 +221,7 @@
       { "id": "AI-03", "title": "rule_linter & semantic_audit (결정적 교차검사 + LLM 문맥감사)", "code_ref": "agent_runtime.py:AgentRuntime.run_host_audit_agent" },
       { "id": "AI-04", "title": "llm_synthesis & grounded_fallback (근거 한정 합성 + 무중단 폴백)", "code_ref": "agent_runtime.py:AgentRuntime.run_participant_agent" },
       { "id": "AI-05", "title": "Pluggable LLM Runtime (Auto/Ollama/Gemini/OpenAI/Anthropic/Grounded)", "code_ref": "agent_runtime.py:AgentRuntime._generate" },
-      { "id": "AI-06", "title": "Host Policy Guard (실측 1,445건 기반 3대 프리셋 · 금칙어 차단 · 전환 멘트 · 참고자료 범위 · 커스텀 Q&A)", "code_ref": "agent_runtime.py:AgentRuntime.policy" },
+      { "id": "AI-06", "title": "Host Policy Guard (전역 공통 기본 정책 vs 대회별 맞춤 덮어쓰기 · 금칙어 · 참고자료 · 커스텀 규칙 · 1줄 드라이런)", "code_ref": "agent_runtime.py:AgentRuntime.effective_policy_for_comp" },
       { "id": "AI-07", "title": "entailment_gate (Domain Context DB + 이진 LLM 함의 검증기, OOD 안전율 92.5% · p=0.0075)", "code_ref": "agent_runtime.py:AgentRuntime.verify_entailment" }
     ],
     "Scenario": [
@@ -233,11 +233,11 @@
       { "id": "UI-01", "title": "상단 통합 내비게이션 (페르소나·플랫폼·대회 선택·AI 상태)", "dom_ids": ["btnPersonaHost", "btnPersonaUser", "platformFilter", "compSelect", "agentStatusBtn", "btnNewComp", "btnResetComp"] },
       { "id": "UI-02", "title": "운영진 탭 1: 공고 모순·누락 점검 (진단 2패널 + 3-Way 해소)", "dom_ids": ["host-linter", "lintScoreBadge", "btnRunHostAudit", "lintIssuesBox", "editMaxTeam", "editMaxDay", "editNumFinal", "editStartDate", "editEndDate", "editMergeDeadline", "editSectionText"] },
       { "id": "UI-03", "title": "운영진 탭 2: 문의 검토·공고 반영 (트리아지 인박스 + Diff 승인)", "dom_ids": ["host-triage", "triageFilter", "btnBatchTriage", "triageList", "tdDraftInput", "btnAiRedraft", "chkSyncFaq", "chkMailHandoff", "chkApplyPatch"] },
-      { "id": "UI-04", "title": "운영진 탭 3: 에이전트 정책·설정 (금칙어·전환멘트·참고자료범위·커스텀 Q&A·함의게이트·LLM 백엔드)", "dom_ids": ["host-settings", "policyPresetRow", "polAutoAnswer", "polEntailmentGate", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polBlockedKeywords", "polHandoffMessage", "polSrcAnn", "polSrcFaq", "polSrcPastQa", "polSrcCross", "newCustomQaQ", "newCustomQaA", "customQaList", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polProvider", "polModel", "btnSaveHostSettings"] },
+      { "id": "UI-04", "title": "운영진 탭 3: 이 대회 봇 맞춤·규칙 (대회 전용 덮어쓰기·모범답변·표현연결/누락/점검 규칙·1줄 테스트)", "dom_ids": ["host-settings", "compCustomStateBadge", "compAutoAnswerMode", "compSrcMode", "compBlockedKeywords", "compHandoffMessage", "newRuleKind", "newRuleKeywords", "newRuleNote", "compRulesList", "newCustomQaQ", "newCustomQaA", "customQaList", "compTestQuestion", "btnTestCompRules", "btnSaveCompSettings"] },
       { "id": "UI-05", "title": "참가자 탭 1: 대회안내·실시간 FAQ (Living 공고 + 상태 시뮬레이터)", "dom_ids": ["user-announce", "userStateSim", "uaStateBanner", "uaSpecGrid", "uaSectionNav", "uaFaqList", "uaSections"] },
       { "id": "UI-06", "title": "참가자 탭 2: 토크·Q&A 게시판 (신뢰도 배지 분리 스레드)", "dom_ids": ["user-board", "ubFilterTabs", "ubList"] },
       { "id": "UI-07", "title": "참가자 탭 3: 질문 작성 (Pre-flight 실시간 매칭 + 동적 슬롯 + 알림)", "dom_ids": ["user-composer", "askIntentChips", "pfTitle", "pfBody", "pfSlotsBox", "pfMatchList", "submitQuestionBtn", "userNotifBtn", "notifPanel"] },
-      { "id": "UI-08", "title": "보조 모달 2종 (신규 공고 초안 등록 / AI 엔진 빠른 설정)", "dom_ids": ["newCompDialog", "agentConfigDialog"] }
+      { "id": "UI-08", "title": "전역 모달 2종 (신규 공고 초안 등록 / 전체 공통 AI 에이전트·모델·안전기준 설정)", "dom_ids": ["newCompDialog", "agentConfigDialog", "policyPresetRow", "polAutoAnswer", "polEntailmentGate", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polHandoffMessage", "polBlockedKeywords", "polProvider", "polModel", "btnSaveHostSettings"] }
     ],
     "APIEndpoint": [
       { "id": "API-01", "method": "GET", "path": "/", "handler": "app.py:index" },
@@ -255,7 +255,9 @@
       { "id": "API-13", "method": "POST", "path": "/api/competitions/{cid:str}/agent/ask", "handler": "app.py:agent_ask" },
       { "id": "API-14", "method": "POST", "path": "/api/competitions/{cid:str}/agent/audit", "handler": "app.py:agent_audit" },
       { "id": "API-15", "method": "POST", "path": "/api/competitions/{cid:str}/agent/triage-assist/{qid:str}", "handler": "app.py:agent_triage_assist" },
-      { "id": "API-16", "method": "POST", "path": "/api/competitions/{cid:str}/agent/triage-batch", "handler": "app.py:agent_triage_batch" }
+      { "id": "API-16", "method": "POST", "path": "/api/competitions/{cid:str}/agent/triage-batch", "handler": "app.py:agent_triage_batch" },
+      { "id": "API-17", "method": "POST", "path": "/api/competitions/{cid:str}/bot-settings", "handler": "app.py:save_comp_bot_settings" },
+      { "id": "API-18", "method": "POST", "path": "/api/competitions/{cid:str}/bot-settings/test", "handler": "app.py:test_comp_bot_settings" }
     ],
     "MetricGate": [
       { "id": "KPI-01", "metric": "linter_precision", "current": 1.0, "ci_gate": 1.0, "target": 1.0, "eval_ref": "eval_harness.py:evaluate_linter" },
@@ -341,6 +343,8 @@
     { "from": "CAP-07", "rel": "implemented_by_api", "to": "API-13" },
     { "from": "CAP-08", "rel": "implemented_by_api", "to": "API-11" },
     { "from": "CAP-08", "rel": "implemented_by_api", "to": "API-12" },
+    { "from": "CAP-08", "rel": "implemented_by_api", "to": "API-17" },
+    { "from": "CAP-08", "rel": "implemented_by_api", "to": "API-18" },
     { "from": "CAP-09", "rel": "implemented_by_api", "to": "API-15" },
     { "from": "CAP-09", "rel": "implemented_by_api", "to": "API-16" },
     { "from": "CAP-10", "rel": "implemented_by_api", "to": "API-09" },

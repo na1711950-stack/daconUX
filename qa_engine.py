@@ -289,7 +289,103 @@ def _lint_date_against_schedule(
             break
 
 
-def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
+def default_comp_bot_settings() -> dict[str, Any]:
+    """Per-competition Q&A bot overrides & host custom rules (inherits global policy when None/empty)."""
+    return {
+        "auto_answer_enabled": None,
+        "blocked_keywords": [],
+        "handoff_message": "",
+        "allowed_sources": None,
+        "custom_qa_pairs": [],
+        "custom_rules": [],
+        "custom_lint_checks": [],
+    }
+
+
+def _clean_comp_bot_settings(raw: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize per-competition bot override settings."""
+    out = default_comp_bot_settings()
+    if "auto_answer_enabled" in raw and raw["auto_answer_enabled"] is not None:
+        out["auto_answer_enabled"] = bool(raw["auto_answer_enabled"])
+    raw_kw = raw.get("blocked_keywords")
+    if isinstance(raw_kw, str):
+        out["blocked_keywords"] = [x.strip() for x in re.split(r"[,\n]+", raw_kw) if x.strip()][:30]
+    elif isinstance(raw_kw, list):
+        out["blocked_keywords"] = [str(x).strip() for x in raw_kw if str(x).strip()][:30]
+    out["handoff_message"] = str(raw.get("handoff_message") or "").strip()[:300]
+    if isinstance(raw.get("allowed_sources"), dict):
+        out["allowed_sources"] = {
+            k: bool(raw["allowed_sources"].get(k, True))
+            for k in ("announcement", "live_faq", "past_qa", "cross_comp")
+        }
+    if isinstance(raw.get("custom_qa_pairs"), list):
+        for idx, p in enumerate(raw["custom_qa_pairs"][:30]):
+            if isinstance(p, dict) and str(p.get("question") or "").strip() and str(p.get("answer") or "").strip():
+                out["custom_qa_pairs"].append(
+                    {
+                        "id": str(p.get("id") or f"cqa_{idx+1}"),
+                        "question": str(p["question"]).strip()[:160],
+                        "answer": str(p["answer"]).strip()[:600],
+                    }
+                )
+    if isinstance(raw.get("custom_rules"), list):
+        for idx, r in enumerate(raw["custom_rules"][:30]):
+            if not isinstance(r, dict):
+                continue
+            kind = r.get("kind")
+            if kind not in ("link_rule", "gap_guard"):
+                continue
+            rkws = r.get("keywords")
+            kws = (
+                [x.strip() for x in re.split(r"[,\n]+", rkws) if x.strip()]
+                if isinstance(rkws, str)
+                else [str(x).strip() for x in (rkws or []) if str(x).strip()]
+            )[:12]
+            if not kws:
+                continue
+            sec = str(r.get("target_section") or "rules")
+            if sec not in SECTION_LABELS:
+                sec = "rules"
+            out["custom_rules"].append(
+                {
+                    "id": str(r.get("id") or f"cr_{idx+1}"),
+                    "kind": kind,
+                    "keywords": kws,
+                    "target_section": sec,
+                    "note": str(r.get("note") or "").strip()[:220],
+                    "scope": "global" if r.get("scope") == "global" else "comp",
+                }
+            )
+    if isinstance(raw.get("custom_lint_checks"), list):
+        for idx, lc in enumerate(raw["custom_lint_checks"][:20]):
+            if not isinstance(lc, dict):
+                continue
+            title = str(lc.get("title") or "").strip()[:120]
+            lkws = lc.get("keywords")
+            kws = (
+                [x.strip() for x in re.split(r"[,\n]+", lkws) if x.strip()]
+                if isinstance(lkws, str)
+                else [str(x).strip() for x in (lkws or []) if str(x).strip()]
+            )[:12]
+            patch_txt = str(lc.get("patch_text") or "").strip()[:260]
+            sec = str(lc.get("patch_section") or "rules")
+            if sec not in SECTION_LABELS:
+                sec = "rules"
+            if title and kws:
+                out["custom_lint_checks"].append(
+                    {
+                        "id": str(lc.get("id") or f"clc_{idx+1}"),
+                        "title": title,
+                        "keywords": kws,
+                        "patch_section": sec,
+                        "patch_text": patch_txt or f"• [운영진 점검 기준] {title}",
+                        "scope": "global" if lc.get("scope") == "global" else "comp",
+                    }
+                )
+    return out
+
+
+def lint_announcement(payload: dict[str, Any], extra_checks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Run deterministic cross-field contradiction & ambiguity checks on an announcement."""
     meta = payload.get("meta") or {}
     sections = payload.get("sections") or {}
@@ -561,6 +657,40 @@ def lint_announcement(payload: dict[str, Any]) -> dict[str, Any]:
                     },
                 }
             )
+
+    # 7. Host custom lint checklist rules (per-competition + optional global checks)
+    full_low = full_text.lower()
+    for lc in (extra_checks or []):
+        kws = [str(k).strip() for k in (lc.get("keywords") or []) if str(k).strip()]
+        if not kws or any(k.lower() in full_low for k in kws):
+            continue
+        sec_k = str(lc.get("patch_section") or "rules")
+        if sec_k not in SECTION_LABELS:
+            sec_k = "rules"
+        sec_lbl = SECTION_LABELS.get(sec_k, sec_k)
+        cur_sec_txt = str(sections.get(sec_k) or "")
+        insert_txt = str(lc.get("patch_text") or f"• [운영진 점검] {lc.get('title', '')}").strip()
+        issues.append(
+            {
+                "id": f"custom_chk_{lc.get('id', 'x')}",
+                "severity": "warning",
+                "category": "운영진 맞춤 점검",
+                "title": f"누락 감지: {lc.get('title', '운영진 지정 필수 문구')}",
+                "detail": f"공고 전체에서 필수 키워드({', '.join(kws[:4])})를 찾지 못했습니다.",
+                "snippet": "",
+                "preview": {
+                    "section_key": sec_k,
+                    "section_label": sec_lbl,
+                    "position": f"[{sec_lbl}] 섹션 끝부분에 추가",
+                    "before_tail": _tail_preview(cur_sec_txt),
+                    "after_insert": insert_txt,
+                },
+                "fix": {
+                    "label": f"[{sec_lbl}] 끝에 문구 삽입",
+                    "section_patch": {sec_k: (cur_sec_txt + "\n" + insert_txt).strip()},
+                },
+            }
+        )
 
     err_cnt = sum(1 for i in issues if i["severity"] == "error")
     warn_cnt = sum(1 for i in issues if i["severity"] == "warning")
@@ -1102,12 +1232,14 @@ class CompetitionHub:
             "qa_mat": qa_mat,
         }
 
-    def list_competitions(self) -> list[dict[str, Any]]:
+    def list_competitions(self, global_lint_checks: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         with self._lock:
             out = []
             for cid in self.ordered_ids:
                 c = self.competitions[cid]
-                lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]})
+                bs = c.get("bot_settings") or {}
+                extra_lc = list(bs.get("custom_lint_checks") or []) + list(global_lint_checks or [])
+                lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]}, extra_checks=extra_lc)
                 qa_posts = [p for p in c["posts"] if p["bucket"] == "qa"]
                 unans = sum(1 for p in qa_posts if p["status"] != "answered")
                 out.append(
@@ -1127,12 +1259,24 @@ class CompetitionHub:
                 )
             return out
 
-    def get_competition(self, cid: str) -> dict[str, Any] | None:
+    def set_comp_bot_settings(
+        self, cid: str, settings: dict[str, Any], global_lint_checks: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        with self._lock:
+            comp = self.competitions[cid]
+            comp["bot_settings"] = _clean_comp_bot_settings(settings)
+            return self.get_competition(cid, global_lint_checks=global_lint_checks)  # type: ignore[return-value]
+
+    def get_competition(
+        self, cid: str, global_lint_checks: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any] | None:
         with self._lock:
             c = self.competitions.get(cid)
             if not c:
                 return None
-            lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]})
+            bs = c.setdefault("bot_settings", default_comp_bot_settings())
+            extra_lc = list(bs.get("custom_lint_checks") or []) + list(global_lint_checks or [])
+            lint = lint_announcement({"meta": c["meta"], "sections": c["sections"]}, extra_checks=extra_lc)
             enriched_posts = []
             for p in c["posts"]:
                 item = deepcopy(p)
@@ -1152,6 +1296,7 @@ class CompetitionHub:
                 "rule_updates": c["rule_updates"],
                 "live_faqs": c["live_faqs"],
                 "notifications": c.get("notifications") or [],
+                "bot_settings": deepcopy(bs),
                 "lint": lint,
                 "posts": enriched_posts,
             }
@@ -1167,6 +1312,7 @@ class CompetitionHub:
         blocked_keywords: list[str] | None = None,
         custom_qa_pairs: list[dict[str, str]] | None = None,
         handoff_message: str | None = None,
+        custom_rules: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Run pre-flight RAG matching + 4-way triage + draft generation for a question."""
         with self._lock:
@@ -1327,6 +1473,25 @@ class CompetitionHub:
             )
             resolved_hit = (domain_ctx.get("resolved_rules") or [None])[0]
 
+            # Evaluate host-defined custom rules (safely AFTER fixed D1/C/blocked_hit guards)
+            effective_custom_rules = (
+                custom_rules
+                if custom_rules is not None
+                else list((comp.get("bot_settings") or {}).get("custom_rules") or [])
+            )
+            matched_custom_rule: dict[str, Any] | None = None
+            matched_gap_rule: dict[str, Any] | None = None
+            matched_link_rule: dict[str, Any] | None = None
+            for cr in effective_custom_rules:
+                rkws = [str(k).strip().lower() for k in (cr.get("keywords") or []) if str(k).strip()]
+                hit_kw = next((k for k in rkws if k in txt_low), None)
+                if not hit_kw:
+                    continue
+                if cr.get("kind") == "gap_guard" and not matched_gap_rule:
+                    matched_gap_rule = {**cr, "matched_keyword": hit_kw}
+                elif cr.get("kind") == "link_rule" and not matched_link_rule:
+                    matched_link_rule = {**cr, "matched_keyword": hit_kw}
+
             if CONTRADICTION_C_PAT.search(txt):
                 route = "C_공고모순_누락"
                 route_label = "C · 공고 모순·오류 경보"
@@ -1339,6 +1504,11 @@ class CompetitionHub:
                 route = "D2a_유권해석_상황안내"
                 route_label = f"금칙 주제 차단 · '{blocked_hit}' (운영진 직접 확인)"
                 deflectable = False
+            elif matched_gap_rule:
+                matched_custom_rule = matched_gap_rule
+                route = "D2b_공고누락_보편규칙"
+                route_label = f"D2-b · 운영진 지정 확인 주제 ('{matched_gap_rule['matched_keyword']}')"
+                deflectable = False
             elif HIGH_RISK_HUMAN_PAT.search(txt):
                 route = "D2a_유권해석_상황안내"
                 route_label = "D2-a · 자격·예외 확인 필요"
@@ -1347,6 +1517,25 @@ class CompetitionHub:
                 route = "D2a_유권해석_상황안내"
                 route_label = "D2-a · 일반 제목·본문 부족 안전 가드 (운영진 확인)"
                 deflectable = False
+            elif matched_link_rule:
+                matched_custom_rule = matched_link_rule
+                t_sec = str(matched_link_rule.get("target_section") or "rules")
+                t_lbl = SECTION_LABELS.get(t_sec, t_sec)
+                sec_body = str(comp["sections"].get(t_sec) or "").strip()
+                if sec_body and not any(a.get("section_key") == t_sec for a in ann_hits):
+                    ann_hits.insert(
+                        0,
+                        {
+                            "section": t_lbl,
+                            "section_key": t_sec,
+                            "text": sec_body[:380],
+                            "score": 0.90,
+                        },
+                    )
+                route = "A_B_공고기반_기답변"
+                note_lbl = matched_link_rule.get("note") or f"'{matched_link_rule['matched_keyword']}' → [{t_lbl}]"
+                route_label = f"A/B · 운영진 연결 규칙 ({note_lbl})"
+                deflectable = True
             elif resolved_hit:
                 route = "A_B_공고기반_기답변"
                 route_label = f"A/B · 운영진 확정 기준 ({resolved_hit['concept_id']})"
@@ -1450,6 +1639,7 @@ class CompetitionHub:
                 "deflectable": deflectable,
                 "ai_answer_eligible": ai_eligible,
                 "blocked_keyword": blocked_hit,
+                "matched_custom_rule": matched_custom_rule,
                 "handoff_message": (handoff_message or "") if not ai_eligible else "",
                 "storage_policy": storage_policy,
                 "domain_context": domain_ctx,
@@ -1622,6 +1812,7 @@ class CompetitionHub:
         blocked_keywords: list[str] | None = None,
         custom_qa_pairs: list[dict[str, str]] | None = None,
         handoff_message: str | None = None,
+        custom_rules: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
@@ -1635,6 +1826,7 @@ class CompetitionHub:
                 blocked_keywords=blocked_keywords,
                 custom_qa_pairs=custom_qa_pairs,
                 handoff_message=handoff_message,
+                custom_rules=custom_rules,
             )
             post_id = f"live_{uuid.uuid4().hex[:8]}"
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
