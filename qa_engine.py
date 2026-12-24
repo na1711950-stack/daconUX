@@ -1709,7 +1709,7 @@ class CompetitionHub:
                 f"안녕하세요, 데이콘입니다.\n"
                 f"'{short_q}' 관련 운영 기준을 아래와 같이 확정 안내드립니다.\n\n"
                 f"[여기에 모든 참가자 공통 적용 기준 입력]\n\n"
-                f"공고 본문과 상단 실시간 FAQ에도 함께 보충 반영했습니다."
+                f"관련 기준은 대회 공고와 자주 묻는 질문(FAQ)에도 함께 안내했습니다."
             )
         return (
             f"안녕하세요, 데이콘입니다.\n"
@@ -1727,19 +1727,23 @@ class CompetitionHub:
         if re.search(r"Private|최종\s*선택|연습\s*대회", txt, re.I):
             sec = "evaluationCriteria"
             old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n• [Q&A 반영] 최종 선택 제출물 외 미선택 제출물의 Private 점수는 별도 제공되지 않습니다."
-        elif re.search(r"증강|가상\s*데이터|합성\s*데이터|외부\s*데이터|LLM|사전\s*학습|weight", txt, re.I):
+            add = "\n- 최종 선택으로 지정한 제출물 외 나머지 제출물의 Private 점수는 별도로 제공되지 않습니다."
+        elif re.search(r"미취업|졸업|자퇴|휴학|재학|참가\s*자격", txt, re.I):
+            sec = "rules"
+            old = str(comp["sections"].get(sec) or "")[:180]
+            add = "\n- 참가 자격 기간(예: 졸업 후 3년 이내)은 공고일 기준으로 역산하며, 최종 학력 졸업 요건 및 증빙 서류 제출 가능 여부를 기준으로 판단합니다."
+        elif re.search(r"병음|한자음|변환표|단어표|카탈로그|증강|가상\s*데이터|합성\s*데이터|외부\s*데이터|LLM|사전\s*학습|weight", txt, re.I):
             sec = "dataDescription"
             old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n• [Q&A 반영] 제공 train 데이터 기반 증강 및 적법한 사전학습 모델 활용이 가능하나, 코드 검증 시 전처리~학습~추론 전체 코드를 제출해야 합니다."
+            add = "\n- 공식 제공 데이터 기반 증강이나 공개 사전학습 모델 활용 시, 2차 코드 검증에서 전처리·생성·학습·추론 전체 과정과 설정을 재현할 수 있는 코드를 함께 제출해야 합니다."
         elif re.search(r"표지|부록|페이지|분량|양식|HWP", txt, re.I):
             sec = "rules"
             old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n• [Q&A 반영] 보고서/기획서 분량 제한은 표지 및 부록을 제외한 본문 기준이며, 필수 평가 항목을 유지하는 범위 내 서식 조정이 가능합니다."
+            add = "\n- 보고서 및 기획서 분량 제한은 표지와 부록을 제외한 본문 기준이며, 필수 항목을 유지하는 범위 내에서 서식을 조정할 수 있습니다."
         else:
             sec = "rules"
             old = str(comp["sections"].get(sec) or "")[:180]
-            add = f"\n• [Q&A 반영] '{title[:40]}' 관련 운영 기준이 실시간 FAQ에 추가되었습니다."
+            add = f"\n- {title[:45]} 관련 기준: [참가자가 공고에서 바로 확인할 수 있도록 한 줄 규칙을 다듬어 주세요]"
         return {"section_key": sec, "old_preview": old, "addition": add.strip()}
 
     def apply_lint_fix(self, cid: str, fix_payload: dict[str, Any]) -> dict[str, Any]:
