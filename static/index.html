@@ -1372,8 +1372,8 @@
       <label class="card" style="padding:8px 10px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
         <input type="checkbox" id="polBlockHighRisk" checked style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
         <div>
-          <strong style="font-size:12px;">제출 오류·예외 자격 차단</strong>
-          <div style="font-size:11px;color:var(--muted);">채점·팀병합·저작권은 사람 확인</div>
+          <strong style="font-size:12px;">예외·해석 문의(외부데이터·증강·자격)도 운영진에게 넘기기</strong>
+          <div style="font-size:11px;color:var(--muted);">끄면 공고 근거가 있는 규정·기법 질문까지 AI가 넓게 답합니다. (제출 오류·팀 병합·모순은 항상 사람 확인)</div>
         </div>
       </label>
       <label class="card" style="padding:8px 10px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
@@ -2053,7 +2053,10 @@ async function renderCompSelect() {
     return `<option value="${esc(c.id)}">${errTag}${editTag}[${c.platform.toUpperCase()}] ${esc(c.title)} (Q&A ${c.qa_count}, 대기 ${c.unanswered_count})</option>`;
   }).join('');
   if (filtered.length > 0) {
-    const defComp = filtered.find(c => (c.lint_errors || 0) >= 2) || filtered[0];
+    const preferredOrder = ['dacon:236771', 'daker:quantum-service-innovation-challenge-megazonecloud', 'dacon:236730', 'dacon:236619'];
+    const defComp = preferredOrder.map(id => filtered.find(c => c.id === id)).find(Boolean)
+      || [...filtered].sort((a, b) => (b.unanswered_count || 0) - (a.unanswered_count || 0))[0]
+      || filtered[0];
     sel.value = defComp.id;
     await loadCompetition(defComp.id);
   }
