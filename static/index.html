@@ -1589,12 +1589,88 @@ function showToast(msg) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), 4500);
 }
 
+let URL_ROUTER_READY = false;
+let CURRENT_PERSONA = 'host';
+let CURRENT_HOST_TAB = 'linter';
+let CURRENT_USER_TAB = 'announce';
+
+function readUrlRouteParams() {
+  const raw = window.location.search || (window.location.hash.includes('=') ? '?' + window.location.hash.replace(/^#/, '') : '');
+  const sp = new URLSearchParams(raw);
+  return {
+    mode: sp.get('mode') === 'user' ? 'user' : (sp.get('mode') === 'host' ? 'host' : ''),
+    tab: sp.get('tab') || '',
+    comp: sp.get('comp') || '',
+    platform: sp.get('platform') || '',
+    qid: sp.get('qid') || '',
+  };
+}
+
+function syncUrlState() {
+  if (!URL_ROUTER_READY) return;
+  try {
+    const sp = new URLSearchParams();
+    sp.set('mode', CURRENT_PERSONA);
+    sp.set('tab', CURRENT_PERSONA === 'host' ? CURRENT_HOST_TAB : CURRENT_USER_TAB);
+    if (CURRENT?.id) sp.set('comp', CURRENT.id);
+    if (CURRENT_PERSONA === 'host' && CURRENT_HOST_TAB === 'triage' && SELECTED_TRIAGE_ID) {
+      sp.set('qid', SELECTED_TRIAGE_ID);
+    }
+    const nextUrl = `${window.location.pathname}?${sp.toString()}`;
+    window.history.replaceState(null, '', nextUrl);
+  } catch {}
+}
+
 async function init() {
+  const route = readUrlRouteParams();
   refreshAgentStatus().catch(() => {});
   const resp = await apiFetch('/api/competitions');
   const data = await resp.json();
   COMPETITIONS = data.competitions;
-  await renderCompSelect();
+
+  const pfEl = document.getElementById('platformFilter');
+  if (['dacon', 'daker', 'all'].includes(route.platform)) {
+    pfEl.value = route.platform;
+  } else if (route.comp) {
+    const targetComp = COMPETITIONS.find(c => c.id === route.comp);
+    if (targetComp && pfEl.value !== 'all' && pfEl.value !== targetComp.platform) {
+      pfEl.value = targetComp.platform;
+    }
+  }
+
+  await renderCompSelect(route.comp);
+
+  if (route.mode === 'user') {
+    setPersona('user');
+    const uTab = ['announce', 'board', 'composer'].includes(route.tab) ? route.tab : 'announce';
+    const uBtn = Array.from(document.querySelectorAll('#userView .nav-tabs .nav-tab'))
+      .find(b => (b.getAttribute('onclick') || '').includes(`'${uTab}'`));
+    if (uBtn) setUserTab(uTab, uBtn);
+  } else {
+    setPersona('host');
+    const hTab = ['linter', 'triage', 'settings'].includes(route.tab) ? route.tab : 'linter';
+    const hBtn = Array.from(document.querySelectorAll('#hostView .nav-tabs .nav-tab'))
+      .find(b => (b.getAttribute('onclick') || '').includes(`'${hTab}'`));
+    if (hBtn) setHostTab(hTab, hBtn);
+    if (hTab === 'triage' && route.qid && CURRENT?.posts?.some(p => p.id === route.qid)) {
+      const targetPost = CURRENT.posts.find(p => p.id === route.qid);
+      const tfEl = document.getElementById('triageFilter');
+      if (targetPost.bucket !== 'qa') {
+        tfEl.value = 'noise';
+      } else if (targetPost.status === 'answered') {
+        tfEl.value = 'qa_all';
+      } else if (targetPost.status === 'ai_answered') {
+        tfEl.value = 'ai_answered';
+      } else {
+        tfEl.value = 'needs_action';
+      }
+      renderTriageList();
+      await selectTriagePost(route.qid, false);
+    }
+  }
+
+  URL_ROUTER_READY = true;
+  syncUrlState();
 }
 
 function applyAgentStatusToUI() {
@@ -2068,7 +2144,7 @@ async function syncAutoAnswerToggle(checked) {
   await saveCompBotSettings();
 }
 
-async function renderCompSelect() {
+async function renderCompSelect(preferredId = '') {
   const pf = document.getElementById('platformFilter').value;
   const filtered = COMPETITIONS.filter(c => pf === 'all' || c.platform === pf);
   const sel = document.getElementById('compSelect');
@@ -2079,7 +2155,8 @@ async function renderCompSelect() {
   }).join('');
   if (filtered.length > 0) {
     const preferredOrder = ['dacon:236771', 'daker:quantum-service-innovation-challenge-megazonecloud', 'dacon:236730', 'dacon:236619'];
-    const defComp = preferredOrder.map(id => filtered.find(c => c.id === id)).find(Boolean)
+    const defComp = (preferredId && filtered.find(c => c.id === preferredId))
+      || preferredOrder.map(id => filtered.find(c => c.id === id)).find(Boolean)
       || [...filtered].sort((a, b) => (b.unanswered_count || 0) - (a.unanswered_count || 0))[0]
       || filtered[0];
     sel.value = defComp.id;
@@ -2108,6 +2185,7 @@ async function loadCompetition(cid) {
   document.getElementById('compSourceLink').href = CURRENT.url || '#';
   hydrateHostView();
   hydrateUserView();
+  syncUrlState();
 }
 
 async function resetCurrent() {
@@ -2120,26 +2198,32 @@ async function resetCurrent() {
 }
 
 function setPersona(p) {
+  CURRENT_PERSONA = p;
   document.getElementById('btnPersonaHost').classList.toggle('active', p === 'host');
   document.getElementById('btnPersonaUser').classList.toggle('active', p === 'user');
   document.getElementById('hostView').classList.toggle('hidden', p !== 'host');
   document.getElementById('userView').classList.toggle('hidden', p !== 'user');
   document.querySelectorAll('.host-only').forEach(el => el.classList.toggle('hidden', p !== 'host'));
   syncPressedStates();
+  syncUrlState();
 }
 
 function setHostTab(tab, el) {
+  CURRENT_HOST_TAB = tab;
   ['linter', 'triage', 'settings'].forEach(t => document.getElementById('host-' + t).classList.toggle('hidden', t !== tab));
   el.parentElement.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
   el.classList.add('active');
   syncPressedStates();
+  syncUrlState();
 }
 
 function setUserTab(tab, el) {
+  CURRENT_USER_TAB = tab;
   ['announce', 'composer', 'board'].forEach(t => document.getElementById('user-' + t).classList.toggle('hidden', t !== tab));
   el.parentElement.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
   el.classList.add('active');
   syncPressedStates();
+  syncUrlState();
 }
 
 function goToComposer() {
@@ -2638,6 +2722,7 @@ async function selectTriagePost(pid, userInitiated = false) {
   const version = ++triageVersion;
   const cid = CURRENT.id;
   SELECTED_TRIAGE_ID = pid;
+  syncUrlState();
   const p = CURRENT.posts.find(x => x.id === pid);
   if (!p) return;
   if (userInitiated && window.innerWidth <= 760) {
