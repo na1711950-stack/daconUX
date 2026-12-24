@@ -169,7 +169,13 @@ def fetch_dacon_post_detail_and_replies(post: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             replies = [{"error": str(exc)}]
 
-    body_html = detail_data.get("description") or post.get("description") or ""
+    body_html = (
+        detail_data.get("html_content")
+        or detail_data.get("description")
+        or post.get("html_content")
+        or post.get("description")
+        or ""
+    )
     return {
         "tb_id": tb_id,
         "title": detail_data.get("title") or post.get("title"),
@@ -190,7 +196,7 @@ def fetch_dacon_post_detail_and_replies(post: dict[str, Any]) -> dict[str, Any]:
                 "user_id": r.get("user_id"),
                 "name": r.get("name"),
                 "c_time": r.get("c_time"),
-                "body_text": html_to_text(r.get("description")),
+                "body_text": html_to_text(r.get("description") or r.get("html_content")),
             }
             if isinstance(r, dict) and "error" not in r
             else r

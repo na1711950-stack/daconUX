@@ -66,7 +66,7 @@ def informative_tokens(text: str) -> set[str]:
     return out
 # D2-b: 공고에서 미처 챙기지 못한 보편 규칙/자격/제출규격/평가기준 누락 -> 공고 원문 반영 대상
 GAP_UNIVERSAL_D2B_PAT = re.compile(
-    r"계산\s*기준|졸업\s*후|미취업자|재학생|표지|부록|페이지|분량|Private\s*점수|최종\s*선택\s*외|마감\s*전\s*수정|교체\s*가능|팀\s*병합\s*시|제출\s*횟수\s*기준|양식\s*변경|HWP|PDF|코드\s*검증|재현|사전\s*학습|pretrained|\bweights?\b|가중치|연습\s*대회",
+    r"계산\s*기준|졸업\s*후|미취업자|재학생|표지|부록|페이지|분량|Private\s*점수|최종\s*선택\s*외|마감\s*전\s*수정|교체\s*가능|팀\s*병합\s*시|제출\s*횟수\s*기준|양식\s*변경|HWP|PDF|코드\s*검증|재현\s*(?:가능|범위)|학습\s*재수행|OOF|\bweight\b.{0,8}(?:포함|제출|재현)|연습\s*대회",
     re.I,
 )
 # D2-a: 공고 외 특정 케이스 유권해석 / 운영 상황 / 권장 가이드 -> FAQ 저장 대상
@@ -1467,8 +1467,20 @@ class CompetitionHub:
                 "CON-CODE-REPRO",
                 "CON-TEAM-MERGE",
             }
+            is_code_repro_query = bool(
+                re.search(r"코드\s*검증|재현\s*(?:가능|범위)|학습\s*재수행|OOF|\bweight\b.{0,8}(?:포함|제출|재현)", txt, re.I)
+            )
+            faq_resolved_repeat = (
+                any(a.get("section_key") == "faq" and float(a.get("score") or 0) >= 0.40 for a in ann_hits)
+                and top_intra >= 0.45
+            )
             active_gap = next(
-                (g for g in (domain_ctx.get("rule_gaps") or []) if g["concept_id"] in gap_sensitive),
+                (
+                    g
+                    for g in (domain_ctx.get("rule_gaps") or [])
+                    if g["concept_id"] in gap_sensitive
+                    and (g["concept_id"] != "CON-CODE-REPRO" or is_code_repro_query)
+                ),
                 None,
             )
             resolved_hit = (domain_ctx.get("resolved_rules") or [None])[0]
@@ -1551,7 +1563,7 @@ class CompetitionHub:
                             "source_kind": "resolved_concept",
                         },
                     )
-            elif top_intra >= 0.55:
+            elif top_intra >= 0.55 or faq_resolved_repeat:
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 기답변 높은 일치 (즉시 해결 가능)"
                 deflectable = True
@@ -1559,6 +1571,10 @@ class CompetitionHub:
                 route = "D2b_공고누락_보편규칙"
                 route_label = f"D2-b · 공고 누락 감지 ({active_gap['concept_id']})"
                 deflectable = False
+            elif has_semantic_implication_rule or (has_factual_explicit_rule and (top_ann >= 0.14 or top_intra >= 0.20)):
+                route = "A_B_공고기반_기답변"
+                route_label = "A/B · Context DB 공고 명시규칙 확인"
+                deflectable = True
             elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < 0.42:
                 route = "D2b_공고누락_보편규칙"
                 route_label = "D2-b · 공고 누락 (보편 규칙)"
@@ -1570,10 +1586,6 @@ class CompetitionHub:
             elif top_intra >= 0.36 or top_ann >= 0.28:
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 공고·기답변 기반 즉시 해결 가능"
-                deflectable = True
-            elif has_semantic_implication_rule or (has_factual_explicit_rule and (top_ann >= 0.14 or top_intra >= 0.20)):
-                route = "A_B_공고기반_기답변"
-                route_label = "A/B · Context DB 공고 명시규칙 확인"
                 deflectable = True
             else:
                 # Default-to-Human: never auto-route weak lexical overlap (<0.28/0.36) without ExplicitRule
