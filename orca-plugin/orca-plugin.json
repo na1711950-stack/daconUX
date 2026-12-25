@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 2,
+  "id": "dacon-desk-autostart",
+  "name": "Dacon Q&A Desk Auto-Start",
+  "version": "1.0.0",
+  "description": "Starts the local Dacon Q&A Agent Desk web server and Cloudflare tunnel whenever Orca opens.",
+  "author": {
+    "name": "lynn3"
+  },
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "main": "main.mjs",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "terminal:send" },
+    { "kind": "terminal:read" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "dacon-desk.ensure",
+        "title": "Dacon Q&A Desk: Start / Check Server"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "dacon-desk-status",
+        "text": "Dacon :8000",
+        "icon": "globe",
+        "tone": "neutral",
+        "tooltip": "Ensure Dacon Q&A Desk server is running",
+        "alignment": "right",
+        "command": "dacon-desk.ensure"
+      }
+    ]
+  }
+}
