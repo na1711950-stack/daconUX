@@ -40,7 +40,7 @@ if (-not $StatusOnly) {
             -WindowStyle Hidden `
             -RedirectStandardOutput $uvLog `
             -RedirectStandardError $uvErr | Out-Null
-        for ($i = 0; $i < 30; $i++) {
+        for ($i = 0; $i -lt 30; $i++) {
             if (Test-Port8000) { break }
             Start-Sleep -Milliseconds 300
         }
@@ -55,7 +55,7 @@ if (-not $StatusOnly) {
                 -ArgumentList 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate', '--logfile', $cfLog `
                 -WorkingDirectory $Root `
                 -WindowStyle Hidden | Out-Null
-            for ($i = 0; $i < 30; $i++) {
+            for ($i = 0; $i -lt 30; $i++) {
                 if (Test-Path $cfLog) {
                     $raw = Get-Content $cfLog -Raw -ErrorAction SilentlyContinue
                     if ($raw -match 'https://[a-z0-9-]+\.trycloudflare\.com') {
