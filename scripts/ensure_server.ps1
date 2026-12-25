@@ -1,5 +1,6 @@
 param(
-    [switch]$StatusOnly
+    [switch]$StatusOnly,
+    [switch]$WithTunnel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,40 +40,38 @@ if (-not $StatusOnly) {
             -WindowStyle Hidden `
             -RedirectStandardOutput $uvLog `
             -RedirectStandardError $uvErr | Out-Null
-        for ($i = 0; $i -lt 30; $i++) {
+        for ($i = 0; $i < 30; $i++) {
             if (Test-Port8000) { break }
             Start-Sleep -Milliseconds 300
         }
     }
 
-    $cfExe = Join-Path $env:LOCALAPPDATA 'cloudflared\cloudflared.exe'
-    $cfRunning = Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue
-    if ((Test-Path $cfExe) -and (-not $cfRunning)) {
-        if (Test-Path $cfLog) { Remove-Item $cfLog -Force -ErrorAction SilentlyContinue }
-        Start-Process -FilePath $cfExe `
-            -ArgumentList 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate', '--logfile', $cfLog `
-            -WorkingDirectory $Root `
-            -WindowStyle Hidden | Out-Null
-        for ($i = 0; $i -lt 30; $i++) {
-            if (Test-Path $cfLog) {
-                $raw = Get-Content $cfLog -Raw -ErrorAction SilentlyContinue
-                if ($raw -match 'https://[a-z0-9-]+\.trycloudflare\.com') {
-                    Set-Content -Path $urlFile -Value $Matches[0] -Encoding UTF8
-                    break
+    if ($WithTunnel) {
+        $cfExe = Join-Path $env:LOCALAPPDATA 'cloudflared\cloudflared.exe'
+        $cfRunning = Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue
+        if ((Test-Path $cfExe) -and (-not $cfRunning)) {
+            if (Test-Path $cfLog) { Remove-Item $cfLog -Force -ErrorAction SilentlyContinue }
+            Start-Process -FilePath $cfExe `
+                -ArgumentList 'tunnel', '--url', 'http://127.0.0.1:8000', '--no-autoupdate', '--logfile', $cfLog `
+                -WorkingDirectory $Root `
+                -WindowStyle Hidden | Out-Null
+            for ($i = 0; $i < 30; $i++) {
+                if (Test-Path $cfLog) {
+                    $raw = Get-Content $cfLog -Raw -ErrorAction SilentlyContinue
+                    if ($raw -match 'https://[a-z0-9-]+\.trycloudflare\.com') {
+                        Set-Content -Path $urlFile -Value $Matches[0] -Encoding UTF8
+                        break
+                    }
                 }
+                Start-Sleep -Milliseconds 400
             }
-            Start-Sleep -Milliseconds 400
-        }
-    } elseif ($cfRunning -and (Test-Path $cfLog)) {
-        $raw = Get-Content $cfLog -Raw -ErrorAction SilentlyContinue
-        if ($raw -match 'https://[a-z0-9-]+\.trycloudflare\.com') {
-            Set-Content -Path $urlFile -Value $Matches[0] -Encoding UTF8
         }
     }
 }
 
 $serverUp = Test-Port8000
-$tunnelUrl = if (Test-Path $urlFile) { (Get-Content $urlFile -Raw).Trim() } else { '' }
+$cfAlive = [bool](Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue)
+$tunnelUrl = if ($cfAlive -and (Test-Path $urlFile)) { (Get-Content $urlFile -Raw).Trim() } else { '' }
 Write-Output ("SERVER=" + ($(if ($serverUp) { 'UP' } else { 'DOWN' })))
 Write-Output 'LOCAL_URL=http://127.0.0.1:8000/?mode=host&tab=triage&comp=dacon:236771&qid=418545'
 if ($tunnelUrl) {

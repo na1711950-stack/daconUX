@@ -1,9 +1,10 @@
+const TARGET_WORKSPACE_PATH = "c:/users/lynn3/desktop/dacon";
 const TERMINAL_TITLE = "Dacon Q&A Desk Autostart";
 const ENSURE_CMD = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ensure_server.ps1";
 
 function isDaconWorkspace(ws) {
-  const norm = String(ws?.path || "").replace(/\\/g, "/").toLowerCase();
-  return norm.endsWith("/dacon") || String(ws?.name || "").toLowerCase() === "dacon";
+  const norm = String(ws?.path || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  return norm === TARGET_WORKSPACE_PATH;
 }
 
 async function ensureRunning(orca, notifyOnStart = false) {
@@ -39,17 +40,16 @@ async function ensureRunning(orca, notifyOnStart = false) {
     termId = created.terminalId;
   }
 
-  let tunnelUrl = "";
   let serverUp = false;
   for (let i = 0; i < 12; i += 1) {
     await new Promise((r) => setTimeout(r, 1000));
     try {
       const out = await orca.host.call("terminal.read", { terminalId: termId, maxLines: 40 });
       const text = (out.lines || []).join("\n");
-      if (text.includes("SERVER=UP")) serverUp = true;
-      const m = text.match(/TUNNEL_URL=(https:\/\/\S+)/);
-      if (m) tunnelUrl = m[1];
-      if (serverUp && tunnelUrl) break;
+      if (text.includes("SERVER=UP")) {
+        serverUp = true;
+        break;
+      }
     } catch {
       // keep waiting briefly
     }
@@ -59,15 +59,13 @@ async function ensureRunning(orca, notifyOnStart = false) {
     id: "dacon-desk-status",
     text: serverUp ? "Dacon :8000 ON" : "Dacon :8000 check",
     tone: serverUp ? "success" : "warning",
-    tooltip: tunnelUrl
-      ? `Local: http://127.0.0.1:8000 | Tunnel: ${tunnelUrl}`
-      : "Local: http://127.0.0.1:8000/?mode=host&tab=triage&comp=dacon:236771&qid=418545",
+    tooltip: "Local Dacon Q&A Desk (no auto tunnel): http://127.0.0.1:8000/?mode=host&tab=triage&comp=dacon:236771&qid=418545",
   });
 
   if (notifyOnStart && serverUp) {
     await orca.host.call("notifications.show", {
       title: "Dacon Q&A Desk 실행됨",
-      body: tunnelUrl || "http://127.0.0.1:8000/",
+      body: "http://127.0.0.1:8000/",
     });
   }
 }
