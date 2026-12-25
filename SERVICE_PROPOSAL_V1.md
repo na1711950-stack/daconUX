@@ -142,7 +142,7 @@
   - 운영진 검토 큐에서 선택한 대기 문의(`qid`) 또는 일괄 트리아지 요청(`/agent/triage-batch`)
   - 운영진 수정 답변 텍스트(`reply_text`), 동기화 옵션(`sync_faq`, `apply_patch`, `mail_handoff_note`), 수정 대상 섹션 및 추가 문구(`patch_section`, `patch_addition`)
 - **처리 (Process)**:
-  1. **코파일럿 초안·선례 지원(`run_host_triage_assist` / `run_host_batch_triage`)**: 대기 문의에 대해 공고 원문·과거 타 대회 선례·Context DB 암묵지를 인용한 **구체적 한국어 답변 초안**(빈 괄호 템플릿 대신 자격·데이터·평가 문맥에 맞춘 실질 초안)과 자연스러운 `Rule Patch` 문구를 자동 생성합니다(일괄 실행 시 A/B는 자동 답변, C/D는 초안 준비).
+  1. **코파일럿 초안·선례 지원(`run_host_triage_assist` / `run_host_batch_triage`)**: 대기 문의(`A/B`·`C`·`D1`·`D2`)의 질문 의도(자격·팀병합·증강·구글폼·인증서 등)와 공고 내 일치 문단(`_best_matching_excerpt`)을 분석해 **타인 호칭·빈 괄호를 제거한 구체적 한국어 답변 초안**과 자연스러운 `Rule Patch` 문구를 자동 생성합니다(일괄 실행 시 A/B는 자동 답변, C/D는 초안 준비).
   2. **1-Click 승인 및 동시 동기화(`approve_triage`)**: 운영진이 최종 승인 시 ① 질문 스레드에 `[운영진 공식 확정]` 배지 답변 게시 ② 상단 `실시간 FAQ` 카드 추가(메일 개별 회신 시 익명 요약 동시 기록 옵션 포함) ③ 원공고 해당 섹션에 패치 문구 append 및 `rule_updates` 이력 기록 ④ 대회 TF-IDF 인덱스 즉시 재구축(`_rebuild_comp_index`) ⑤ 참가자 알림 발송.
 - **결과 (Output)**:
   - 공식 확정 답변 스레드, 갱신된 Living 공고(조항별 업데이트 이력 포함) 및 실시간 FAQ 목록

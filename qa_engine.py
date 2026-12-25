@@ -1906,6 +1906,38 @@ class CompetitionHub:
                 "patch_suggestion": patch_suggestion,
             }
 
+    @staticmethod
+    def _clean_reply_text(ans: str) -> str:
+        t = (ans or "").strip()
+        t = re.sub(r"^안녕하세요[.,!\s]*(?:[가-힣a-zA-Z0-9_]+님[.,!\s]*)?", "", t).strip()
+        t = re.sub(r"감사합니다\.?\s*$", "", t).strip()
+        return t
+
+    @staticmethod
+    def _best_matching_excerpt(query_txt: str, section_txt: str, max_chars: int = 220) -> str:
+        if not section_txt:
+            return ""
+        q_toks = {t for t in re.findall(r"[가-힣a-zA-Z0-9]{2,}", query_txt.lower()) if t not in {"문의", "질문", "관련", "답변", "요청", "합니다", "드립니다", "가능", "여부", "기준"}}
+        lines = [ln.strip().lstrip("※•-* ").strip() for ln in section_txt.splitlines() if ln.strip() and not ln.strip().startswith("[") and len(ln.strip()) >= 12]
+        if not lines:
+            return section_txt.strip()[:max_chars]
+        scored = []
+        for idx, ln in enumerate(lines):
+            ln_low = ln.lower()
+            hits = sum(1 for tok in q_toks if tok in ln_low)
+            scored.append((hits, -idx, ln))
+        scored.sort(reverse=True)
+        best_hits, _, best_line = scored[0]
+        if best_hits == 0:
+            return lines[0][:max_chars]
+        return best_line[:max_chars]
+
+    @staticmethod
+    def _clean_topic_title(title: str) -> str:
+        t = re.sub(r"^(?:\[[^\]]+\]\s*)+", "", (title or "").strip()).strip()
+        t = re.sub(r"\s*(?:관련하여\s*)?(?:질문|문의)\s*(?:드립니다|합니다|건)?[.?!\s]*$", "", t).strip()
+        return (t or title or "해당 항목")[:45]
+
     def _build_draft(
         self,
         route: str,
@@ -1920,33 +1952,26 @@ class CompetitionHub:
     ) -> str:
         short_q = (title or "문의주신 내용").strip()[:60]
         txt = f"{title}\n{body}".strip()
-        if route == "A_B_공고기반_기답변":
-            if intra_hits and intra_hits[0]["score"] >= 0.22:
-                return (
-                    f"안녕하세요, 데이콘입니다.\n"
-                    f"'{short_q}' 관련하여 기존 공식 답변 기준으로 안내드립니다.\n\n"
-                    f"{intra_hits[0]['answer']}"
-                )
-            if ann_hits:
-                return (
-                    f"안녕하세요, 데이콘입니다.\n"
-                    f"'{short_q}' 관련하여 대회 공고 [{ann_hits[0]['section']}] 항목을 기준으로 안내드립니다.\n\n"
-                    f"\"{ann_hits[0]['text'][:260]}\"\n\n"
-                    f"추가 확인이 필요하시면 답글 부탁드립니다."
-                )
+        best_intra = intra_hits[0] if intra_hits and intra_hits[0].get("answer") else None
+        cleaned_intra = self._clean_reply_text(best_intra["answer"]) if best_intra else ""
+        ann_excerpt = self._best_matching_excerpt(txt, ann_hits[0]["text"]) if ann_hits else ""
+
         if route == "D1_운영진직접개입":
             slot_line = ""
             if slots:
                 filled = [f"{k}: {v}" for k, v in slots.items() if v]
                 if filled:
                     slot_line = f"\n(접수 정보 확인: {', '.join(filled)})"
-            return (
-                f"안녕하세요, 데이콘입니다.{slot_line}\n"
-                f"'{short_q}' 건 확인 후 시스템 처리(채점 대기열/제출 형식/권한·발급 확인)를 도와드리겠습니다. "
-                f"개별 계정 확인이 필요한 경우 dacon@dacon.io 메일로도 연계 안내됩니다."
-            )
+            if re.search(r"구글\s*폼|구글폼|신청서|폼\s*수정|서류\s*수정", txt):
+                core = "제출하신 구글폼 또는 서류 내역의 수정이 필요한 경우, 참가자 닉네임과 수정할 항목을 남겨주시거나 dacon@dacon.io로 회신해 주시면 확인 후 변경 도와드리겠습니다."
+            elif re.search(r"인증서|수료증|확인서|발급", txt):
+                core = "참가·수상 확인서 및 공문 발급 대상 여부를 확인한 뒤 순차적으로 안내드리겠습니다. 개별 서류 발송이 필요한 경우 가입하신 이메일(또는 dacon@dacon.io)로 전달됩니다."
+            elif re.search(r"팀\s*병합|팀\s*구성|팀원|초대|잠금|전환", txt):
+                core = "현재 팀 구성 및 병합 제한 여부를 계정에서 확인해 보겠습니다. 팀원 모두가 1회 이상 제출을 완료했는지 확인 부탁드리며, 팀장·팀원 닉네임을 함께 남겨주시면 빠르게 도와드리겠습니다."
+            else:
+                core = "제출 이력과 채점 대기열·실행 로그를 확인해 보겠습니다. 문제가 지속되는 경우 팀명, 제출 시각, 오류 내용을 함께 남겨주시면 우선 점검 후 조치하겠습니다."
+            return f"안녕하세요, 데이콘입니다.{slot_line}\n'{short_q}' 건 확인 후 안내드립니다.\n\n{core}\n\n감사합니다."
 
-        # Concrete contextual draft for C / D2b / D2a instead of empty placeholder brackets
         elig_quote = ""
         if comp:
             for sec_name in ("description", "rules"):
@@ -1958,11 +1983,10 @@ class CompetitionHub:
                         break
                 if elig_quote:
                     break
-        if not elig_quote and ann_hits:
-            elig_quote = ann_hits[0]["text"].splitlines()[0].strip()[:160]
+        if not elig_quote and ann_excerpt:
+            elig_quote = ann_excerpt[:160]
 
         tacit_list = (domain_ctx or {}).get("tacit_hints") or []
-        best_intra = intra_hits[0] if intra_hits and intra_hits[0].get("answer") else None
         best_cross = (cross_hits or [None])[0]
         closing = (
             "안내드린 기준은 다른 참가자분들도 확인하실 수 있도록 대회 공고와 자주 묻는 질문(FAQ)에도 함께 안내하겠습니다.\n감사합니다."
@@ -1970,7 +1994,10 @@ class CompetitionHub:
             else "다른 참가자분들도 참고하실 수 있도록 자주 묻는 질문(FAQ)에도 함께 안내하겠습니다.\n감사합니다."
         )
 
+        # Specific domain intents take precedence over weak generic RAG matches
         if re.search(r"미취업|졸업|자퇴|중퇴|휴학|재학|참가\s*자격", txt):
+            if route == "A_B_공고기반_기답변" and best_intra and best_intra["score"] >= 0.30 and cleaned_intra:
+                return f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n{cleaned_intra}\n\n감사합니다."
             quote_line = f'현재 공고에 명시된 참가자격은 "{elig_quote}"입니다.\n' if elig_quote else ""
             if re.search(r"자퇴|중퇴", txt):
                 core = (
@@ -1987,8 +2014,7 @@ class CompetitionHub:
             else:
                 core = (
                     f"{quote_line}"
-                    "졸업 후 기간 등 세부 자격 요건은 대회 공고일을 기준으로 산정하며, 최종 확정 기준에 따라 증빙 서류로 자격을 확인합니다. "
-                    "(※ 해당 세부 조건의 허용/제외 여부를 한 문장으로 확인해 주세요.)"
+                    "세부 자격 요건은 대회 공고일을 기준으로 산정하며, 최종 검증 단계에서 재학·졸업·미취업 증빙 서류를 기준으로 자격을 확인합니다."
                 )
             return f"안녕하세요, 데이콘입니다.\n문의하신 '{short_q}'에 대해 안내드립니다.\n\n{core}\n\n{closing}"
 
@@ -1996,6 +2022,31 @@ class CompetitionHub:
             return (
                 f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
                 "본 대회는 최종 평가 제출물로 선택하지 않은 나머지 제출물의 Private 점수는 별도로 제공되지 않습니다.\n\n"
+                f"{closing}"
+            )
+
+        if re.search(r"팀\s*병합.*제출|제출\s*횟수\s*기준|개편.*병합", txt, re.I):
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                "평가 환경 개편 이후 팀 병합 시 제출 횟수 상한은 모든 팀이 형평성 있게 경쟁할 수 있도록 개편 이후 경과일 및 공고 기준에 맞춰 일괄 산정·적용합니다. "
+                "(※ 기존 누적 횟수 기준 유지 시 해당 기준으로 수정해 주세요.)\n\n"
+                f"{closing}"
+            )
+
+        if re.search(r"팀.*전환|개인\s*참가.*팀|팀\s*구성.*안|팀원.*지원\s*불가", txt, re.I):
+            quote = f'공고 안내: "{ann_excerpt}"\n' if ann_excerpt else ""
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                f"{quote}개인 참가에서 팀 참가로 전환하거나 팀원을 합류시키려면 팀 구성 기간 내에 팀원 모두 최소 1회 이상 제출을 완료한 뒤 팀 탭에서 초대를 진행하셔야 합니다. "
+                "조건을 충족했는데도 전환이 되지 않는 경우 팀명과 닉네임을 알려주시면 즉시 확인해 드리겠습니다.\n\n"
+                f"{closing}"
+            )
+
+        if re.search(r"가산점|교차\s*사용|플랫폼.*가산", txt, re.I):
+            quote = f'공고에 안내된 평가 기준은 "{ann_excerpt}"입니다.\n' if ann_excerpt else ""
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}' 관련 안내에 혼선을 드려 죄송합니다.\n\n"
+                f"{quote}본선 진출팀의 플랫폼 교차 사용 및 가산점 부여 기준은 공고에 명시된 공식 평가 기준을 동일하게 적용하며, 세부 반영 방식이 다른 안내와 충돌하지 않도록 원공고 문구도 함께 정비하겠습니다.\n\n"
                 f"{closing}"
             )
 
@@ -2008,31 +2059,46 @@ class CompetitionHub:
                 f"{closing}"
             )
 
-        if re.search(r"표지|부록|페이지|분량|양식|HWP", txt, re.I):
+        if re.search(r"표지|부록|페이지|분량|양식|HWP|팀원\s*소개|팀명\s*소개", txt, re.I):
             return (
                 f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
-                "보고서 및 기획서 분량 제한은 표지와 부록을 제외한 본문 기준이며, 필수 평가 항목을 유지하는 범위 내에서 서식을 조정하실 수 있습니다.\n\n"
+                "보고서·기획서 및 팀 소개 작성 시 분량 제한은 표지와 부록을 제외한 본문 기준이며, 공고에 안내된 필수 항목이 빠지지 않는 범위 내에서 서식을 조정하실 수 있습니다.\n\n"
                 f"{closing}"
             )
 
+        if route == "A_B_공고기반_기답변":
+            if best_intra and best_intra["score"] >= 0.32 and cleaned_intra:
+                return (
+                    f"안녕하세요, 데이콘입니다.\n"
+                    f"'{short_q}' 관련하여 기존 공식 답변 기준으로 안내드립니다.\n\n"
+                    f"{cleaned_intra}\n\n감사합니다."
+                )
+            if ann_excerpt:
+                return (
+                    f"안녕하세요, 데이콘입니다.\n"
+                    f"'{short_q}' 관련하여 대회 공고 [{ann_hits[0]['section']}] 항목을 기준으로 안내드립니다.\n\n"
+                    f'"{ann_excerpt}"\n\n'
+                    f"세부 사항은 공고 본문을 함께 참고 부탁드리며, 추가 확인이 필요하시면 답글 남겨주세요."
+                )
+
         if route == "C_공고모순_누락":
-            ref_hint = f'기존 공고 "{ann_hits[0]["text"][:160]}" 문구와 관련해 ' if ann_hits else ""
+            ref_hint = f'현재 공고에는 "{ann_excerpt}"로 안내되어 있습니다.\n' if ann_excerpt else ""
             return (
                 f"안녕하세요, 데이콘입니다.\n'{short_q}' 관련 안내에 혼선을 드려 죄송합니다.\n\n"
-                f"{ref_hint}본 대회에서는 [확인된 공식 수치/기준]을 기준으로 일괄 적용함을 안내드립니다.\n\n"
+                f"{ref_hint}확인 결과 혼선이 있는 항목은 공고의 공식 기준에 맞춰 통일 적용하며, 다른 참가자분들도 착오 없으시도록 공고 문구를 즉시 정비하겠습니다.\n\n"
                 f"{closing}"
             )
 
         hint_parts: list[str] = []
-        if best_intra:
-            hint_parts.append(f"기존 유사 문의 답변 기준으로는 \"{best_intra['answer'][:180]}\"와 같이 안내드린 바 있습니다.")
-        elif best_cross:
-            hint_parts.append(f"유사 대회 선례 기준으로는 \"{best_cross['answer'][:180]}\"와 같이 운영되었습니다. (본 대회 허용 여부는 최종 확인)")
+        if best_intra and best_intra["score"] >= 0.28 and cleaned_intra:
+            hint_parts.append(f'기존 유사 문의 답변 기준으로는 "{cleaned_intra[:200]}"와 같이 안내드린 바 있습니다.')
+        elif ann_excerpt:
+            hint_parts.append(f'공고 [{ann_hits[0]["section"]}] 항목에는 "{ann_excerpt}"로 안내되어 있습니다.')
+        elif best_cross and best_cross.get("answer"):
+            hint_parts.append(f'유사 대회 기준으로는 "{self._clean_reply_text(best_cross["answer"])[:180]}"와 같이 운영되었습니다.')
         elif tacit_list:
             hint_parts.append(str(tacit_list[0].get("rule_statement") or ""))
-        elif ann_hits:
-            hint_parts.append(f"공고 [{ann_hits[0]['section']}]에 \"{ann_hits[0]['text'][:180]}\"로 안내되어 있습니다.")
-        body_hint = " ".join(p for p in hint_parts if p).strip() or f"'{short_q}' 문의 건에 대해 공고 기준에 따라 [가능 / 제한] 여부를 확인해 안내드립니다."
+        body_hint = " ".join(p for p in hint_parts if p).strip() or f"문의하신 '{self._clean_topic_title(title)}' 기준에 대해 공고 원칙에 따라 허용 범위를 검토하여 안내드립니다."
         return f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 확인 후 답변드립니다.\n\n{body_hint}\n\n{closing}"
 
     def _suggest_patch(
@@ -2041,26 +2107,29 @@ class CompetitionHub:
         if route not in ("C_공고모순_누락", "D2b_공고누락_보편규칙", "D2a_유권해석_상황안내"):
             return None
         txt = f"{title}\n{body}"
+        topic = self._clean_topic_title(title)
         if re.search(r"Private|최종\s*선택|연습\s*대회", txt, re.I):
             sec = "evaluationCriteria"
-            old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n- 최종 선택으로 지정한 제출물 외 나머지 제출물의 Private 점수는 별도로 제공되지 않습니다."
+            add = "- 최종 선택으로 지정한 제출물 외 나머지 제출물의 Private 점수는 별도로 제공되지 않습니다."
         elif re.search(r"미취업|졸업|자퇴|휴학|재학|참가\s*자격", txt, re.I):
             sec = "rules"
-            old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n- 참가 자격 기간(예: 졸업 후 3년 이내)은 공고일 기준으로 역산하며, 최종 학력 졸업 요건 및 증빙 서류 제출 가능 여부를 기준으로 판단합니다."
+            add = "- 참가 자격 기간(예: 졸업 후 3년 이내)은 공고일 기준으로 역산하며, 최종 학력 졸업·미취업 요건 및 증빙 서류 제출 가능 여부를 기준으로 판단합니다."
+        elif re.search(r"팀\s*병합|팀.*전환|팀\s*구성|제출\s*횟수\s*기준", txt, re.I):
+            sec = "rules"
+            add = f"- {topic}: 팀 구성·전환 및 병합 시 제출 횟수 산정 기준은 공고된 최신 운영 일정 및 팀 관리 규정에 따릅니다."
+        elif re.search(r"가산점|교차\s*사용|평가\s*방식", txt, re.I):
+            sec = "evaluationCriteria"
+            add = f"- {topic}: 본선 및 최종 평가 시 적용되는 가산점·심사 기준은 공고 평가 안내에 따라 전체 참가팀에 동일하게 적용합니다."
         elif re.search(r"병음|한자음|변환표|단어표|카탈로그|증강|가상\s*데이터|합성\s*데이터|외부\s*데이터|LLM|사전\s*학습|weight", txt, re.I):
             sec = "dataDescription"
-            old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n- 공식 제공 데이터 기반 증강이나 공개 사전학습 모델 활용 시, 2차 코드 검증에서 전처리·생성·학습·추론 전체 과정과 설정을 재현할 수 있는 코드를 함께 제출해야 합니다."
-        elif re.search(r"표지|부록|페이지|분량|양식|HWP", txt, re.I):
+            add = "- 공식 제공 데이터 기반 증강이나 공개 사전학습 모델 활용 시, 2차 코드 검증에서 전처리·생성·학습·추론 전체 과정과 설정을 재현할 수 있는 코드를 함께 제출해야 합니다."
+        elif re.search(r"표지|부록|페이지|분량|양식|HWP|소개", txt, re.I):
             sec = "rules"
-            old = str(comp["sections"].get(sec) or "")[:180]
-            add = "\n- 보고서 및 기획서 분량 제한은 표지와 부록을 제외한 본문 기준이며, 필수 항목을 유지하는 범위 내에서 서식을 조정할 수 있습니다."
+            add = "- 보고서 및 기획서 분량 제한은 표지와 부록을 제외한 본문 기준이며, 필수 항목을 유지하는 범위 내에서 서식을 조정할 수 있습니다."
         else:
             sec = "rules"
-            old = str(comp["sections"].get(sec) or "")[:180]
-            add = f"\n- {title[:45]} 관련 기준: [참가자가 공고에서 바로 확인할 수 있도록 한 줄 규칙을 다듬어 주세요]"
+            add = f"- {topic}: 대회 공고 기준 및 FAQ 안내 사항에 따라 허용 범위와 제출 규격을 준수해 주시기 바랍니다."
+        old = str(comp["sections"].get(sec) or "")[:180]
         return {"section_key": sec, "old_preview": old, "addition": add.strip()}
 
     def apply_lint_fix(self, cid: str, fix_payload: dict[str, Any]) -> dict[str, Any]:
