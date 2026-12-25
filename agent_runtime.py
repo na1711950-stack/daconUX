@@ -8,17 +8,23 @@ Supports:
 
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
+from pathlib import Path
 import re
+import threading
 import time
 from typing import Any
+import uuid
 
 import httpx
 
 from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement, make_evidence_id
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+TRACE_LOG_PATH = Path(__file__).resolve().parent / "data" / "pipeline_traces.jsonl"
+MAX_TRACES_IN_MEMORY = 120
 PREFERRED_OLLAMA_ORDER = [
     "llama3.1:latest",
     "llama3.2:latest",
@@ -58,6 +64,8 @@ class AgentRuntime:
         self.provider: str = "auto"  # auto | ollama | gemini | openai | anthropic | grounded
         self.model: str = ""
         self.api_keys: dict[str, str] = {}
+        self._trace_lock = threading.Lock()
+        self.traces: list[dict[str, Any]] = self._load_traces_from_disk()
         self.policy: dict[str, Any] = {
             "preset": "recommended",        # conservative | recommended | responsive
             "auto_answer_enabled": True,
@@ -85,6 +93,149 @@ class AgentRuntime:
             "cite_sources": True,
             "disclaimer": "※ 공고·기답변 근거 기반 자동 응답입니다. 추가 확인이 필요하면 답글을 남겨주시면 운영진에게 전달됩니다.",
         }
+
+    def _load_traces_from_disk(self) -> list[dict[str, Any]]:
+        if not TRACE_LOG_PATH.exists():
+            return []
+        items: list[dict[str, Any]] = []
+        try:
+            for line in TRACE_LOG_PATH.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                    if isinstance(obj, dict) and obj.get("trace_id"):
+                        items.append(obj)
+                except Exception:
+                    continue
+        except Exception:
+            return []
+        return list(reversed(items[-MAX_TRACES_IN_MEMORY:]))
+
+    def record_trace(
+        self,
+        *,
+        trigger: str,
+        comp: dict[str, Any],
+        title: str,
+        body: str,
+        analysis: dict[str, Any],
+        can_auto: bool,
+        used_llm: bool,
+        provider: str,
+        model: str,
+        latency_ms: int,
+        answer_text: str,
+        steps: list[dict[str, Any]] | None = None,
+        citations: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Record one end-to-end answer pipeline trace in memory + persistent JSONL log."""
+        trace: dict[str, Any] = {
+            "trace_id": f"TRC-{uuid.uuid4().hex[:8].upper()}",
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "trigger": trigger,
+            "comp_id": comp.get("id", ""),
+            "comp_title": str(comp.get("title") or comp.get("id") or "")[:70],
+            "question_title": str(title or "")[:160],
+            "question_body": str(body or "")[:360],
+            "retrieval_mode": analysis.get("retrieval_mode") or "lexical_tfidf",
+            "route": analysis.get("route") or "",
+            "route_label": analysis.get("route_label") or "",
+            "decision_state": analysis.get("decision_state") or ("auto_answer" if can_auto else "escalate_review"),
+            "blocking_gate": analysis.get("blocking_gate"),
+            "can_auto_answer": bool(can_auto),
+            "used_llm": bool(used_llm),
+            "provider": provider,
+            "model": model,
+            "latency_ms": int(latency_ms),
+            "decision_gates": analysis.get("decision_gates") or [],
+            "policy_provenance": analysis.get("policy_provenance") or {},
+            "domain_context": analysis.get("domain_context") or {},
+            "ann_hits": [
+                {
+                    "section": a.get("section", ""),
+                    "score": a.get("score", 0.0),
+                    "lexical_score": a.get("lexical_score", a.get("score", 0.0)),
+                    "rank_score": a.get("rank_score", a.get("score", 0.0)),
+                    "semantic_score": a.get("semantic_score"),
+                    "excerpt": str(a.get("text") or "")[:180],
+                }
+                for a in (analysis.get("ann_hits") or [])[:3]
+            ],
+            "intra_hits": [
+                {
+                    "title": h.get("title", ""),
+                    "source_kind": h.get("source_kind", "past_qa"),
+                    "score": h.get("score", 0.0),
+                    "lexical_score": h.get("lexical_score", h.get("score", 0.0)),
+                    "rank_score": h.get("rank_score", h.get("score", 0.0)),
+                    "semantic_score": h.get("semantic_score"),
+                    "excerpt": str(h.get("answer") or "")[:180],
+                }
+                for h in (analysis.get("intra_hits") or [])[:3]
+            ],
+            "storage_policy": analysis.get("storage_policy") or {},
+            "steps": list(steps or []),
+            "citations": list(citations or [])[:4],
+            "answer_preview": str(answer_text or "")[:640],
+        }
+        with self._trace_lock:
+            self.traces.insert(0, trace)
+            self.traces = self.traces[:MAX_TRACES_IN_MEMORY]
+            try:
+                TRACE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                with TRACE_LOG_PATH.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(trace, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+        return trace
+
+    def get_traces(self, cid: str | None = None, limit: int = 60) -> dict[str, Any]:
+        with self._trace_lock:
+            all_items = list(self.traces)
+        filtered = [t for t in all_items if (not cid or t.get("comp_id") == cid)]
+        gate_blocks = {"G1": 0, "G2": 0, "G3": 0, "G4": 0, "G5": 0}
+        auto_cnt = urgent_cnt = esc_cnt = hybrid_cnt = 0
+        lat_sum = 0
+        for t in filtered:
+            st = t.get("decision_state")
+            if t.get("can_auto_answer") or st == "auto_answer":
+                auto_cnt += 1
+            elif st == "urgent_block":
+                urgent_cnt += 1
+            else:
+                esc_cnt += 1
+            bg = t.get("blocking_gate")
+            if bg in gate_blocks:
+                gate_blocks[bg] += 1
+            if str(t.get("retrieval_mode") or "").startswith("hybrid_"):
+                hybrid_cnt += 1
+            lat_sum += int(t.get("latency_ms") or 0)
+        total = len(filtered)
+        return {
+            "traces": filtered[: max(1, min(limit, MAX_TRACES_IN_MEMORY))],
+            "stats": {
+                "total": total,
+                "auto_answered": auto_cnt,
+                "escalated": esc_cnt,
+                "urgent_blocked": urgent_cnt,
+                "hybrid_count": hybrid_cnt,
+                "avg_latency_ms": round(lat_sum / total, 1) if total else 0.0,
+                "gate_blocks": gate_blocks,
+            },
+            "log_path": "data/pipeline_traces.jsonl",
+        }
+
+    def clear_traces(self) -> dict[str, Any]:
+        with self._trace_lock:
+            self.traces = []
+            try:
+                if TRACE_LOG_PATH.exists():
+                    TRACE_LOG_PATH.unlink()
+            except Exception:
+                pass
+        return self.get_traces()
 
     def _effective_key(self, provider: str) -> str:
         if self.api_keys.get(provider):
@@ -436,6 +587,7 @@ class AgentRuntime:
         slots: dict[str, Any] | None = None,
         allow_llm: bool = True,
         override_bs: dict[str, Any] | None = None,
+        trigger: str = "participant_ask",
     ) -> dict[str, Any]:
         """Run tool-assisted participant Q&A agent with explicit safety & storage guardrails."""
         comp = hub.competitions.get(cid)
@@ -749,13 +901,31 @@ class AgentRuntime:
                 }
             )
 
+        latency_ms = round((time.perf_counter() - t0) * 1000)
+        trace_rec = self.record_trace(
+            trigger=trigger,
+            comp=comp,
+            title=title,
+            body=body,
+            analysis=analysis,
+            can_auto=can_auto,
+            used_llm=used_llm,
+            provider=llm_provider,
+            model=llm_model,
+            latency_ms=latency_ms,
+            answer_text=answer_text,
+            steps=steps,
+            citations=citations,
+        )
+
         return {
             **analysis,
+            "trace_id": trace_rec["trace_id"],
             "agent": {
                 "provider": llm_provider,
                 "model": llm_model,
                 "used_llm": used_llm,
-                "latency_ms": round((time.perf_counter() - t0) * 1000),
+                "latency_ms": latency_ms,
                 "can_auto_answer": can_auto,
                 "answer_text": answer_text,
                 "citations": citations,
@@ -876,12 +1046,12 @@ class AgentRuntime:
 
         analysis = hub.analyze_question(cid, post["title"], post.get("body", ""), post.get("slots"))
         ev_chunks: list[str] = []
-        for a in (analysis.get("ann_hits") or [])[:2]:
-            ev_chunks.append(f"[공고 {a['section']}]\n{a['text'][:350]}")
+        for a in (analysis.get("ann_hits") or [])[:3]:
+            ev_chunks.append(f"[공고 {a['section']}]\n{a['text'][:400]}")
         for h in (analysis.get("intra_hits") or [])[:2]:
-            ev_chunks.append(f"[기존 답변: {h['title']}]\n{h['answer'][:280]}")
+            ev_chunks.append(f"[기존 답변 참고: {h['title']}]\n{h['answer'][:300]}")
         for c in (analysis.get("cross_hits") or [])[:1]:
-            ev_chunks.append(f"[타 대회 선례 참고용: {c['comp_title']}]\nQ: {c['title']}\nA: {c['answer'][:240]}")
+            ev_chunks.append(f"[타 대회 선례 참고용: {c['comp_title']}]\nQ: {c['title']}\nA: {c['answer'][:260]}")
         dctx = analysis.get("domain_context") or {}
         for er in (dctx.get("explicit_rules") or [])[:2]:
             ev_chunks.append(f"[Context DB 명시규칙({er['concept_id']} | {er['source_section']})]\n{er['excerpt']}")
@@ -890,25 +1060,75 @@ class AgentRuntime:
         for tk in (dctx.get("tacit_hints") or [])[:2]:
             caution = " (단일 대회 사례 — 본 대회 적용 여부 운영진 확인 필수)" if tk.get("competition_count", 1) < 2 or tk.get("authority") == "needs_host_confirmation_per_comp" else ""
             ev_chunks.append(f"[과거 대회 암묵지 참고({tk['id']}{caution})]\n{tk['rule_statement']}")
+        replies_txt = "\n".join(
+            f"- [{r.get('badge') or '댓글'}] {r.get('author')}: {str(r.get('text') or '')[:220]}"
+            for r in (post.get("replies") or [])[:3]
+        )
 
         sys_prompt = (
-            "당신은 데이콘(DACON) 대회 운영진을 보조하는 Q&A 답변 초안 작성 AI입니다.\n"
-            "아래 질문, 분류 결과, 저장 정책, 근거 자료를 읽고 운영진이 바로 검토·승인할 수 있는 정중한 한국어 답변 초안을 작성하세요.\n"
-            "빈 괄호('[여기에 입력]')를 남기지 말고, 공고·유사 선례 문맥에 맞춰 구체적인 답변 초안(예: 미취업 요건 충족 시 가능/불가 등)을 먼저 쓴 뒤 확인 필요 조건만 짧게 표시하세요. 3~5문장으로 작성하세요."
+            "당신은 데이콘(DACON) 대회 운영진을 보조하는 운영 AI 에이전트입니다.\n"
+            "질문 원문, 기존 댓글, 공고·기답변·Context DB 근거를 읽고 아래 JSON 형식으로만 답하세요.\n"
+            "규칙:\n"
+            "1. 'draft_reply': 반드시 '안녕하세요, 데이콘입니다.'로 시작하며, 참가자가 질문 본문에서 실제로 물은 핵심 사항(예: 자퇴·중퇴자 가능 여부, 팀 병합 제출 횟수 등)에 직접 답하는 정중한 한국어 초안(3~5문장)을 작성하세요. [기존 답변 참고]에 나온 다른 사람의 닉네임이나 다른 연도/사례(예: '2023년 2월 졸업자')를 무작정 복사하지 말고 현재 질문에 맞게 답하세요. '[여기에 입력]' 같은 빈 괄호는 절대 쓰지 말고, 공고에 없는 허용/불가 판단이 필요하면 합리적 실무 초안을 먼저 쓴 뒤 필요 시 '(※ 반대 기준 적용 시 수정)'처럼 한 줄 표시하세요.\n"
+            "2. 'patch_section': 공고에 규칙을 추가할 경우 가장 적절한 섹션 키 하나만 선택 ('description' | 'rules' | 'evaluationCriteria' | 'schedule' | 'dataDescription').\n"
+            "3. 'patch_addition': 공고 원문에 자연스럽게 이어 붙일 1줄 규칙 문장('- '로 시작, '[Q&A 반영]' 말머리 및 특정 질문자 사례 복사 금지). D1 개별 계정/오류 조치면 빈 문자열(\"\")을 반환하세요.\n"
+            "4. 'storage_reason': 왜 공고 추가+FAQ / FAQ만 / 개별처리인지 1문장 이유.\n"
+            '출력 JSON: {"draft_reply": "...", "patch_section": "rules", "patch_addition": "- ...", "storage_reason": "..."}'
         )
         user_prompt = (
-            f"질문 제목: {post['title']}\n질문 본문: {post.get('body') or '(없음)'}\n"
-            f"AI 분류: {analysis['route_label']}\n저장 기준: {analysis['storage_policy']['label']}\n\n"
+            f"대회명: {comp.get('title')}\n"
+            f"질문 제목: {post['title']}\n"
+            f"질문 본문: {post.get('body') or '(본문 없음)'}\n"
+            + (f"기존 댓글:\n{replies_txt}\n" if replies_txt else "")
+            + f"AI 1차 분류: {analysis['route_label']}\n저장 기준: {analysis['storage_policy']['label']}\n\n"
             + ("\n\n".join(ev_chunks) if ev_chunks else "직접 일치하는 공고 근거 없음")
         )
-        gen = await self._generate(sys_prompt, user_prompt, max_tokens=360)
+        gen = await self._generate(sys_prompt, user_prompt, max_tokens=560)
         if gen["ok"]:
-            analysis["draft_reply"] = gen["text"]
+            parsed = _extract_json_dict(gen["text"])
+            ai_draft = str(parsed.get("draft_reply") or "").strip()
+            if not ai_draft and not parsed:
+                ai_draft = gen["text"].strip()
+            if ai_draft and "[여기에" not in ai_draft:
+                analysis["draft_reply"] = ai_draft
+            valid_secs = {"description", "rules", "evaluationCriteria", "schedule", "dataDescription"}
+            ai_sec = str(parsed.get("patch_section") or "").strip()
+            ai_add = re.sub(r"^•?\s*\[Q&A\s*반영\]\s*", "- ", str(parsed.get("patch_addition") or "").strip())
+            if ai_add and analysis.get("route") != "D1_운영진직접개입":
+                cur_ps = analysis.get("patch_suggestion") or {}
+                sec_key = ai_sec if ai_sec in valid_secs else cur_ps.get("section_key", "rules")
+                analysis["patch_suggestion"] = {
+                    "section_key": sec_key,
+                    "old_preview": str(comp["sections"].get(sec_key) or "")[:180],
+                    "addition": ai_add,
+                }
+            ai_reason = str(parsed.get("storage_reason") or "").strip()
+            if ai_reason:
+                analysis["storage_policy"]["reason"] = ai_reason
             analysis["ai_draft_meta"] = {"used_llm": True, "provider": gen["provider"], "model": gen["model"], "latency_ms": gen["latency_ms"]}
         else:
             analysis["ai_draft_meta"] = {"used_llm": False, "provider": "grounded", "model": "deterministic-rag", "latency_ms": 0}
 
         hub.attach_ai_triage_result(cid, post_id, analysis, auto_post_if_eligible=False)
+        meta = analysis.get("ai_draft_meta") or {}
+        self.record_trace(
+            trigger="triage_assist",
+            comp=comp,
+            title=post["title"],
+            body=post.get("body", ""),
+            analysis=analysis,
+            can_auto=bool(analysis.get("ai_answer_eligible")),
+            used_llm=bool(meta.get("used_llm")),
+            provider=str(meta.get("provider") or "grounded"),
+            model=str(meta.get("model") or "deterministic-rag"),
+            latency_ms=int(meta.get("latency_ms") or 0),
+            answer_text=analysis.get("draft_reply") or "",
+            steps=[
+                {"tool": "rag_search", "title": "공고·기답변·Context DB 조회", "status": "done", "detail": f"검색모드: {analysis.get('retrieval_mode', 'lexical_tfidf')}"},
+                {"tool": "triage_copilot", "title": "운영진 답변 초안 & 패치 생성", "status": "done", "detail": f"{meta.get('provider', 'grounded')} · {meta.get('model', 'deterministic-rag')}"},
+            ],
+            citations=[],
+        )
         return analysis
 
     async def run_host_batch_triage(
@@ -935,7 +1155,9 @@ class AgentRuntime:
 
         for p in pending:
             if auto_answer_ab:
-                res = await self.run_participant_agent(hub, cid, p["title"], p.get("body", ""), p.get("slots"), allow_llm=True)
+                res = await self.run_participant_agent(
+                    hub, cid, p["title"], p.get("body", ""), p.get("slots"), allow_llm=True, trigger="triage_batch"
+                )
                 target = res["storage_policy"]["target"]
                 if res["ai_answer_eligible"]:
                     out = hub.attach_ai_triage_result(
@@ -976,6 +1198,18 @@ class AgentRuntime:
             "latency_ms": round((time.perf_counter() - t0) * 1000),
             "competition": hub.get_competition(cid),
         }
+
+
+def _extract_json_dict(text: str) -> dict[str, Any]:
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text or "").strip(), flags=re.I | re.S)
+    match = re.search(r"\{.*\}", cleaned, re.S)
+    if not match:
+        return {}
+    try:
+        data = json.loads(match.group(0))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
 def _extract_json_list(text: str) -> list[dict[str, Any]]:

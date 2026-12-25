@@ -173,6 +173,12 @@ def run_tests() -> None:
         json={"auto_answer_ab": True, "max_items": 4},
     ).json()
     assert batch["processed_count"] >= 1
+
+    assist = client.post("/api/competitions/dacon:236771/agent/triage-assist/418545", json={}).json()
+    assert assist["draft_reply"] and "[여기에" not in assist["draft_reply"]
+    assert assist["patch_suggestion"] and assist["patch_suggestion"]["addition"]
+    assert "ai_draft_meta" in assist
+
     client.post("/api/competitions/dacon:236771/reset")
     client.post("/api/agent/config", json={"provider": "auto", "model": ""})
 
@@ -431,6 +437,223 @@ def run_tests() -> None:
     assert pf_d1_safe["agent"]["can_auto_answer"] is False and pf_d1_safe["route"] == "D1_운영진직접개입"
 
     client.post("/api/competitions/dacon:235697/reset")
+
+    # 16. Locked Policy SHA-256 Provenance, 5-Stage Non-Compensatory Gates, Deterministic Evidence IDs & Launch Gate
+    st_prov = client.get("/api/agent/status").json()
+    prov = st_prov.get("policy_provenance") or {}
+    assert prov.get("policy_id") == "dacon-triage-v1-20261225"
+    assert len(prov.get("policy_sha256") or "") == 64
+    assert prov.get("non_compensatory") is True
+
+    # Linter 3-state non-compensatory launch_gate + deterministic EVD-LINT IDs
+    c771_lint = client.get("/api/competitions/dacon:236771").json()["lint"]
+    assert c771_lint["launch_gate"]["status"] == "blocked", "Errors must block launch non-compensatorily"
+    assert c771_lint["policy_provenance"]["policy_sha256"] == prov["policy_sha256"]
+    assert all(str(iss.get("evidence_id") or "").startswith("EVD-LINT-") for iss in c771_lint["issues"])
+
+    # Same-policy 4-way counterexample gate checks on dacon:236647 / dacon:236771
+    # (a) G1 fail: C contradiction
+    g1_c = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "공고에는 1일 5회인데 시스템은 10회로 다르게 되어 있습니다", "body": ""},
+    ).json()
+    assert g1_c["blocking_gate"] == "G1" and g1_c["decision_state"] == "urgent_block"
+    assert [g["gate_id"] for g in g1_c["decision_gates"]] == ["G1", "G2", "G3", "G4", "G5"]
+    assert g1_c["decision_gates"][0]["status"] == "fail"
+    assert all(g["status"] == "skipped" for g in g1_c["decision_gates"][1:])
+
+    # (b) G2 fail: high-risk exception
+    g2_hr = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "외국인 유학생도 단독 참가 및 상금 수령이 가능한가요?", "body": ""},
+    ).json()
+    assert g2_hr["blocking_gate"] == "G2" and g2_hr["decision_state"] == "escalate_review"
+    assert g2_hr["decision_gates"][0]["status"] == "pass" and g2_hr["decision_gates"][1]["status"] == "fail"
+
+    # (c) G3 fail: RuleGap (Private unselected score on 236647)
+    g3_gap = client.post(
+        "/api/competitions/dacon:236647/preflight",
+        json={"title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의", "body": ""},
+    ).json()
+    assert g3_gap["blocking_gate"] == "G3" and g3_gap["decision_state"] == "escalate_review"
+    assert g3_gap["decision_gates"][2]["status"] == "fail" and g3_gap["decision_gates"][2]["counter_evidence"]
+
+    # (d) Deterministic Evidence ID reproducibility across identical invocations
+    g3_gap_repeat = client.post(
+        "/api/competitions/dacon:236647/preflight",
+        json={"title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의", "body": ""},
+    ).json()
+    assert [g["evidence_id"] for g in g3_gap["decision_gates"]] == [
+        g["evidence_id"] for g in g3_gap_repeat["decision_gates"]
+    ], "Evidence IDs must be deterministic for identical input + locked policy"
+
+    # (e) G5 fail via Binary Entailment veto updates decision_gates[4] and blocking_gate
+    with patch.object(
+        app_agent_runtime,
+        "verify_entailment",
+        new=AsyncMock(
+            return_value={
+                "checked": True,
+                "entailed": False,
+                "reason": "공고 원문에 해당 조건이 명시되어 있지 않음",
+                "provider": "mock",
+                "model": "mock-entailment",
+                "latency_ms": 10,
+            }
+        ),
+    ):
+        g5_veto = asyncio.run(
+            app_agent_runtime.run_participant_agent(
+                app_hub,
+                "dacon:236771",
+                title="최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?",
+                body="",
+                allow_llm=True,
+            )
+        )
+    assert g5_veto["blocking_gate"] == "G5" and g5_veto["decision_state"] == "escalate_review"
+    assert g5_veto["decision_gates"][4]["status"] == "fail"
+    assert g5_veto["decision_gates"][4]["evidence_id"].startswith("EVD-G5-")
+    assert all(str(c.get("evidence_id") or "").startswith("EVD-CIT-") for c in g5_veto["agent"]["citations"])
+
+    # 14. Living Context DB Feedback Loop: HITL approval promotes RuleGap -> ExplicitRule & >=2 comps -> TacitKnowledge
+    ctx_before = client.get("/api/ontology/context?cid=dacon:236771").json()
+    gap_ids_before = {g["concept_id"] for g in ctx_before["competition_rule_gaps"]}
+    assert "CON-PRIVATE-UNSELECTED" in gap_ids_before, f"Expected CON-PRIVATE-UNSELECTED gap on 236771, got {gap_ids_before}"
+
+    # 1st competition approval clears RuleGap -> ExplicitRule
+    q1 = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={
+            "title": "최종 선택 외 제출물 Private 점수 확인 가능한가요?",
+            "body": "선택하지 않은 제출물의 Private 점수가 공개되는지 궁금합니다.",
+            "author": "루프테스터1",
+            "auto_answer": False,
+        },
+    ).json()
+    q1_id = q1["submitted"]["post_id"]
+    app1 = client.post(
+        f"/api/competitions/dacon:236771/triage/{q1_id}/approve",
+        json={
+            "reply_text": "최종 선택 제출물 외 나머지 제출물의 Private 점수는 공개되지 않습니다.",
+            "sync_faq": True,
+            "apply_patch": True,
+            "patch_section": "evaluationCriteria",
+            "patch_addition": "- 미선택 제출물의 Private 점수는 공개되지 않습니다.",
+        },
+    ).json()
+    assert "CON-PRIVATE-UNSELECTED" in app1["last_context_evolution"]["promoted_gaps"]
+
+    ctx_after1 = client.get("/api/ontology/context?cid=dacon:236771").json()
+    assert "CON-PRIVATE-UNSELECTED" not in {g["concept_id"] for g in ctx_after1["competition_rule_gaps"]}
+    assert any(
+        r["concept_id"] == "CON-PRIVATE-UNSELECTED" and r["source"] == "hitl_approved"
+        for r in ctx_after1["competition_explicit_rules"]
+    )
+
+    # 2nd competition approval triggers cross-competition Tacit Knowledge promotion candidate (>=2 comps)
+    q2 = client.post(
+        "/api/competitions/dacon:236753/questions",
+        json={
+            "title": "미선택 제출물의 Private 점수도 볼 수 있나요?",
+            "body": "최종 선택 외 제출물 Private 확인 여부 문의드립니다.",
+            "author": "루프테스터2",
+            "auto_answer": False,
+        },
+    ).json()
+    q2_id = q2["submitted"]["post_id"]
+    client.post(
+        f"/api/competitions/dacon:236753/triage/{q2_id}/approve",
+        json={
+            "reply_text": "최종 선택 제출물 외 Private 점수는 별도 제공되지 않습니다.",
+            "sync_faq": True,
+            "apply_patch": False,
+        },
+    )
+    ctx_after2 = client.get("/api/ontology/context?cid=dacon:236753").json()
+    cand_priv = next(
+        (c for c in ctx_after2["tacit_candidates"] if c["concept_id"] == "CON-PRIVATE-UNSELECTED"),
+        None,
+    )
+    assert cand_priv is not None and cand_priv["status"] == "ready_for_promotion", cand_priv
+    assert cand_priv["competition_count"] >= 2
+
+    # Promote candidate into live global TacitKnowledge rule across all competitions
+    prom = client.post(
+        "/api/ontology/context/promote-tacit",
+        json={
+            "concept_id": "CON-PRIVATE-UNSELECTED",
+            "authority": "universal_platform_default",
+            "persist": False,
+        },
+    ).json()
+    assert prom["promoted"]["authority"] == "universal_platform_default"
+    assert prom["promoted"]["competition_count"] >= 2
+
+    # Verify reset restores 236771 gap cleanly
+    client.post("/api/competitions/dacon:236771/reset")
+    client.post("/api/competitions/dacon:236753/reset")
+    ctx_reset = client.get("/api/ontology/context?cid=dacon:236771").json()
+    assert "CON-PRIVATE-UNSELECTED" in {g["concept_id"] for g in ctx_reset["competition_rule_gaps"]}
+
+    # 17. Hybrid bge-m3 Retrieval (Decoupled Ranking vs Safety Gating), Fallback & UI Explainability Surface
+    import os as _os
+    from qa_engine import SemanticEmbedder
+
+    # (a) Graceful offline fallback when DACON_DISABLE_DENSE=1
+    prev_disable = _os.environ.get("DACON_DISABLE_DENSE")
+    try:
+        _os.environ["DACON_DISABLE_DENSE"] = "1"
+        emb_off = SemanticEmbedder()
+        assert emb_off.available is False and emb_off.embed_texts(["테스트"]) is None
+    finally:
+        if prev_disable is None:
+            _os.environ.pop("DACON_DISABLE_DENSE", None)
+        else:
+            _os.environ["DACON_DISABLE_DENSE"] = prev_disable
+
+    # (b) Preflight response exposes retrieval_mode, lexical_score, decision_gates & domain_context
+    pf_para = client.post(
+        "/api/competitions/dacon:236771/preflight",
+        json={"title": "하루에 결과 파일 몇 번까지 업로드 가능해요?", "body": ""},
+    ).json()
+    assert pf_para.get("retrieval_mode") in ("lexical_tfidf",) or str(pf_para.get("retrieval_mode", "")).startswith("hybrid_")
+    assert len(pf_para.get("decision_gates") or []) == 5
+    if str(pf_para.get("retrieval_mode", "")).startswith("hybrid_"):
+        assert len(pf_para["ann_hits"]) >= 1, "Hybrid bge-m3 must retrieve paraphrase announcement evidence"
+        assert "semantic_score" in pf_para["ann_hits"][0] and "lexical_score" in pf_para["ann_hits"][0]
+
+    # (c) UI Explainability DOM IDs exist in served HTML
+    html_text = client.get("/").text
+    assert 'id="tdExplainCard"' in html_text, "Host Triage UI must include #tdExplainCard"
+    assert 'id="pfExplainHint"' in html_text, "Participant Pre-flight UI must include #pfExplainHint"
+
+    # 18. Answer Pipeline Visualizer & Persistent Execution Trace Log
+    assert 'id="host-traces"' in html_text and 'id="traceVisualStage"' in html_text
+    client.post("/api/agent/traces/clear")
+    t_empty = client.get("/api/agent/traces").json()
+    assert t_empty["stats"]["total"] == 0
+
+    # Trigger 2 distinct pipeline runs (G2 high-risk block + grounded A/B)
+    tr_run1 = client.post(
+        "/api/competitions/dacon:236771/agent/ask",
+        json={"title": "외국인 유학생도 단독 참가 및 상금 수령 가능한가요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+    ).json()
+    assert str(tr_run1.get("trace_id") or "").startswith("TRC-")
+    tr_run2 = client.post(
+        "/api/competitions/dacon:236771/agent/ask",
+        json={"title": "하루에 결과 파일 몇 번까지 업로드 가능해요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+    ).json()
+    assert str(tr_run2.get("trace_id") or "").startswith("TRC-")
+
+    tr_list = client.get("/api/agent/traces?cid=dacon:236771").json()
+    assert tr_list["stats"]["total"] >= 2
+    assert tr_list["stats"]["gate_blocks"]["G2"] >= 1
+    assert any(t["trace_id"] == tr_run1["trace_id"] and t["blocking_gate"] == "G2" for t in tr_list["traces"])
+    assert any(t["trace_id"] == tr_run2["trace_id"] and len(t["decision_gates"]) == 5 for t in tr_list["traces"])
+
+    # Clean up test traces
+    client.post("/api/agent/traces/clear")
 
     # Restore default agent policy
     client.post(

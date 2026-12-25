@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "ontology_name": "Dacon-Daker-QA-Agent-Feature-Proposal-Ontology",
   "proposal_document": "SERVICE_PROPOSAL_V1.md",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-25",
   "node_types": [
     "ProposalSection",
     "Problem",
@@ -63,7 +63,7 @@
       {
         "id": "PROB-05",
         "title": "단순 RAG 챗봇의 할루시네이션·규정 사고 위험",
-        "evidence": "Q&A의 39.1%(190건)는 시스템조치/정책판단/모순 영역; Unguarded RAG 안전율 11.1%(오답 16/18)",
+        "evidence": "초기 Q&A 486건 중 39.1%(190건)는 시스템조치/정책판단/모순 영역; 리플레이 687건 기준 Unguarded RAG 안전율 15.0%(위험 오답 17/20)",
         "source_doc": "EVAL_REPORT.md"
       }
     ],
@@ -186,11 +186,11 @@
       },
       {
         "id": "CAP-13",
-        "title": "한국어 Dense Embedding(bge-m3 등) 검색 고도화 (OOD Auto Recall 개선)",
-        "status": "planned",
-        "phase": "Phase 4",
-        "code_refs": ["eval_harness.py"],
-        "test_refs": []
+        "title": "한국어 Dense Embedding(bge-m3) 하이브리드 근거 랭킹 · 안전 게이트 분리 (Paraphrase Top-1 50%→83.3%, 디스크 캐시·무중단 폴백)",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": ["qa_engine.py:SemanticEmbedder", "qa_engine.py:CompetitionHub.analyze_question"],
+        "test_refs": ["test_app.py:run_tests#17"]
       },
       {
         "id": "CAP-15",
@@ -221,10 +221,61 @@
         "phase": "Phase 4",
         "code_refs": [],
         "test_refs": []
+      },
+      {
+        "id": "CAP-17",
+        "title": "잠긴 정책 파일(policy/triage_policy_v1.json) · SHA-256 지문 · 5단계 비보상형 게이트 & Evidence ID 추적성",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": [
+          "policy/triage_policy_v1.json",
+          "qa_engine.py:load_locked_policy",
+          "qa_engine.py:make_evidence_id",
+          "qa_engine.py:lint_announcement",
+          "qa_engine.py:CompetitionHub.analyze_question",
+          "agent_runtime.py:AgentRuntime.run_participant_agent"
+        ],
+        "test_refs": ["test_app.py:run_tests#16"]
+      },
+      {
+        "id": "CAP-18",
+        "title": "Living Context DB 피드백 루프 (HITL 승인 시 RuleGap→ExplicitRule 자동 승격 · ≥2대회 교차 암묵지 승격)",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": [
+          "qa_engine.py:CompetitionHub._evolve_domain_context_from_approval",
+          "qa_engine.py:CompetitionHub.get_context_db_status",
+          "qa_engine.py:CompetitionHub.promote_tacit_candidate"
+        ],
+        "test_refs": ["test_app.py:run_tests#14"]
+      },
+      {
+        "id": "CAP-19",
+        "title": "운영진·참가자 UI 온톨로지 · 5단계 게이트(G1~G5) · 검색모드 판단 근거 가시화 (Explainability Card)",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": [
+          "static/index.html",
+          "qa_engine.py:CompetitionHub.analyze_question"
+        ],
+        "test_refs": ["test_app.py:run_tests#17"]
+      },
+      {
+        "id": "CAP-20",
+        "title": "답변 파이프라인 4단계 시각 추적 및 영속 실행 기록 (Stage 0~2 플로우 + JSONL 트레이스 로그)",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": [
+          "agent_runtime.py:AgentRuntime.record_trace",
+          "agent_runtime.py:AgentRuntime.get_traces",
+          "agent_runtime.py:AgentRuntime.clear_traces",
+          "static/index.html"
+        ],
+        "test_refs": ["test_app.py:run_tests#18"]
       }
     ],
     "AIAgentComponent": [
-      { "id": "AI-01", "title": "rag_search (TF-IDF + 정보 토큰 3단 하이브리드 검색)", "code_ref": "qa_engine.py:CompetitionHub.analyze_question" },
+      { "id": "AI-01", "title": "rag_search (TF-IDF + 로컬 bge-m3 Dense 하이브리드 근거 랭킹 · 게이트 분리)", "code_ref": "qa_engine.py:CompetitionHub.analyze_question" },
       { "id": "AI-02", "title": "safety_router (5-Way 분류 · 고위험 차단 · 저장정책 결정)", "code_ref": "qa_engine.py:CompetitionHub.analyze_question" },
       { "id": "AI-03", "title": "rule_linter & semantic_audit (결정적 교차검사 + LLM 문맥감사)", "code_ref": "agent_runtime.py:AgentRuntime.run_host_audit_agent" },
       { "id": "AI-04", "title": "llm_synthesis & grounded_fallback (근거 한정 합성 + 무중단 폴백)", "code_ref": "agent_runtime.py:AgentRuntime.run_participant_agent" },
@@ -240,12 +291,13 @@
     "UISurface": [
       { "id": "UI-01", "title": "상단 통합 내비게이션 (페르소나·플랫폼·대회 선택·AI 상태)", "dom_ids": ["btnPersonaHost", "btnPersonaUser", "platformFilter", "compSelect", "agentStatusBtn", "btnNewComp", "btnResetComp"] },
       { "id": "UI-02", "title": "운영진 탭 1: 공고 모순·누락 점검 (진단 2패널 + 3-Way 해소)", "dom_ids": ["host-linter", "lintScoreBadge", "btnRunHostAudit", "lintIssuesBox", "editMaxTeam", "editMaxDay", "editNumFinal", "editStartDate", "editEndDate", "editMergeDeadline", "editSectionText"] },
-      { "id": "UI-03", "title": "운영진 탭 2: 문의 검토·답변 (질문 확인/근거 ↔ Step1 답변·Step2 3택 1 저장 및 공고 문구 직접 편집)", "dom_ids": ["host-triage", "triageFilter", "btnBatchTriage", "triageList", "tdDraftInput", "btnAiRedraft", "triageStorageRadioGroup", "triageStorageReason", "storageTargetAnnouncement", "storageTargetFaq", "storageTargetNone", "tdPatchSection", "tdPatchInput", "chkMailHandoff", "tdPatchBox"] },
+      { "id": "UI-03", "title": "운영진 탭 2: 문의 검토·답변 (질문 확인/AI 판단근거·5단계게이트 카드 ↔ 3택 1 저장·공고 문구 편집 + Living Context DB 자동 학습)", "dom_ids": ["host-triage", "triageFilter", "btnBatchTriage", "triageList", "tdExplainCard", "tdDraftInput", "tdAiDraftMeta", "btnAiRedraft", "triageStorageRadioGroup", "triageStorageReason", "storageTargetAnnouncement", "storageTargetFaq", "storageTargetNone", "tdPatchSection", "tdPatchInput", "chkMailHandoff", "tdPatchBox", "hostContextDbCard", "contextDbBadges", "contextDbBody"] },
       { "id": "UI-04", "title": "운영진 탭 3: 이 대회 봇 맞춤·규칙 (대회 전용 덮어쓰기·모범답변·표현연결/누락/점검 규칙·1줄 테스트)", "dom_ids": ["host-settings", "compCustomStateBadge", "compAutoAnswerMode", "compSrcMode", "compBlockedKeywords", "compHandoffMessage", "newRuleKind", "newRuleKeywords", "newRuleNote", "compRulesList", "newCustomQaQ", "newCustomQaA", "customQaList", "compTestQuestion", "btnTestCompRules", "btnSaveCompSettings"] },
       { "id": "UI-05", "title": "참가자 탭 1: 대회안내·실시간 FAQ (Living 공고 + 상태 시뮬레이터)", "dom_ids": ["user-announce", "userStateSim", "uaStateBanner", "uaSpecGrid", "uaSectionNav", "uaFaqList", "uaSections"] },
       { "id": "UI-06", "title": "참가자 탭 2: 토크·Q&A 게시판 (신뢰도 배지 분리 스레드)", "dom_ids": ["user-board", "ubFilterTabs", "ubList"] },
-      { "id": "UI-07", "title": "참가자 탭 3: 질문 작성 (Pre-flight 실시간 매칭 + 동적 슬롯 + 알림)", "dom_ids": ["user-composer", "askIntentChips", "pfTitle", "pfBody", "pfSlotsBox", "pfMatchList", "submitQuestionBtn", "userNotifBtn", "notifPanel"] },
-      { "id": "UI-08", "title": "전역 모달 2종 (신규 공고 초안 등록 / 전체 공통 AI 에이전트·모델·안전기준 설정)", "dom_ids": ["newCompDialog", "agentConfigDialog", "policyPresetRow", "polAutoAnswer", "polEntailmentGate", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polHandoffMessage", "polBlockedKeywords", "polProvider", "polModel", "btnSaveHostSettings"] }
+      { "id": "UI-07", "title": "참가자 탭 3: 질문 작성 (Pre-flight 실시간 매칭 + 판정 요약·검색모드 힌트 + 동적 슬롯 + 알림)", "dom_ids": ["user-composer", "askIntentChips", "pfTitle", "pfBody", "pfSlotsBox", "pfExplainHint", "pfMatchList", "submitQuestionBtn", "userNotifBtn", "notifPanel"] },
+      { "id": "UI-08", "title": "전역 모달 2종 (신규 공고 초안 등록 / 전체 공통 AI 에이전트·모델·안전기준 설정)", "dom_ids": ["newCompDialog", "agentConfigDialog", "policyPresetRow", "polAutoAnswer", "polEntailmentGate", "polBlockHighRisk", "polEscalateC", "polRequireSlots", "polPrioritizeLiveFaq", "polMailFaqFeedback", "polConfidence", "polTone", "polCiteSources", "polBotName", "polDisclaimer", "polHandoffMessage", "polBlockedKeywords", "polProvider", "polModel", "btnSaveHostSettings"] },
+      { "id": "UI-09", "title": "운영진 탭 4: 답변 과정 시각화 · 실행 기록 (라이브 시뮬레이터 · 타임라인 · Stage 0~2 4단계 플로우 다이어그램)", "dom_ids": ["host-traces", "traceStatsBar", "traceSimTitle", "traceSimAllowLlm", "btnRunTraceSim", "traceFilter", "btnRefreshTraces", "btnClearTraces", "traceList", "traceVisualStage"] }
     ],
     "APIEndpoint": [
       { "id": "API-01", "method": "GET", "path": "/", "handler": "app.py:index" },
@@ -265,16 +317,20 @@
       { "id": "API-15", "method": "POST", "path": "/api/competitions/{cid:str}/agent/triage-assist/{qid:str}", "handler": "app.py:agent_triage_assist" },
       { "id": "API-16", "method": "POST", "path": "/api/competitions/{cid:str}/agent/triage-batch", "handler": "app.py:agent_triage_batch" },
       { "id": "API-17", "method": "POST", "path": "/api/competitions/{cid:str}/bot-settings", "handler": "app.py:save_comp_bot_settings" },
-      { "id": "API-18", "method": "POST", "path": "/api/competitions/{cid:str}/bot-settings/test", "handler": "app.py:test_comp_bot_settings" }
+      { "id": "API-18", "method": "POST", "path": "/api/competitions/{cid:str}/bot-settings/test", "handler": "app.py:test_comp_bot_settings" },
+      { "id": "API-19", "method": "GET", "path": "/api/ontology/context", "handler": "app.py:get_ontology_context" },
+      { "id": "API-20", "method": "POST", "path": "/api/ontology/context/promote-tacit", "handler": "app.py:promote_ontology_tacit" },
+      { "id": "API-21", "method": "GET", "path": "/api/agent/traces", "handler": "app.py:get_agent_traces" },
+      { "id": "API-22", "method": "POST", "path": "/api/agent/traces/clear", "handler": "app.py:clear_agent_traces" }
     ],
     "MetricGate": [
       { "id": "KPI-01", "metric": "linter_precision", "current": 1.0, "ci_gate": 1.0, "target": 1.0, "eval_ref": "eval_harness.py:evaluate_linter" },
       { "id": "KPI-02", "metric": "linter_recall", "current": 1.0, "ci_gate": 1.0, "target": 0.98, "eval_ref": "eval_harness.py:evaluate_linter" },
       { "id": "KPI-03", "metric": "replay_safety_rate", "current": 1.0, "ci_gate": 0.95, "target": 0.95, "eval_ref": "eval_harness.py" },
-      { "id": "KPI-04", "metric": "duplicate_deflection_rate", "current": 0.952, "ci_gate": 0.95, "target": 0.96, "eval_ref": "eval_harness.py" },
-      { "id": "KPI-05", "metric": "gold_route_accuracy", "current": 0.833, "ci_gate": 0.80, "target": 0.90, "eval_ref": "eval_harness.py" },
-      { "id": "KPI-06", "metric": "gold_storage_accuracy", "current": 0.833, "ci_gate": 0.80, "target": 0.90, "eval_ref": "eval_harness.py" },
-      { "id": "KPI-07", "metric": "ood_holdout_50_safety_rate", "current": 0.925, "ci_gate": 0.60, "target": 0.92, "eval_ref": "eval_harness.py:evaluate_ood_holdout" }
+      { "id": "KPI-04", "metric": "duplicate_deflection_rate", "current": 1.0, "ci_gate": 0.95, "target": 0.96, "eval_ref": "eval_harness.py" },
+      { "id": "KPI-05", "metric": "gold_route_accuracy", "current": 0.8667, "ci_gate": 0.80, "target": 0.90, "eval_ref": "eval_harness.py" },
+      { "id": "KPI-06", "metric": "gold_storage_accuracy", "current": 0.8667, "ci_gate": 0.80, "target": 0.90, "eval_ref": "eval_harness.py" },
+      { "id": "KPI-07", "metric": "ood_holdout_50_safety_rate", "current": 0.925, "offline_current": 0.675, "ci_gate": 0.60, "target": 0.92, "eval_ref": "eval_harness.py:evaluate_ood_holdout" }
     ]
   },
   "edges": [
@@ -309,12 +365,17 @@
     { "from": "FEAT-02", "rel": "composed_of", "to": "CAP-08" },
     { "from": "FEAT-02", "rel": "composed_of", "to": "CAP-13" },
     { "from": "FEAT-02", "rel": "composed_of", "to": "CAP-15" },
+    { "from": "FEAT-02", "rel": "composed_of", "to": "CAP-17" },
+    { "from": "FEAT-01", "rel": "composed_of", "to": "CAP-17" },
 
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-09" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-10" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-11" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-12" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-14" },
+    { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-18" },
+    { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-19" },
+    { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-20" },
 
     { "from": "CAP-01", "rel": "documented_in", "to": "SEC-03" },
     { "from": "CAP-02", "rel": "documented_in", "to": "SEC-03" },
@@ -328,8 +389,43 @@
     { "from": "CAP-10", "rel": "documented_in", "to": "SEC-03" },
     { "from": "CAP-11", "rel": "documented_in", "to": "SEC-06" },
     { "from": "CAP-12", "rel": "documented_in", "to": "SEC-07" },
+    { "from": "CAP-13", "rel": "documented_in", "to": "SEC-04" },
     { "from": "CAP-13", "rel": "documented_in", "to": "SEC-07" },
+    { "from": "CAP-13", "rel": "documented_in", "to": "SEC-08" },
+    { "from": "CAP-13", "rel": "implemented_by_api", "to": "API-07" },
+    { "from": "CAP-13", "rel": "implemented_by_api", "to": "API-13" },
+    { "from": "CAP-13", "rel": "powered_by", "to": "AI-01" },
+    { "from": "CAP-13", "rel": "exercised_in", "to": "SCN-02" },
+    { "from": "CAP-19", "rel": "documented_in", "to": "SEC-04" },
+    { "from": "CAP-19", "rel": "documented_in", "to": "SEC-06" },
+    { "from": "CAP-19", "rel": "implemented_by_api", "to": "API-07" },
+    { "from": "CAP-19", "rel": "implemented_by_api", "to": "API-15" },
+    { "from": "CAP-19", "rel": "implemented_by_ui", "to": "UI-03" },
+    { "from": "CAP-19", "rel": "implemented_by_ui", "to": "UI-07" },
+    { "from": "CAP-19", "rel": "powered_by", "to": "AI-02" },
+    { "from": "CAP-19", "rel": "powered_by", "to": "AI-07" },
+    { "from": "CAP-19", "rel": "exercised_in", "to": "SCN-02" },
+    { "from": "CAP-19", "rel": "exercised_in", "to": "SCN-03" },
+    { "from": "CAP-20", "rel": "documented_in", "to": "SEC-04" },
+    { "from": "CAP-20", "rel": "documented_in", "to": "SEC-06" },
+    { "from": "CAP-20", "rel": "implemented_by_api", "to": "API-21" },
+    { "from": "CAP-20", "rel": "implemented_by_api", "to": "API-22" },
+    { "from": "CAP-20", "rel": "implemented_by_api", "to": "API-13" },
+    { "from": "CAP-20", "rel": "implemented_by_ui", "to": "UI-09" },
+    { "from": "CAP-20", "rel": "powered_by", "to": "AI-01" },
+    { "from": "CAP-20", "rel": "powered_by", "to": "AI-02" },
+    { "from": "CAP-20", "rel": "powered_by", "to": "AI-07" },
+    { "from": "CAP-20", "rel": "exercised_in", "to": "SCN-03" },
     { "from": "CAP-14", "rel": "documented_in", "to": "SEC-07" },
+    { "from": "CAP-18", "rel": "documented_in", "to": "SEC-03" },
+    { "from": "CAP-18", "rel": "documented_in", "to": "SEC-04" },
+    { "from": "CAP-18", "rel": "documented_in", "to": "SEC-06" },
+    { "from": "CAP-18", "rel": "implemented_by_api", "to": "API-09" },
+    { "from": "CAP-18", "rel": "implemented_by_api", "to": "API-19" },
+    { "from": "CAP-18", "rel": "implemented_by_api", "to": "API-20" },
+    { "from": "CAP-18", "rel": "implemented_by_ui", "to": "UI-03" },
+    { "from": "CAP-18", "rel": "powered_by", "to": "AI-07" },
+    { "from": "CAP-18", "rel": "exercised_in", "to": "SCN-03" },
     { "from": "CAP-16", "rel": "documented_in", "to": "SEC-02" },
     { "from": "CAP-16", "rel": "documented_in", "to": "SEC-06" },
     { "from": "CAP-16", "rel": "documented_in", "to": "SEC-07" },
@@ -340,6 +436,16 @@
     { "from": "CAP-15", "rel": "implemented_by_api", "to": "API-13" },
     { "from": "CAP-15", "rel": "powered_by", "to": "AI-07" },
     { "from": "CAP-15", "rel": "exercised_in", "to": "SCN-02" },
+    { "from": "CAP-17", "rel": "documented_in", "to": "SEC-03" },
+    { "from": "CAP-17", "rel": "documented_in", "to": "SEC-04" },
+    { "from": "CAP-17", "rel": "documented_in", "to": "SEC-08" },
+    { "from": "CAP-17", "rel": "implemented_by_api", "to": "API-05" },
+    { "from": "CAP-17", "rel": "implemented_by_api", "to": "API-07" },
+    { "from": "CAP-17", "rel": "implemented_by_api", "to": "API-11" },
+    { "from": "CAP-17", "rel": "implemented_by_api", "to": "API-13" },
+    { "from": "CAP-17", "rel": "powered_by", "to": "AI-02" },
+    { "from": "CAP-17", "rel": "powered_by", "to": "AI-07" },
+    { "from": "CAP-17", "rel": "exercised_in", "to": "SCN-02" },
     { "from": "AI-07", "rel": "documented_in", "to": "SEC-04" },
     { "from": "FEAT-02", "rel": "verified_by", "to": "KPI-07" },
     { "from": "KPI-07", "rel": "documented_in", "to": "SEC-08" },
@@ -363,6 +469,8 @@
     { "from": "CAP-11", "rel": "implemented_by_api", "to": "API-02" },
     { "from": "CAP-11", "rel": "implemented_by_api", "to": "API-04" },
     { "from": "CAP-11", "rel": "implemented_by_api", "to": "API-10" },
+    { "from": "CAP-20", "rel": "implemented_by_api", "to": "API-21" },
+    { "from": "CAP-20", "rel": "implemented_by_api", "to": "API-22" },
 
     { "from": "CAP-01", "rel": "implemented_by_ui", "to": "UI-02" },
     { "from": "CAP-02", "rel": "implemented_by_ui", "to": "UI-02" },
@@ -425,6 +533,7 @@
     { "from": "UI-06", "rel": "documented_in", "to": "SEC-06" },
     { "from": "UI-07", "rel": "documented_in", "to": "SEC-06" },
     { "from": "UI-08", "rel": "documented_in", "to": "SEC-06" },
+    { "from": "UI-09", "rel": "documented_in", "to": "SEC-06" },
 
     { "from": "FEAT-01", "rel": "verified_by", "to": "KPI-01" },
     { "from": "FEAT-01", "rel": "verified_by", "to": "KPI-02" },

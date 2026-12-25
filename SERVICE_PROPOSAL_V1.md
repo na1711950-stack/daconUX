@@ -142,8 +142,8 @@
   - 운영진 검토 큐에서 선택한 대기 문의(`qid`) 또는 일괄 트리아지 요청(`/agent/triage-batch`)
   - 운영진 수정 답변 텍스트(`reply_text`), 동기화 옵션(`sync_faq`, `apply_patch`, `mail_handoff_note`), 수정 대상 섹션 및 추가 문구(`patch_section`, `patch_addition`)
 - **처리 (Process)**:
-  1. **코파일럿 초안·선례 지원(`run_host_triage_assist` / `run_host_batch_triage`)**: 대기 문의(`A/B`·`C`·`D1`·`D2`)의 질문 의도(자격·팀병합·증강·구글폼·인증서 등)와 공고 내 일치 문단(`_best_matching_excerpt`)을 분석해 **타인 호칭·빈 괄호를 제거한 구체적 한국어 답변 초안**과 자연스러운 `Rule Patch` 문구를 자동 생성합니다(일괄 실행 시 A/B는 자동 답변, C/D는 초안 준비).
-  2. **1-Click 승인 및 동시 동기화(`approve_triage`)**: 운영진이 최종 승인 시 ① 질문 스레드에 `[운영진 공식 확정]` 배지 답변 게시 ② 상단 `실시간 FAQ` 카드 추가(메일 개별 회신 시 익명 요약 동시 기록 옵션 포함) ③ 원공고 해당 섹션에 패치 문구 append 및 `rule_updates` 이력 기록 ④ 대회 TF-IDF 인덱스 즉시 재구축(`_rebuild_comp_index`) ⑤ 참가자 알림 발송.
+  1. **코파일럿 초안·선례 지원(`run_host_triage_assist` / `run_host_batch_triage`)**: 운영진 검토 화면에서 대기 문의 선택 시 **운영 AI 에이전트(`AgentRuntime`)가 자동 실행**되어 공고 원문·기존 댓글·타 대회 선례·Domain Context DB를 종합한 **구조화 JSON(`draft_reply`, `patch_section`, `patch_addition`, `storage_reason`)**을 생성합니다(운영진 수동 편집 보호, LLM 미사용 환경에서는 결정적 근거 초안으로 폴백).
+  2. **1-Click 승인 및 Living Context DB 자동 진화(`approve_triage` + `_evolve_domain_context_from_approval`)**: 운영진이 최종 승인 시 ① 질문 스레드에 `[운영진 공식 확정]` 배지 답변 게시 ② 상단 `실시간 FAQ` 카드 추가(메일 개별 회신 시 익명 요약 동시 기록 옵션 포함) ③ 원공고 해당 섹션에 패치 문구 append 및 `rule_updates` 이력 기록 ④ 대회 TF-IDF 인덱스 즉시 재구축(`_rebuild_comp_index`) ⑤ **Living Context DB 자동 진화**: 해당 `(대회, 개념)`의 공고 누락(`RuleGap`)을 즉시 해제해 `ExplicitRule`로 자동 승격하고, **2개 이상 대회에서 동일 개념이 운영진 확인되면 전 대회 공통 암묵지(`TacitKnowledge`) 승격 후보로 자동 제안**(`GET /api/ontology/context`, `POST /api/ontology/context/promote-tacit`) ⑥ 참가자 알림 발송.
 - **결과 (Output)**:
   - 공식 확정 답변 스레드, 갱신된 Living 공고(조항별 업데이트 이력 포함) 및 실시간 FAQ 목록
   - 재색인 완료로 인해 **이후 동일·유사 질문 유입 시 즉시 Pre-flight 차단 또는 AI 자동답변으로 전환**
@@ -160,15 +160,15 @@
 |---|---|---|---|
 | **공고 감사** | 수치·날짜·IP 충돌 5종 + 누락 6종 정규식 교차검증 | 규칙 외 애매한 문맥·잠재 Q&A 2~3건 JSON 발굴 | 운영진이 A/B/직접입력으로 최종 승인 |
 | **참가자 Q&A** | 5-Way 라우팅 + 고위험 키워드 차단 + 저장정책 결정 | `A/B`에 한해 인용 근거 기반 자연어 응답 합성 (`temperature=0.2`) | `C/D1/D2`는 답변 보류 + 운영진 안내 문구만 생성 |
-| **운영진 트리아지** | 동대회/타대회 선례 검색 + Patch Diff 위치 자동 매핑 | 운영진 검토용 정중한 답변 초안 작성(`[운영진 확인 필요]` 태깅) | 운영진 1-Click 최종 승인 후 공고/FAQ 반영 |
+| **운영진 트리아지** | 동대회/타대회 선례 검색 + Patch Diff 위치 자동 매핑 | 대기 문의 열람 시 운영 AI 에이전트 자동 호출 → 구체적 답변 초안 + 공고 추가 문구·섹션 JSON 생성 | 운영진 수동 수정 보호 + 1-Click 승인 후 공고/FAQ 반영 |
 
 ### 4.2 활용할 정보·도구 및 Pluggable 엔진 아키텍처
 - **활용 정보 (Knowledge Base)**:
   - Dacon.io 공고 296개(메타+7개 섹션+수정시각), 토크보드 35개(849건 **전체 본문·댓글 원문 복구 완료**), Daker.ai 해커톤 25개(596건) → 서비스 내 **84개 실대회 인스턴스** 탑재(Dacon 59개 + Daker 25개).
-  - 자연어 공고·Q&A·운영진 수정 기록에서 추출한 **Domain Context DB**(`ontology/domain_context_ontology.json`: 23개 도메인 개념 · 명시 규칙 973건 · 공고 누락 278건 · 10대 암묵지 · 사람 검수/수정 65건)를 실시간 참조.
+  - 자연어 공고·Q&A·운영진 수정 기록에서 추출한 **Living Domain Context DB**(`ontology/domain_context_ontology.json`: 23개 도메인 개념 · 명시 규칙 973건 · 공고 누락 278건 · 10대 암묵지 · 사람 검수/수정 65건)를 실시간 참조하며, **운영진 답변 승인(`approve_triage`) 시 `RuleGap → ExplicitRule` 자동 승격 및 ≥2대회 교차 암묵지 후보 제안으로 스스로 진화**(`GET /api/ontology/context`, `POST /api/ontology/context/promote-tacit`).
   - 운영 중 승인된 `live_faqs`와 `rule_updates`를 실시간 재색인하여 최신 규정 반영.
 - **내부 에이전트 도구 파이프라인 (2단계 역할 분리 설계 — OOD 50건 통제 실험 기반)**:
-  1. `rag_search`: 공고 청크 + 기답변/FAQ + 타대회 선례 3단 검색 + Domain Context DB 구조화 규칙/누락(`RuleGap`) 조회
+  1. `rag_search` (**근거 랭킹 ↔ 안전 게이트 분리형 하이브리드 검색, `CAP-13`**): 공고 청크 + 기답변/FAQ + 타대회 선례 검색에 **로컬 `bge-m3` Dense Embedding + TF-IDF 하이브리드 랭킹**(디스크 해시 캐시·Ollama 미가동 시 TF-IDF 무중단 폴백)을 결합해 어휘가 다른 한국어 패러프레이즈 질문의 근거 탐색 재현율을 대폭 개선(패러프레이즈 Top-1 관련 근거 탐색률 `50.0% → 83.3%`, 전체 탐색률 `83.3% → 100.0%`). 동시에 OOD-50 4-Arm 통제 실험에서 확인된 *"Dense 점수를 게이트 판정에 직접 합산 시 주제만 비슷한 예외 질문이 통과해 안전율 급락(`65.0% → 37.5%`)"* 현상을 원천 차단하기 위해 **`G3`/`G4` 안전 게이트는 어휘 일치 기준(`lexical_score` + 고신뢰 패러프레이즈 제한 보정)으로 분리 유지**하고, Domain Context DB 구조화 규칙/누락(`RuleGap`)을 함께 조회합니다.
   2. `safety_router` (**Stage 1a — Default-to-Human 결정적 가드**): 5-Way 분류, 일반 제목·본문 부족 오매칭 가드(`SAFE_GUARD`), `CON-CODE-REPRO` 오탐 방지 및 이미 실시간 FAQ로 해결된 반복 질의(`faq_resolved_repeat`)·Context DB 명시규칙(`ExplicitRule`) 우선 반영, 낮은 유사도(<0.28/0.36) 건의 기본 운영진 이관(Default-to-Human), 저장 기준(`none`/`faq`/`announcement_and_faq`) 부여
   3. `entailment_gate` (**Stage 1b — 이진 LLM 함의 검증기**): `A/B` 자동응답 후보에 한해 Context DB + 공고 원문이 질문 조건을 **직접 명시하는지(`entailed: true/false`)만 이진 판별** (미관측 19개 대회 OOD Hold-out 50건에서 안전율 `60.0% → 92.5%`, 이진 정확도 `52.0% → 76.0%`, McNemar `p = 0.0075` 입증; 8B LLM의 5-Way 과잉 분류 역효과를 막기 위해 서브라우팅은 결정적 엔진+HITL에 위임)
   4. `rule_linter` & `semantic_audit`: 구조화 교차검사 + LLM 심층 문맥 감사
@@ -183,10 +183,12 @@
    - 모든 트리아지 임계값·게이트 순서·오픈 게이트·CI 회귀 기준을 단일 잠금 정책 파일([policy/triage_policy_v1.json](file:///C:/Users/lynn3/Desktop/dacon/policy/triage_policy_v1.json), `policy_id: dacon-triage-v1-20261225`)로 분리하고, 런타임(`qa_engine.py`, `agent_runtime.py`, `app.py`)과 평가 하네스(`eval_harness.py`)가 **동일 파일과 SHA-256 지문**을 공유합니다.
    - 질문 판정은 종합 점수 합산이 아닌 **5단계 비보상형 게이트(`G1` 모순·개별조치 → `G2` 금칙·고위험·모호제목 → `G3` 공고 누락 `RuleGap` → `G4` 근거 임계값 → `G5` 이진 LLM 함의 검증)**를 순차 적용하며, 선행 게이트 실패 시 후행 높은 유사도로 덮지 못합니다.
    - 모든 게이트·린트 이슈·인용 근거에 결정적 `Evidence ID`(`EVD-G1~G5-*`, `EVD-LINT-*`, `EVD-CIT-*`)와 반대 근거(`counter_evidence`)를 부여해 동일 입력+정책 재실행 시 재현성을 보장합니다.
-2. **UI 투명성 (실시간 확인)**:
-   - 모든 AI 응답 상단에 **인용한 공고 섹션·기답변 출처**를 명시하고, 하단에 운영진 지정 면책 문구 표시.
-   - 게시판 내 신뢰도 배지를 **🟢 공식 확정 / 🔵 AI 봇 자동 답변 / ⚪ 참가자 의견**으로 시각 분리.
-   - API 응답에 `policy_provenance`(`policy_id`, `policy_sha256`), `decision_gates`, `blocking_gate`, `decision_state`, `agent.steps`, `citations`, `provider/model`, `latency_ms` 포함.
+2. **UI 투명성 · 판단 근거 가시화 (`CAP-19`, 실시간 확인)**:
+   - **운영진 트리아지 상시 설명 카드(`#tdExplainCard`)**: 질문과 답변 입력란 사이에 `5단계 게이트(G1~G5) 통과·차단 스트립`, 차단 사유·반증(`counter_evidence`), 감지된 Domain Context DB 개념·`RuleGap`·`ExplicitRule`·참고 암묵지(`TK-*`), 검색 모드(`bge-m3 의미+어휘 하이브리드` vs `어휘 검색`), 정책 SHA-256 지문 및 `Evidence ID`를 접지 않고 상시 노출.
+   - **참가자 Pre-flight 투명성 힌트(`#pfExplainHint`)**: 질문 작성 중 검색 모드와 게이트 판정 요약(자동답변 가능 사유 또는 보류 사유), 근거별 의미 유사도(%)를 실시간 표시.
+   - **운영진 답변 과정 시각화 · 영속 실행 기록 (`CAP-20`, `UI-09`)**: 질문 등록·AI 질문·운영진 초안·일괄 트리아지·드라이런 실행 시마다 `Stage 0(어휘 vs bge-m3 의미 점수 막대 비교 & 온톨로지 개념)` → `Stage 1a(G1~G4 게이트 체인)` → `Stage 1b(G5 이진 LLM 함의)` → `Stage 2(최종 액션·답변·저장 정책)` 전 과정을 `data/pipeline_traces.jsonl`에 자동 기록하고, 운영진 탭 4(`#host-traces`)에서 타임라인·게이트별 차단 통계·라이브 시뮬레이터로 즉시 추적.
+   - 모든 AI 응답 상단에 **인용한 공고 섹션·기답변 출처**를 명시하고, 게시판 내 신뢰도 배지를 **🟢 공식 확정 / 🔵 AI 봇 자동 답변 / ⚪ 참가자 의견**으로 시각 분리.
+   - API 응답에 `retrieval_mode`, `policy_provenance`(`policy_id`, `policy_sha256`), `decision_gates`, `blocking_gate`, `decision_state`, `agent.steps`, `citations`, `provider/model`, `latency_ms` 포함.
 3. **오프라인 정량 평가 하네스 (`eval_harness.py`)**:
    - Linter Gold 12건 + Dacon 296개 공고 전수 검사(치명 모순 24건), 감사 Gold 30건 5-Way/저장정책 평가, 리플레이 687건(3전략 비교), 미관측 19개 대회 OOD Hold-out 50건 및 `--gate` CI 회귀 게이트 자동 검증. 리포트에 `policy_sha256`와 평가셋 `dataset_sha256`를 자동 기록하며 `sync_check.py`가 정책 파일 드리프트를 자동 차단합니다.
 
@@ -223,17 +225,18 @@
 2. **실제 Dacon.io 디자인 시스템 정렬**: 네이비 히어로 배너, 언더라인 탭 네비게이션, 좌측 섹션 레일, 깔끔한 토크보드 리스트, 신뢰도 배지 컬러 체계를 준수해 실서비스 즉시 통합 가능한 UI 구현.
 3. **진단 우선(Diagnostics First) & 모바일 접근성**: 운영진 화면은 진단/액션을 좌측·상단에 우선 배치하고, 모바일 반응형 레이아웃(`760px` 브레이크포인트) 및 웹 접근성(`skip-link`, `role="tablist"`, `aria-pressed`, `aria-live`) 반영.
 
-### 6.2 화면 구조 및 주요 상호작용 (구현 완료 6개 핵심 뷰 + 2개 모달)
+### 6.2 화면 구조 및 주요 상호작용 (구현 완료 7개 핵심 뷰 + 2개 모달)
 
 | 영역 | 화면 ID | 화면명 | 핵심 정보 구성 | 주요 상호작용 |
 |---|---|---|---|---|
 | **공통 헤더** | `UI-01` | 상단 통합 내비게이션 | 브랜드, `운영진/참가자 모드` 전환, 플랫폼 필터(Dacon/Daker/전체), 84개 대회 셀렉터(운영진 직접답변 비중이 높은 실대회 기본 선택), **URL 쿼리 라우팅(`?mode=&tab=&comp=&qid=`)**, `공통 AI 설정` 버튼 | 페르소나/탭/대회/문의 딥링크 공유·즉시 이동, **전체 공통 AI 설정 모달 호출**, `+ 새 공고`, `원본 공고 ↗`, `초기화` |
 | **운영진 탭 1** | `UI-02` | 공고 모순·누락 점검 | 좌: 건전성 점수·치명 충돌(DB 필드 출처 배지)·경고 카드(누락 문구 삽입·전/후 Diff)·AI 감사 / 우: ① DB 설정 6종 + ② 공고 본문 6섹션 | 실시간 재검사(커스텀 사전 점검 규칙 포함), 3-Way(A/B/직접입력) 충돌 해소, 빈출 누락 단건·일괄 패치 |
-| **운영진 탭 2** | `UI-03` | 문의 검토·답변 | 좌(모바일 목록 전환): 접수된 문의 목록(필터·일괄 트리아지) / 우(모바일 상세 전환): **질문+운영진 답변 통합 카드** · 3택 1 저장 위치 결정 및 자연스러운 공고 문구 직접 수정 · 접이식 AI 참고 근거 | `[대기 문의 일괄 분류·답변]`, `[AI 초안 다듬기]`, 모바일 목록↔상세 마스터-디테일 전환, 공고 문구 직접 편집 후 `답변 등록하기` |
+| **운영진 탭 2** | `UI-03` | 문의 검토·답변 | 좌(모바일 목록 전환): 접수된 문의 목록(필터·일괄 트리아지) / 우(모바일 상세 전환): **질문 + 상시 AI 판단근거·온톨로지·5단계 게이트(`G1~G5`) 카드(`#tdExplainCard`) + 운영진 답변 통합 카드** · 3택 1 저장 위치 결정 및 자연스러운 공고 문구 직접 수정 · 접이식 AI 참고 근거 + **Living Context DB 자동 학습·암묵지 승격 카드** | `[대기 문의 일괄 분류·답변]`, `[AI 초안 다듬기]`(실시간 판단 근거 갱신), 모바일 목록↔상세 전환, `답변 등록하기` 시 `RuleGap→ExplicitRule` 실시간 승격 및 `[전 대회 암묵지로 승격]` |
 | **운영진 탭 3** | `UI-04` | **이 대회 봇 맞춤 · 규칙** | 좌: 선택 대회 전용 자동답변/참고자료/금칙어/전환멘트 + **운영진 규칙 3종(표현연결/예외지정/사전점검)** / 우: 이 대회 전용 모범답변 + **1줄 미리 테스트** | 대회 간 설정 격리(`comp["bot_settings"]`), 선택적 전체 승격, 저장 전 드라이런 검증 |
+| **운영진 탭 4** | `UI-09` | **답변 과정 · 실행 기록** | 상단: 게이트별 차단 KPI·라이브 시뮬레이터(4대 프리셋) / 좌: 영속 실행 기록 타임라인(`data/pipeline_traces.jsonl`) / 우: **Stage 0(어휘 vs bge-m3 의미 막대) → Stage 1a(G1~G4) → Stage 1b(G5) → Stage 2(답변·저장정책) 4단계 플로우 시각화** | 실시간 시뮬레이션 실행, 대회별/결과별 기록 필터링, 기록별 단계 추적 및 초기화(`/api/agent/traces`) |
 | **참가자 탭 1** | `UI-05` | 대회안내·실시간 FAQ | 네이비 히어로, 참여 상태 배너, 4대 스펙 카드, 좌측 섹션 레일, 상단 실시간 FAQ, Living 공고 본문 | 참여 상태 시뮬레이터(`참가 중`/`예선 미진출`/`본선 평가`), 섹션 레일 탐색, 업데이트 이력 확인 |
 | **참가자 탭 2** | `UI-06` | 토크·Q&A 게시판 | 필터 탭(전체/공식확정/AI답변/답변대기), 출처 배지 범례, 게시글·답글 스레드 | 상태별 필터링, 공식 확정 vs AI 봇 vs 참가자 의견 시각 구분, 알림 클릭 시 해당 글 바로 이동 |
-| **참가자 탭 3** | `UI-07` | 질문 작성 (Pre-flight) | 좌: 예시 질문 칩, 제목/본문, 동적 필수 슬롯, 등록 버튼 / 우: 실시간 매칭 공고·기답변 패널 | 입력 중 실시간 RAG 근거 노출, `D1` 감지 시 슬롯 자동 확장, 등록 후 비동기 AI 응답 폴링 & `🔔 알림` |
+| **참가자 탭 3** | `UI-07` | 질문 작성 (Pre-flight) | 좌: 예시 질문 칩, 제목/본문, 동적 필수 슬롯, 등록 버튼 / 우: **판정 요약·검색모드 힌트(`#pfExplainHint`)** + 실시간 매칭 공고·기답변 패널(`bge-m3` 의미 유사도 병기) | 입력 중 실시간 하이브리드 RAG 근거 및 게이트 보류·통과 사유 노출, `D1` 감지 시 슬롯 자동 확장, 등록 후 비동기 AI 응답 폴링 & `🔔 알림` |
 | **모달 2종** | `UI-08` | **공통 AI 설정** / 신규 공고 모달 | `agentConfigDialog`(LLM 모델·1,445건 3대 프리셋·이진 함의 검증·예외/해석 자동답변 허용 여부 및 고정 안전 기준), `newCompDialog`(초안 등록) | 대회 선택과 무관한 전역 AI 엔진·기본 정책 설정(제출 오류·팀 병합·모순은 항상 사람 확인) 및 신규 공고 초안 검증 |
 
 ---
@@ -247,8 +250,8 @@
 |---|---|---|---|
 | **Phase 1: 데이터 수집·문제 실증** | 완료 (2026.12) | Dacon(296공고·35보드) 및 Daker(25해커톤·2,367팀·2,999커뮤니티) 크롤링, 1,445건 정량 분석, 후보 비교 및 타겟 확정 | **완료** (`REPORT.md`, `STRATEGY_REPORT.md`) |
 | **Phase 2: 핵심 MVP & 웹 서비스 구현** | 완료 (2026.12) | Starlette 기반 18개 REST API(`app.py`), Linter·5-Way RAG·Living Diff·대회별 맞춤/사용자 규칙 엔진(`qa_engine.py`), Pluggable LLM 런타임(`agent_runtime.py`), Dacon.io 정렬 양면 웹 UI(`static/index.html`), Docker/Render 클라우드 배포 구성, 16개 E2E 테스트(`test_app.py`) | **완료** (테스트 100% 통과) |
-| **Phase 3: 정량 평가 하네스 · OOD 검증 · 비보상형 게이트 & 정책 잠금** | 완료 (2026.12) | Dev Gold 30건·Linter 12건·687건 시간순 리플레이 + **미관측 19개 대회 OOD Blind Hold-out 50건** 평가(`eval_harness.py`), Domain Context DB 추출, 2단계 역할 분리(Default-to-Human + 이진 LLM Entailment Gate), **잠긴 정책 파일(`policy/triage_policy_v1.json`) · SHA-256 지문 · 5단계 비보상형 게이트 & Evidence ID(`CAP-17`)** 반영 | **완료** (`EVAL_REPORT.md`, `DOMAIN_ONTOLOGY_REPORT.md`) |
-| **Phase 4: 본선 고도화 & 실서비스 연동** | 2027.01 ~ | ① SQLite/PostgreSQL 영속 저장소 전환 ② 한국어 Dense Embedding(`bge-m3` 등) 도입으로 OOD 자동응답 재현율(Recall) 개선 ③ Dacon/Daker 실제 인증·Webhook·Slack/SMTP 알림 연동 ④ 첨부 PDF/이미지 파싱·KPI 리포트 ⑤ **개선안 B(`CAP-16`): AI-Native 참가자용 공고+Q&A 확정 규칙 통합 복사/내보내기** (참가자 AI 활용 가설 검증 후 구체화) | **예정** (온톨로지 `planned` 관리) |
+| **Phase 3: 정량 평가 하네스 · OOD 검증 · Living Context DB · `bge-m3` 하이브리드 · UI Explainability** | 완료 (2026.12) | Dev Gold 30건·Linter 12건·687건 시간순 리플레이 + **미관측 19개 대회 OOD Blind Hold-out 50건** 평가(`eval_harness.py`), **Living Context DB 자동 진화 루프(`CAP-18`)**, **로컬 `bge-m3` 하이브리드 근거 랭킹·게이트 분리(`CAP-13`)**, **잠긴 정책 파일(`policy/triage_policy_v1.json`) · SHA-256 지문 · 5단계 비보상형 게이트 & Evidence ID(`CAP-17`)**, **운영진·참가자 UI 판단 근거 가시화 카드(`CAP-19`)** 반영 | **완료** (`EVAL_REPORT.md`, `DOMAIN_ONTOLOGY_REPORT.md`) |
+| **Phase 4: 본선 고도화 & 실서비스 연동** | 2027.01 ~ | ① SQLite/PostgreSQL 영속 저장소 전환(`CAP-12`) ② Dacon/Daker 실제 인증·Webhook·Slack/SMTP 알림 연동(`CAP-14`) ③ 첨부 PDF/이미지 파싱·Cross-Encoder Reranker·KPI 리포트 ④ **개선안 B(`CAP-16`): AI-Native 참가자용 공고+Q&A 확정 규칙 통합 복사/내보내기** (참가자 AI 활용 가설 검증 후 구체화) | **예정** (온톨로지 `planned` 관리) |
 
 ### 7.2 실제 데이터 vs 예시 데이터·시뮬레이션 활용 구분
 
@@ -274,7 +277,7 @@
 | `KPI-04` | **중복 질문 사전 차단률 (Deflection)** | 동일 대회 중복 질문 유입 | **100.0%** (6/6건) | ≥ 95.0% | ≥ 96.0% |
 | `KPI-05` | **5-Way 라우팅 정확도 (Dev Gold 30건)** | 단일 큐 수동 분류 | **86.7%** (26/30건) | ≥ 80.0% | ≥ 90.0% |
 | `KPI-06` | **저장 위치 정책 정확도 (Dev Gold 30건)** | 답변 후 공고/FAQ 미반영 65건 | **86.7%** (26/30건) | ≥ 80.0% | ≥ 90.0% |
-| `KPI-07` | **미관측 OOD Hold-out 안전율 (19대회 50건)** | 기존 Baseline **60.0%** (오답 16/40) | **92.5%** (LLM Entailment · 오프라인 **65.0%**) | ≥ 60.0% (오프라인) | ≥ 92.0% |
+| `KPI-07` | **미관측 OOD Hold-out 안전율 (19대회 50건)** | 기존 Baseline **60.0%** (오답 16/40) | **92.5%** (LLM Entailment · 오프라인 **67.5%**) | ≥ 60.0% (오프라인) | ≥ 92.0% |
 
 - **정성·운영 기대 효과**:
   - **참가자**: 공고 기반 질문(`A/B`) 대기시간을 기존 p90 **68.4시간(중앙값 2.4시간)** → **수 초 이내(검색 평균 6.28ms + 비동기 LLM 합성)**로 단축.
@@ -286,7 +289,7 @@
 | 제약 / 리스크 | 발생 원인 | 현재 구현된 대응 방안 | 차기 고도화 계획 (Phase 4) |
 |---|---|---|---|
 | **1. LLM 할루시네이션·규정 오답 위험** | 공고에 없는 자격 예외·개별 조치에 LLM이 추측 답변할 가능성 | `C/D1/D2` 및 고위험 키워드 결정적 차단 + 이진 LLM 함의 검증(`AI-07`) + `strict` 안전모드 + `grounded` 무추측 폴백 | 2차 Claim-to-Citation Verifier 추가 |
-| **2. 경계 케이스 오분류 (Gold 4/30건)** | 키워드 중첩 시 `A/B`와 `D2a/D2b` 경계 혼동 | CI 회귀 게이트(`--gate`)로 80% 하한선 고정 및 오분류 리스트 자동 리포팅 | 한국어 임베딩(`bge-m3`) + 소형 LLM 하이브리드 라우터 적용 |
+| **2. 경계 케이스 오분류 (Gold 4/30건)** | 키워드 중첩 시 `A/B`와 `D2a/D2b` 경계 혼동 | CI 회귀 게이트(`--gate`)로 80% 하한선 고정 + `bge-m3` 하이브리드 근거 랭킹/게이트 분리(`CAP-13`, 패러프레이즈 Top-1 `50%→83.3%`) 적용 | 한국어 Cross-Encoder Reranker + 소형 도메인 파인튜닝 라우터 적용 |
 | **3. 외부 LLM API 장애·비용·지연** | 클라우드 API 쿼터 초과, 네트워크 지연 | `BackgroundTasks` 비동기 처리 + 로컬 `Ollama` 자동감지 + `grounded` 평균 6.28ms 폴백 | 시맨틱 캐시 및 대회별 토큰 예산 제한 |
 | **4. 상태 영속성 및 동시 편집** | 현재 데모 서버는 인메모리 + 스레드 락(`threading.Lock`) 기반 | 스레드 안전 처리 및 데모용 `/reset` 지원 | PostgreSQL/SQLite 영속화 및 낙관적 잠금(Optimistic Locking) |
 | **5. 개인정보·비공개 사안 노출** | 개별 계정/메일 문의가 공개 FAQ로 잘못 등록될 위험 | `D1` 사안 `storage_policy=none` 강제, 메일 회신 시 익명 요약 선택 분리 | PII 자동 마스킹 필터 및 운영진 권한 RBAC 적용 |
