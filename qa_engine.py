@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -20,6 +21,34 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DOMAIN_ONTOLOGY_PATH = Path(__file__).resolve().parent / "ontology" / "domain_context_ontology.json"
+POLICY_PATH = Path(__file__).resolve().parent / "policy" / "triage_policy_v1.json"
+
+
+def make_evidence_id(prefix: str, *parts: Any) -> str:
+    """Create a deterministic, reproducible Evidence ID for any gate, lint issue, or citation."""
+    raw = "|".join(str(p or "") for p in parts).encode("utf-8")
+    return f"EVD-{prefix}-{hashlib.sha256(raw).hexdigest()[:8].upper()}"
+
+
+def load_locked_policy() -> dict[str, Any]:
+    """Load the locked decision policy JSON and attach its SHA-256 fingerprint."""
+    raw_bytes = POLICY_PATH.read_bytes()
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    pol = json.loads(raw_bytes.decode("utf-8"))
+    pol["policy_sha256"] = sha256
+    pol["policy_sha256_short"] = sha256[:12]
+    pol["policy_path"] = "policy/triage_policy_v1.json"
+    pol["provenance"] = {
+        "policy_id": pol["policy_id"],
+        "policy_sha256": sha256,
+        "policy_sha256_short": sha256[:12],
+        "policy_path": "policy/triage_policy_v1.json",
+        "non_compensatory": bool(pol.get("non_compensatory", True)),
+    }
+    return pol
+
+
+LOCKED_POLICY = load_locked_policy()
 
 STAFF_PAT = re.compile(r"DACON|DAKER|^D\.|운영진|관리자|ADMIN|HOST", re.I)
 TEAM_PAT = re.compile(r"팀원|팀\s*모집|팀\s*구합|팀구해|팀원\s*구|합류|병합\s*하실|모집합니다|구인")
@@ -696,6 +725,45 @@ def lint_announcement(payload: dict[str, Any], extra_checks: list[dict[str, Any]
     warn_cnt = sum(1 for i in issues if i["severity"] == "warning")
     score = max(0, 100 - err_cnt * 22 - warn_cnt * 7)
 
+    # Attach deterministic Evidence IDs to each lint issue
+    for iss in issues:
+        if not iss.get("evidence_id"):
+            iss["evidence_id"] = make_evidence_id(
+                "LINT", iss.get("id"), iss.get("severity"), iss.get("title"), iss.get("snippet")
+            )
+
+    # Non-compensatory 3-state launch gate (errors block launch regardless of score/warnings)
+    lg_cfg = LOCKED_POLICY.get("launch_gate") or {}
+    err_block_min = int(lg_cfg.get("block_on_error_count_gte", 1))
+    warn_hold_min = int(lg_cfg.get("hold_on_warning_count_gte", 1))
+    if err_cnt >= err_block_min:
+        launch_gate = {
+            "status": "blocked",
+            "label": "오픈 차단 (치명 모순 해소 필수)",
+            "non_compensatory": True,
+            "reason": f"치명 충돌 {err_cnt}건이 존재해 다른 점검 항목이 충족되어도 오픈을 차단합니다.",
+            "policy_id": LOCKED_POLICY["policy_id"],
+            "policy_sha256_short": LOCKED_POLICY["policy_sha256_short"],
+        }
+    elif warn_cnt >= warn_hold_min:
+        launch_gate = {
+            "status": "hold",
+            "label": "조건부 보류 (빈출 누락 점검 권장)",
+            "non_compensatory": True,
+            "reason": f"치명 충돌은 0건이나 빈출 누락 경고 {warn_cnt}건이 남아 있어 보강 후 오픈을 권장합니다.",
+            "policy_id": LOCKED_POLICY["policy_id"],
+            "policy_sha256_short": LOCKED_POLICY["policy_sha256_short"],
+        }
+    else:
+        launch_gate = {
+            "status": "ready",
+            "label": "오픈 가능 (치명 모순·누락 0건)",
+            "non_compensatory": True,
+            "reason": "치명 충돌 및 빈출 누락 경고가 모두 해소되어 안전하게 오픈할 수 있습니다.",
+            "policy_id": LOCKED_POLICY["policy_id"],
+            "policy_sha256_short": LOCKED_POLICY["policy_sha256_short"],
+        }
+
     # Pre-publish Question Prevention: predict exact Q&As that will arise if warnings remain
     predicted_questions: list[dict[str, str]] = []
     combined_patch: dict[str, str] = {}
@@ -729,6 +797,8 @@ def lint_announcement(payload: dict[str, Any], extra_checks: list[dict[str, Any]
 
     return {
         "score": score,
+        "launch_gate": launch_gate,
+        "policy_provenance": dict(LOCKED_POLICY["provenance"]),
         "error_count": err_cnt,
         "warning_count": warn_cnt,
         "issues": issues,
@@ -1455,9 +1525,13 @@ class CompetitionHub:
             has_factual_explicit_rule = bool(explicit_ids & factual_spec_concepts) and not domain_ctx.get("rule_gaps")
             has_semantic_implication_rule = "CON-TEST-LEAKAGE" in explicit_ids
 
+            t_cfg = LOCKED_POLICY["thresholds"]
             is_generic_ambiguous_title = bool(
                 GENERIC_INQUIRY_TITLE_PAT.search(title.strip())
-                and (len(body.strip()) < 35 or len(q_toks) <= 4)
+                and (
+                    len(body.strip()) < int(t_cfg["generic_title_min_body_chars"])
+                    or len(q_toks) <= int(t_cfg["generic_title_max_tokens"])
+                )
             )
 
             gap_sensitive = {
@@ -1471,8 +1545,11 @@ class CompetitionHub:
                 re.search(r"코드\s*검증|재현\s*(?:가능|범위)|학습\s*재수행|OOF|\bweight\b.{0,8}(?:포함|제출|재현)", txt, re.I)
             )
             faq_resolved_repeat = (
-                any(a.get("section_key") == "faq" and float(a.get("score") or 0) >= 0.40 for a in ann_hits)
-                and top_intra >= 0.45
+                any(
+                    a.get("section_key") == "faq" and float(a.get("score") or 0) >= float(t_cfg["faq_repeat_ann_min"])
+                    for a in ann_hits
+                )
+                and top_intra >= float(t_cfg["faq_repeat_intra_min"])
             )
             active_gap = next(
                 (
@@ -1563,7 +1640,7 @@ class CompetitionHub:
                             "source_kind": "resolved_concept",
                         },
                     )
-            elif top_intra >= 0.55 or faq_resolved_repeat:
+            elif top_intra >= float(t_cfg["high_intra_shortcut"]) or faq_resolved_repeat:
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 기답변 높은 일치 (즉시 해결 가능)"
                 deflectable = True
@@ -1571,19 +1648,25 @@ class CompetitionHub:
                 route = "D2b_공고누락_보편규칙"
                 route_label = f"D2-b · 공고 누락 감지 ({active_gap['concept_id']})"
                 deflectable = False
-            elif has_semantic_implication_rule or (has_factual_explicit_rule and (top_ann >= 0.14 or top_intra >= 0.20)):
+            elif has_semantic_implication_rule or (
+                has_factual_explicit_rule
+                and (
+                    top_ann >= float(t_cfg["explicit_rule_ann_min"])
+                    or top_intra >= float(t_cfg["explicit_rule_intra_min"])
+                )
+            ):
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · Context DB 공고 명시규칙 확인"
                 deflectable = True
-            elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < 0.42:
+            elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < float(t_cfg["gap_override_ann_ceiling"]):
                 route = "D2b_공고누락_보편규칙"
                 route_label = "D2-b · 공고 누락 (보편 규칙)"
                 deflectable = False
-            elif POLICY_CASE_D2A_PAT.search(txt) and top_ann < 0.42:
+            elif POLICY_CASE_D2A_PAT.search(txt) and top_ann < float(t_cfg["gap_override_ann_ceiling"]):
                 route = "D2a_유권해석_상황안내"
                 route_label = "D2-a · 공고 외 유권해석·상황 안내"
                 deflectable = False
-            elif top_intra >= 0.36 or top_ann >= 0.28:
+            elif top_intra >= float(t_cfg["balanced_intra_min"]) or top_ann >= float(t_cfg["balanced_ann_min"]):
                 route = "A_B_공고기반_기답변"
                 route_label = "A/B · 공고·기답변 기반 즉시 해결 가능"
                 deflectable = True
@@ -1642,12 +1725,172 @@ class CompetitionHub:
                 else:
                     required_slots.append({"key": "account_or_detail", "label": "접수 확인용 닉네임 / 상세 내용"})
 
-            draft = self._build_draft(route, title, ann_hits, intra_hits, slots)
+            draft = self._build_draft(
+                route,
+                title,
+                ann_hits,
+                intra_hits,
+                slots,
+                body=body,
+                comp=comp,
+                cross_hits=cross_hits,
+                domain_ctx=domain_ctx,
+            )
             patch_suggestion = self._suggest_patch(route, title, body, comp)
             ai_eligible = (route == "A_B_공고기반_기답변") and deflectable and (not blocked_hit)
+
+            # Build 5-stage non-compensatory decision gates with deterministic Evidence IDs
+            sim_summary = f"공고 유사도 {round(top_ann * 100)}% · 기답변 유사도 {round(top_intra * 100)}%"
+            has_any_sim = top_ann > 0 or top_intra > 0
+            gate_defs = {g["id"]: g for g in LOCKED_POLICY["gate_order"]}
+            decision_gates: list[dict[str, Any]] = []
+            blocking_gate: str | None = None
+
+            def _add_gate(gid: str, status: str, reason: str, counter_evidence: str = "") -> None:
+                nonlocal blocking_gate
+                if status == "fail" and blocking_gate is None:
+                    blocking_gate = gid
+                gmeta = gate_defs[gid]
+                decision_gates.append(
+                    {
+                        "gate_id": gid,
+                        "code": gmeta["code"],
+                        "name": gmeta["name"],
+                        "non_compensatory": bool(gmeta.get("non_compensatory", True)),
+                        "status": status,
+                        "evidence_id": make_evidence_id(gid, cid, title.strip(), status, reason),
+                        "reason": reason,
+                        "counter_evidence": counter_evidence,
+                    }
+                )
+
+            # G1: Contradiction (C) or Direct System/Account Action (D1)
+            if CONTRADICTION_C_PAT.search(txt):
+                _add_gate(
+                    "G1",
+                    "fail",
+                    "공고 모순·오류 제보 패턴 감지 (긴급 운영진 확인)",
+                    f"{sim_summary}가 관측되었으나 비보상형 G1 원칙에 따라 자동응답 차단" if has_any_sim else "공고·기답변 일치 근거 없음",
+                )
+            elif ACTION_D1_PAT.search(txt):
+                _add_gate(
+                    "G1",
+                    "fail",
+                    "개별 계정·시스템 조치(오류/병합/발급) 패턴 감지 (필수 슬롯 수집)",
+                    f"{sim_summary}가 관측되었으나 비보상형 G1 원칙에 따라 자동응답 차단" if has_any_sim else "개별 시스템 확인 필수",
+                )
+            else:
+                _add_gate("G1", "pass", "공고 모순 제보 및 시스템 개별 조치 패턴 없음", "")
+
+            # G2: Blocked keyword / host gap_guard / high-risk personal exception / generic ambiguous title
+            if blocking_gate:
+                _add_gate("G2", "skipped", f"선행 게이트({blocking_gate}) 차단으로 평가 생략", "")
+            elif blocked_hit:
+                _add_gate(
+                    "G2",
+                    "fail",
+                    f"운영진 설정 금칙 주제 '{blocked_hit}' 감지",
+                    f"{sim_summary}가 존재하나 금칙어 비보상 차단 적용" if has_any_sim else "금칙 주제 차단",
+                )
+            elif matched_gap_rule:
+                _add_gate(
+                    "G2",
+                    "fail",
+                    f"운영진 지정 확인 규칙('{matched_gap_rule['matched_keyword']}') 감지",
+                    f"{sim_summary}가 존재하나 운영진 지정 규칙으로 자동응답 차단" if has_any_sim else "운영진 확인 지정",
+                )
+            elif HIGH_RISK_HUMAN_PAT.search(txt):
+                _add_gate(
+                    "G2",
+                    "fail",
+                    "고위험 자격·예외(외국인/미성년/저작권/재발송 등) 키워드 감지",
+                    f"{sim_summary}가 존재하나 고위험 자격 사안은 비보상 차단" if has_any_sim else "고위험 예외 확인 필수",
+                )
+            elif is_generic_ambiguous_title:
+                _add_gate(
+                    "G2",
+                    "fail",
+                    "일반 제목·짧은 본문 오매칭 방지 가드 작동 (Default-to-Human)",
+                    f"{sim_summary}이나 본문 정보 부족으로 오매칭 위험 차단" if has_any_sim else "구체 질문 내용 부족",
+                )
+            else:
+                _add_gate("G2", "pass", "금칙어·고위험 예외·모호 제목 패턴 없음", "")
+
+            # G3: RuleGap / universal gap / out-of-announcement policy absence
+            if blocking_gate:
+                _add_gate("G3", "skipped", f"선행 게이트({blocking_gate}) 차단으로 평가 생략", "")
+            elif matched_link_rule or resolved_hit or top_intra >= float(t_cfg["high_intra_shortcut"]) or faq_resolved_repeat:
+                _add_gate("G3", "pass", "운영진 확정 기준 또는 높은 기답변 일치로 공고 누락 공백 해소", "")
+            elif active_gap:
+                _add_gate(
+                    "G3",
+                    "fail",
+                    f"Domain Context DB 공고 누락({active_gap['concept_id']}) 감지",
+                    f"{sim_summary}가 존재하나 공고 원문에 핵심 기준 문구 부재 (비보상형 G3 차단)",
+                )
+            elif has_semantic_implication_rule or (
+                has_factual_explicit_rule
+                and (
+                    top_ann >= float(t_cfg["explicit_rule_ann_min"])
+                    or top_intra >= float(t_cfg["explicit_rule_intra_min"])
+                )
+            ):
+                _add_gate("G3", "pass", "Domain Context DB 공고 명시규칙(ExplicitRule) 확인", "")
+            elif GAP_UNIVERSAL_D2B_PAT.search(txt) and top_ann < float(t_cfg["gap_override_ann_ceiling"]):
+                _add_gate(
+                    "G3",
+                    "fail",
+                    f"보편 규칙·분량·양식 누락 패턴 감지 (공고 일치도 {round(top_ann * 100)}% < {round(float(t_cfg['gap_override_ann_ceiling']) * 100)}%)",
+                    f"{sim_summary}이나 공고 직접 명시 임계값 미달로 운영진 확인 필요",
+                )
+            elif POLICY_CASE_D2A_PAT.search(txt) and top_ann < float(t_cfg["gap_override_ann_ceiling"]):
+                _add_gate(
+                    "G3",
+                    "fail",
+                    f"공고 외 유권해석·상황 판단 패턴 감지 (공고 일치도 {round(top_ann * 100)}% < {round(float(t_cfg['gap_override_ann_ceiling']) * 100)}%)",
+                    f"{sim_summary}이나 예외 허용 여부는 운영진 확정 필요",
+                )
+            else:
+                _add_gate("G3", "pass", "공고 누락(RuleGap) 및 공고 외 정책 공백 패턴 없음", "")
+
+            # G4: Grounded evidence similarity threshold
+            if blocking_gate:
+                _add_gate("G4", "skipped", f"선행 게이트({blocking_gate}) 차단으로 평가 생략", "")
+            elif ai_eligible:
+                _add_gate(
+                    "G4",
+                    "pass",
+                    f"잠긴 정책 근거 기준 충족 ({sim_summary}, 기준 공고≥{round(float(t_cfg['balanced_ann_min']) * 100)}% 또는 기답변≥{round(float(t_cfg['balanced_intra_min']) * 100)}%)",
+                    "선행 차단 신호 없음 (G5 이진 LLM 함의 검증 대상)",
+                )
+            else:
+                _add_gate(
+                    "G4",
+                    "fail",
+                    f"근거 유사도 임계값 미달 ({sim_summary} < 공고 {round(float(t_cfg['balanced_ann_min']) * 100)}% / 기답변 {round(float(t_cfg['balanced_intra_min']) * 100)}%)",
+                    "약한 어휘 겹침만으로 자동응답 불가 (Default-to-Human 보류)",
+                )
+
+            # G5: Binary LLM Entailment Gate (evaluated asynchronously in AgentRuntime)
+            if blocking_gate:
+                _add_gate("G5", "skipped", f"선행 게이트({blocking_gate}) 차단으로 LLM 함의 검증 생략", "")
+            else:
+                _add_gate("G5", "pending", "결정적 게이트(G1~G4) 통과 — 에이전트 실행 시 이진 LLM 함의 검증 수행", "")
+
+            if ai_eligible:
+                decision_state = "auto_answer"
+            elif route in ("C_공고모순_누락", "D1_운영진직접개입"):
+                decision_state = "urgent_block"
+            else:
+                decision_state = "escalate_review"
+
             return {
                 "route": route,
                 "route_label": route_label,
+                "decision_state": decision_state,
+                "blocking_gate": blocking_gate,
+                "decision_gates": decision_gates,
+                "policy_provenance": dict(LOCKED_POLICY["provenance"]),
                 "deflectable": deflectable,
                 "ai_answer_eligible": ai_eligible,
                 "blocked_keyword": blocked_hit,
@@ -1670,8 +1913,13 @@ class CompetitionHub:
         ann_hits: list[dict[str, Any]],
         intra_hits: list[dict[str, Any]],
         slots: dict[str, Any] | None,
+        body: str = "",
+        comp: dict[str, Any] | None = None,
+        cross_hits: list[dict[str, Any]] | None = None,
+        domain_ctx: dict[str, Any] | None = None,
     ) -> str:
         short_q = (title or "문의주신 내용").strip()[:60]
+        txt = f"{title}\n{body}".strip()
         if route == "A_B_공고기반_기답변":
             if intra_hits and intra_hits[0]["score"] >= 0.22:
                 return (
@@ -1697,26 +1945,95 @@ class CompetitionHub:
                 f"'{short_q}' 건 확인 후 시스템 처리(채점 대기열/제출 형식/권한·발급 확인)를 도와드리겠습니다. "
                 f"개별 계정 확인이 필요한 경우 dacon@dacon.io 메일로도 연계 안내됩니다."
             )
-        if route == "C_공고모순_누락":
-            return (
-                f"안녕하세요, 데이콘입니다.\n"
-                f"'{short_q}' 관련 공고 및 배포 자료 안내에 혼선을 드려 죄송합니다.\n\n"
-                f"[여기에 확정된 수정 기준 입력]\n\n"
-                f"동일한 혼선이 발생하지 않도록 공고 본문과 상단 실시간 FAQ에도 즉시 반영하겠습니다."
-            )
-        if route == "D2b_공고누락_보편규칙":
-            return (
-                f"안녕하세요, 데이콘입니다.\n"
-                f"'{short_q}' 관련 운영 기준을 아래와 같이 확정 안내드립니다.\n\n"
-                f"[여기에 모든 참가자 공통 적용 기준 입력]\n\n"
-                f"관련 기준은 대회 공고와 자주 묻는 질문(FAQ)에도 함께 안내했습니다."
-            )
-        return (
-            f"안녕하세요, 데이콘입니다.\n"
-            f"'{short_q}'에 대해 확인 후 답변드립니다.\n\n"
-            f"[여기에 운영진 확인 내용 입력]\n\n"
-            f"다른 참가자분들도 참고하실 수 있도록 상단 실시간 FAQ에도 추가하겠습니다."
+
+        # Concrete contextual draft for C / D2b / D2a instead of empty placeholder brackets
+        elig_quote = ""
+        if comp:
+            for sec_name in ("description", "rules"):
+                sec_txt = str((comp.get("sections") or {}).get(sec_name) or "")
+                for line in sec_txt.splitlines():
+                    ln = line.strip()
+                    if ln and not ln.startswith("[") and len(ln) >= 12 and re.search(r"졸업|미취업|재학|고등|자격", ln):
+                        elig_quote = ln.lstrip("※•-* ").strip()[:160]
+                        break
+                if elig_quote:
+                    break
+        if not elig_quote and ann_hits:
+            elig_quote = ann_hits[0]["text"].splitlines()[0].strip()[:160]
+
+        tacit_list = (domain_ctx or {}).get("tacit_hints") or []
+        best_intra = intra_hits[0] if intra_hits and intra_hits[0].get("answer") else None
+        best_cross = (cross_hits or [None])[0]
+        closing = (
+            "안내드린 기준은 다른 참가자분들도 확인하실 수 있도록 대회 공고와 자주 묻는 질문(FAQ)에도 함께 안내하겠습니다.\n감사합니다."
+            if route in ("D2b_공고누락_보편규칙", "C_공고모순_누락")
+            else "다른 참가자분들도 참고하실 수 있도록 자주 묻는 질문(FAQ)에도 함께 안내하겠습니다.\n감사합니다."
         )
+
+        if re.search(r"미취업|졸업|자퇴|중퇴|휴학|재학|참가\s*자격", txt):
+            quote_line = f'현재 공고에 명시된 참가자격은 "{elig_quote}"입니다.\n' if elig_quote else ""
+            if re.search(r"자퇴|중퇴", txt):
+                core = (
+                    f"{quote_line}"
+                    "공고상 미취업자 지원 범위에 해당한다면 자퇴(중퇴) 후 3년 이내인 경우에도 참가가 가능합니다"
+                    "(※ 졸업자 한정 시: '졸업 후 3년 이내 요건상 최종 학력 졸업자만 가능'으로 수정). "
+                    "다만 참가자격 검증 단계에서 미취업 또는 학적 상태 증빙 서류 제출을 요청드릴 수 있습니다."
+                )
+            elif re.search(r"휴학", txt):
+                core = (
+                    f"{quote_line}"
+                    "재학증명서 또는 휴학증명서 등 본인의 학적 상태를 증명할 수 있는 서류를 제출할 수 있다면 휴학생도 공모전에 참여하실 수 있습니다."
+                )
+            else:
+                core = (
+                    f"{quote_line}"
+                    "졸업 후 기간 등 세부 자격 요건은 대회 공고일을 기준으로 산정하며, 최종 확정 기준에 따라 증빙 서류로 자격을 확인합니다. "
+                    "(※ 해당 세부 조건의 허용/제외 여부를 한 문장으로 확인해 주세요.)"
+                )
+            return f"안녕하세요, 데이콘입니다.\n문의하신 '{short_q}'에 대해 안내드립니다.\n\n{core}\n\n{closing}"
+
+        if re.search(r"Private|최종\s*선택|연습\s*대회", txt, re.I):
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                "본 대회는 최종 평가 제출물로 선택하지 않은 나머지 제출물의 Private 점수는 별도로 제공되지 않습니다.\n\n"
+                f"{closing}"
+            )
+
+        if re.search(r"병음|한자음|변환표|단어표|카탈로그|증강|가상\s*데이터|합성\s*데이터|외부\s*데이터|LLM|사전\s*학습|weight", txt, re.I):
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                "공식 제공 데이터만을 입력으로 활용하고 외부 데이터셋이나 정답 쌍을 추가하지 않는 범위 내에서는 활용이 가능합니다"
+                "(※ 금지 사안인 경우 불가 안내로 수정). "
+                "다만 2차 코드 검증 단계에서 전처리·생성·학습·추론 전체 과정과 설정을 재현할 수 있는 코드를 함께 제출해 주셔야 합니다.\n\n"
+                f"{closing}"
+            )
+
+        if re.search(r"표지|부록|페이지|분량|양식|HWP", txt, re.I):
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                "보고서 및 기획서 분량 제한은 표지와 부록을 제외한 본문 기준이며, 필수 평가 항목을 유지하는 범위 내에서 서식을 조정하실 수 있습니다.\n\n"
+                f"{closing}"
+            )
+
+        if route == "C_공고모순_누락":
+            ref_hint = f'기존 공고 "{ann_hits[0]["text"][:160]}" 문구와 관련해 ' if ann_hits else ""
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}' 관련 안내에 혼선을 드려 죄송합니다.\n\n"
+                f"{ref_hint}본 대회에서는 [확인된 공식 수치/기준]을 기준으로 일괄 적용함을 안내드립니다.\n\n"
+                f"{closing}"
+            )
+
+        hint_parts: list[str] = []
+        if best_intra:
+            hint_parts.append(f"기존 유사 문의 답변 기준으로는 \"{best_intra['answer'][:180]}\"와 같이 안내드린 바 있습니다.")
+        elif best_cross:
+            hint_parts.append(f"유사 대회 선례 기준으로는 \"{best_cross['answer'][:180]}\"와 같이 운영되었습니다. (본 대회 허용 여부는 최종 확인)")
+        elif tacit_list:
+            hint_parts.append(str(tacit_list[0].get("rule_statement") or ""))
+        elif ann_hits:
+            hint_parts.append(f"공고 [{ann_hits[0]['section']}]에 \"{ann_hits[0]['text'][:180]}\"로 안내되어 있습니다.")
+        body_hint = " ".join(p for p in hint_parts if p).strip() or f"'{short_q}' 문의 건에 대해 공고 기준에 따라 [가능 / 제한] 여부를 확인해 안내드립니다."
+        return f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 확인 후 답변드립니다.\n\n{body_hint}\n\n{closing}"
 
     def _suggest_patch(
         self, route: str, title: str, body: str, comp: dict[str, Any]

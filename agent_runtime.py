@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 
-from qa_engine import CompetitionHub, lint_announcement
+from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement, make_evidence_id
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 PREFERRED_OLLAMA_ORDER = [
@@ -107,6 +107,7 @@ class AgentRuntime:
             "ollama_available": ollama_ok,
             "ollama_models": ollama_models,
             "policy": dict(self.policy),
+            "policy_provenance": dict(LOCKED_POLICY["provenance"]),
             "keys": {
                 "gemini": bool(self._effective_key("gemini")),
                 "openai": bool(self._effective_key("openai")),
@@ -484,15 +485,38 @@ class AgentRuntime:
         sp = analysis["storage_policy"]
         top_intra_score = top_intra["score"] if top_intra else 0.0
         top_ann_score = top_ann["score"] if top_ann else 0.0
+        t_cfg = LOCKED_POLICY["thresholds"]
+        gates = analysis.get("decision_gates") or []
+        gate_by_id = {g["gate_id"]: g for g in gates}
+
         can_auto = bool(analysis.get("ai_answer_eligible")) and bool(eff.get("auto_answer_enabled", True))
         if not analysis.get("blocked_keyword") and not can_auto and bool(eff.get("auto_answer_enabled", True)):
             if route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙") and not eff.get("block_high_risk_auto", True):
-                can_auto = (top_intra_score >= 0.30) or (top_ann_score >= 0.24)
+                can_auto = (top_intra_score >= float(t_cfg["relaxed_d2_intra_min"])) or (
+                    top_ann_score >= float(t_cfg["relaxed_d2_ann_min"])
+                )
             elif route == "C_공고모순_누락" and not eff.get("escalate_contradiction_c", True):
-                can_auto = top_ann_score >= 0.28
+                can_auto = top_ann_score >= float(t_cfg["relaxed_c_ann_min"])
+        strict_failed = False
         if can_auto and eff.get("confidence_mode") == "strict":
-            can_auto = (top_intra_score >= 0.48) or (top_ann_score >= 0.34)
+            can_auto = (top_intra_score >= float(t_cfg["strict_intra_min"])) or (
+                top_ann_score >= float(t_cfg["strict_ann_min"])
+            )
+            strict_failed = not can_auto
         analysis["ai_answer_eligible"] = can_auto
+        if strict_failed and "G4" in gate_by_id:
+            g4_reason = (
+                f"엄격(strict) 근거 임계값 미달 (공고 {round(top_ann_score*100)}%<{round(float(t_cfg['strict_ann_min'])*100)}%, "
+                f"기답변 {round(top_intra_score*100)}%<{round(float(t_cfg['strict_intra_min'])*100)}%)"
+            )
+            gate_by_id["G4"]["status"] = "fail"
+            gate_by_id["G4"]["reason"] = g4_reason
+            gate_by_id["G4"]["counter_evidence"] = "balanced 기준은 충족했으나 strict 운영 정책으로 차단"
+            gate_by_id["G4"]["evidence_id"] = make_evidence_id("G4", cid, title.strip(), "fail", g4_reason)
+            analysis["blocking_gate"] = "G4"
+            if "G5" in gate_by_id:
+                gate_by_id["G5"]["status"] = "skipped"
+                gate_by_id["G5"]["reason"] = "선행 게이트(G4 strict) 차단으로 LLM 함의 검증 생략"
         steps.append(
             {
                 "tool": "safety_router",
@@ -517,6 +541,17 @@ class AgentRuntime:
                         "label": "저장 기준: 자주 묻는 질문(FAQ) 저장 (함의 검증 보류)",
                         "reason": ent["reason"],
                     }
+                    analysis["blocking_gate"] = "G5"
+                    if "G5" in gate_by_id:
+                        gate_by_id["G5"]["status"] = "fail"
+                        gate_by_id["G5"]["reason"] = f"이진 LLM 함의 부결 ({ent.get('model')}): {ent['reason']}"
+                        gate_by_id["G5"]["counter_evidence"] = (
+                            f"G1~G4 통과(공고 {round(top_ann_score*100)}%·기답변 {round(top_intra_score*100)}%)에도 "
+                            "공고 원문 직접 함의 미충족 → 비보상형 보류"
+                        )
+                        gate_by_id["G5"]["evidence_id"] = make_evidence_id(
+                            "G5", cid, title.strip(), "fail", gate_by_id["G5"]["reason"]
+                        )
                     sp = analysis["storage_policy"]
                     route = analysis["route"]
                     steps.append(
@@ -528,6 +563,13 @@ class AgentRuntime:
                         }
                     )
                 else:
+                    if "G5" in gate_by_id:
+                        gate_by_id["G5"]["status"] = "pass"
+                        gate_by_id["G5"]["reason"] = f"이진 LLM 함의 통과 ({ent.get('model')}): {ent['reason']}"
+                        gate_by_id["G5"]["counter_evidence"] = "반대 근거 없음"
+                        gate_by_id["G5"]["evidence_id"] = make_evidence_id(
+                            "G5", cid, title.strip(), "pass", gate_by_id["G5"]["reason"]
+                        )
                     steps.append(
                         {
                             "tool": "entailment_gate",
@@ -536,23 +578,65 @@ class AgentRuntime:
                             "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
                         }
                     )
+            elif "G5" in gate_by_id:
+                gate_by_id["G5"]["status"] = "skipped"
+                gate_by_id["G5"]["reason"] = f"LLM 미연결/건너뜀({ent.get('reason', 'offline')}) — G1~G4 결정적 근거 사용"
+        elif can_auto and "G5" in gate_by_id and gate_by_id["G5"].get("status") == "pending":
+            gate_by_id["G5"]["status"] = "skipped"
+            gate_by_id["G5"]["reason"] = "오프라인/Grounded 모드 또는 함의 게이트 OFF — G1~G4 결정적 근거 사용"
+
+        if can_auto:
+            analysis["decision_state"] = "auto_answer"
+        elif route in ("C_공고모순_누락", "D1_운영진직접개입"):
+            analysis["decision_state"] = "urgent_block"
+        else:
+            analysis["decision_state"] = "escalate_review"
 
         citations: list[dict[str, str]] = []
         evidence_lines: list[str] = []
         for h in (analysis.get("intra_hits") or [])[:2]:
             kind_lbl = "운영진 등록 Q&A" if h.get("source_kind") == "custom_qa" else "기답변/FAQ"
-            citations.append({"kind": h.get("source_kind") or "faq_or_qa", "title": h["title"], "excerpt": h["answer"][:180]})
+            ckind = h.get("source_kind") or "faq_or_qa"
+            citations.append(
+                {
+                    "evidence_id": make_evidence_id("CIT", cid, ckind, h["title"]),
+                    "kind": ckind,
+                    "title": h["title"],
+                    "excerpt": h["answer"][:180],
+                }
+            )
             evidence_lines.append(f"[{kind_lbl}: {h['title']}]\n{h['answer']}")
         for a in (analysis.get("ann_hits") or [])[:2]:
-            citations.append({"kind": "announcement", "title": a["section"], "excerpt": a["text"][:200]})
+            citations.append(
+                {
+                    "evidence_id": make_evidence_id("CIT", cid, "announcement", a["section"], a["text"][:80]),
+                    "kind": "announcement",
+                    "title": a["section"],
+                    "excerpt": a["text"][:200],
+                }
+            )
             evidence_lines.append(f"[공고 원문 - {a['section']}]\n{a['text']}")
         dctx = analysis.get("domain_context") or {}
         if (eff.get("allowed_sources") or {}).get("announcement", True):
             for er in (dctx.get("explicit_rules") or [])[:2]:
-                citations.append({"kind": "explicit_rule", "title": f"{er['concept_id']} ({er['source_section']})", "excerpt": er["excerpt"][:180]})
+                citations.append(
+                    {
+                        "evidence_id": make_evidence_id("CIT", cid, "explicit_rule", er["concept_id"], er["source_section"]),
+                        "kind": "explicit_rule",
+                        "title": f"{er['concept_id']} ({er['source_section']})",
+                        "excerpt": er["excerpt"][:180],
+                    }
+                )
                 evidence_lines.append(f"[Context DB 명시규칙 - {er['concept_id']} ({er['source_section']})]\n{er['excerpt']}")
         for rr in (dctx.get("resolved_rules") or [])[:1]:
-            citations.append({"kind": "resolved_concept", "title": f"운영진 확정 ({rr['concept_id']})", "excerpt": str(rr.get("answer") or "")[:180]})
+            citations.append(
+                {
+                    "evidence_id": make_evidence_id("CIT", cid, "resolved_concept", rr["concept_id"]),
+                    "kind": "resolved_concept",
+                    "title": f"운영진 확정 ({rr['concept_id']})",
+                    "excerpt": str(rr.get("answer") or "")[:180],
+                }
+            )
             evidence_lines.append(f"[운영진 확정 기준 - {rr['concept_id']}]\n{rr.get('answer', '')}")
 
         used_llm = False
@@ -810,7 +894,7 @@ class AgentRuntime:
         sys_prompt = (
             "당신은 데이콘(DACON) 대회 운영진을 보조하는 Q&A 답변 초안 작성 AI입니다.\n"
             "아래 질문, 분류 결과, 저장 정책, 근거 자료를 읽고 운영진이 바로 검토·승인할 수 있는 정중한 한국어 답변 초안을 작성하세요.\n"
-            "근거에 없는 사실은 임의로 확정하지 말고, 확인 필요 사항은 '[운영진 확인 필요: ...]' 형태로 표시하세요. 3~5문장으로 작성하세요."
+            "빈 괄호('[여기에 입력]')를 남기지 말고, 공고·유사 선례 문맥에 맞춰 구체적인 답변 초안(예: 미취업 요건 충족 시 가능/불가 등)을 먼저 쓴 뒤 확인 필요 조건만 짧게 표시하세요. 3~5문장으로 작성하세요."
         )
         user_prompt = (
             f"질문 제목: {post['title']}\n질문 본문: {post.get('body') or '(없음)'}\n"
