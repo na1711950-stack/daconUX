@@ -136,7 +136,8 @@ def build(base: str) -> dict[str, bytes]:
             put_json(f"api/ontology/context/{sc}.json", f"/api/ontology/context?cid={quote(cid, safe='')}")
             md = _rewrite_md(get(f"/api/competitions/{qc}/llms.md").text, base).encode("utf-8")
             files[f"api/competitions/{sc}/llms.md"] = md
-            files[f"competitions/{sc}/llms.md"] = md
+            for name in ("llms.md", "llm.md"):  # /llm.md is a common typo of /llms.md
+                files[f"competitions/{sc}/{name}"] = files[f"api/competitions/{sc}/{name}"] = md
             for t in TEMPLATES:
                 files[f"api/competitions/{sc}/llms_{t}.md"] = _rewrite_md(
                     get(f"/api/competitions/{qc}/llms.md?template={t}").text, base
