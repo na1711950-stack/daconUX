@@ -7,20 +7,21 @@
   window.__pagesRoot = ROOT;
   var realFetch = window.fetch.bind(window);
   var POOL = null;
+  function safe(seg) { return encodeURIComponent(decodeURIComponent(seg).replace(/:/g, '__')); }
   function mapPath(u) {
     var p = u.pathname, q = u.searchParams, m;
     if (p === '/api/competitions') return 'api/competitions/index.json';
     if ((m = p.match(/^\/(?:api\/)?competitions\/([^\/]+)\/llms?\.md$/))) {
       var t = q.get('template');
-      return 'api/competitions/' + m[1] + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
+      return 'api/competitions/' + safe(m[1]) + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
     }
-    if ((m = p.match(/^\/api\/competitions\/([^\/]+)$/))) return 'api/competitions/' + m[1] + '/index.json';
+    if ((m = p.match(/^\/api\/competitions\/([^\/]+)$/))) return 'api/competitions/' + safe(m[1]) + '/index.json';
     if (p === '/api/agent/status') return 'api/agent/status.json';
     if (p === '/api/agent/traces') return 'api/agent/traces.json';
     if (p === '/api/ontology/graph') return 'api/ontology/graph.json';
     if (p === '/api/ontology/context') {
       var c = q.get('cid');
-      return 'api/ontology/context/' + (c ? encodeURIComponent(c) : 'index') + '.json';
+      return 'api/ontology/context/' + (c ? safe(encodeURIComponent(c)) : 'index') + '.json';
     }
     if (/^\/(llms?\.(txt|md))$/.test(p)) return p.slice(1);
     return null;
@@ -3059,7 +3060,7 @@ async function loadCompetition(cid) {
   document.getElementById('compTestResult').innerHTML = '';
   document.getElementById('notifPanel').classList.add('hidden');
   document.getElementById('compSourceLink').href = CURRENT.url || '#';
-  const llmsUrl = '/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md';
+  const llmsUrl = window.__pagesMap('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md');
   const headLink = document.getElementById('compLlmsLink');
   if (headLink) headLink.setAttribute('href', llmsUrl);
   const cardLink = document.getElementById('linkCompLlmsMd');
