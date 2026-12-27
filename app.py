@@ -20,7 +20,7 @@ import uvicorn
 
 from agent_runtime import AgentRuntime
 from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement
-from security import SecurityMiddleware, host_authorized
+from security import SecurityMiddleware, host_authorized, staff_view_allowed
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -44,7 +44,7 @@ def _redact_analysis(an: Any) -> Any:
 
 def _participant_view(request: Request, obj: Any) -> Any:
     """For non-운영진 requests, strip staff-only copilot drafts (incl. D1 precedent blocks) before responding."""
-    if host_authorized(request.headers) or not isinstance(obj, dict):
+    if staff_view_allowed(request.headers) or not isinstance(obj, dict):
         return obj
     obj = deepcopy(obj)  # never mutate hub/trace state shared with 운영진 views
     for p in obj.get("posts") or []:
@@ -394,7 +394,7 @@ async def submit_question(request: Request) -> JSONResponse:
                 post_id=res.get("post_id"),
             )
     glc = agent_runtime.policy.get("global_custom_lint_checks") or []
-    if not host_authorized(request.headers) and isinstance(res, dict):
+    if not staff_view_allowed(request.headers) and isinstance(res, dict):
         res = {**res, "analysis": _redact_analysis(deepcopy(res.get("analysis")))}
     return JSONResponse(
         {"submitted": res, "competition": _participant_view(request, hub.get_competition(cid, global_lint_checks=glc))},
@@ -672,7 +672,7 @@ PUBLIC_TRACE_FIELDS = ("can_auto_answer", "decision_state", "blocking_gate", "co
 
 def _public_trace_summary(request: Request, tr: dict[str, Any]) -> dict[str, Any]:
     """Public /architecture view: aggregate stats + titles only (bodies, staff replies, drafts stay 운영진-only)."""
-    if host_authorized(request.headers):
+    if staff_view_allowed(request.headers):
         return tr
     return {
         "stats": tr.get("stats") or {},

@@ -1119,7 +1119,7 @@ def run_security_tests() -> None:
     """Deployment hardening (security.py + participant redaction in app.py)."""
     import os
 
-    saved = {k: os.environ.get(k) for k in ("HOST_ACCESS_TOKEN", "RENDER", "RATE_LLM_PER_MIN", "PUBLIC_BASE_URL")}
+    saved = {k: os.environ.get(k) for k in ("HOST_ACCESS_TOKEN", "RENDER", "RATE_LLM_PER_MIN", "PUBLIC_BASE_URL", "HOST_VIEW_PUBLIC")}
     try:
         os.environ["HOST_ACCESS_TOKEN"] = "test-host-token-123"
         os.environ.pop("RENDER", None)
@@ -1205,6 +1205,19 @@ def run_security_tests() -> None:
                          headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}).status_code for i in range(5)]
         assert 429 in spoof, spoof
         os.environ.pop("RENDER")
+        # HOST_VIEW_PUBLIC=1: anyone may browse the 운영진 page (drafts, traces) but actions still need the token
+        os.environ["HOST_VIEW_PUBLIC"] = "1"
+        os.environ["RATE_LLM_PER_MIN"] = "1000000"
+        assert c.get("/api/agent/traces").status_code == 200
+        assert c.get("/api/agent/question-pool?limit=3").status_code == 200
+        assert any("copilot" in p for p in c.get(f"/api/competitions/{cid}").json()["posts"])
+        for path in (f"/api/competitions/{cid}/reset", "/api/agent/config", "/api/agent/traces/clear",
+                     f"/api/competitions/{cid}/triage/x/approve", f"/api/competitions/{cid}/agent/triage-batch",
+                     f"/api/competitions/{cid}/bot-settings", "/api/ontology/context/promote-tacit"):
+            assert c.post(path, json={}).status_code == 401, path
+        inj = c.post(f"/api/competitions/{cid}/questions", json={"title": "공개 보기 모드 주입 시험", "bot_reply_text": "주입2"})
+        assert inj.status_code == 200 and "주입2" not in inj.text, "bot reply injection stays token-only even with public 운영진 view"
+        os.environ.pop("HOST_VIEW_PUBLIC")
         # Fail-closed in production without a token
         os.environ.pop("HOST_ACCESS_TOKEN")
         os.environ["RENDER"] = "true"

@@ -39,24 +39,31 @@ LLM_ROUTES = re.compile(
     r"|^/api/agent/traces/run-batch$"
 )
 
-# Host-only (운영진) API: everything that mutates state, configures the agent, or exposes staff drafts/traces.
-HOST_ROUTES: list[tuple[str, re.Pattern[str]]] = [
+# 운영진 actions — mutate state, publish answers, change config or run heavy batches → always need the token.
+HOST_WRITE_ROUTES: list[tuple[str, re.Pattern[str]]] = [
     ("POST", re.compile(p))
     for p in (
         r"^/api/competitions/custom$",
-        r"^/api/lint$",
         r"^/api/competitions/[^/]+/apply-lint-fix$",
         r"^/api/competitions/[^/]+/bot-settings$",
-        r"^/api/competitions/[^/]+/bot-settings/test$",
         r"^/api/competitions/[^/]+/triage/[^/]+/approve$",
         r"^/api/competitions/[^/]+/reset$",
         r"^/api/agent/config$",
         r"^/api/agent/traces/clear$",
         r"^/api/agent/traces/run-batch$",
+        r"^/api/competitions/[^/]+/agent/triage-batch$",  # may auto-post answers
+        r"^/api/ontology/context/promote-tacit$",
+    )
+]
+# 운영진 read-only views (queue drafts, traces, question pool, AI draft assist, lint/dry-run analysis).
+# Open to everyone when HOST_VIEW_PUBLIC=1 (demo: anyone can browse the 운영진 page); otherwise token-only.
+HOST_VIEW_ROUTES: list[tuple[str, re.Pattern[str]]] = [
+    ("POST", re.compile(p))
+    for p in (
+        r"^/api/lint$",
+        r"^/api/competitions/[^/]+/bot-settings/test$",
         r"^/api/competitions/[^/]+/agent/audit$",
         r"^/api/competitions/[^/]+/agent/triage-assist/[^/]+$",
-        r"^/api/competitions/[^/]+/agent/triage-batch$",
-        r"^/api/ontology/context/promote-tacit$",
     )
 ] + [
     ("GET", re.compile(p))
@@ -65,6 +72,7 @@ HOST_ROUTES: list[tuple[str, re.Pattern[str]]] = [
         r"^/api/agent/question-pool$",
     )
 ]
+HOST_ROUTES = HOST_WRITE_ROUTES + HOST_VIEW_ROUTES
 
 CSP = (
     "default-src 'self'; "
@@ -81,8 +89,19 @@ def _production() -> bool:
     return bool(os.environ.get("RENDER")) or os.environ.get("REQUIRE_HOST_TOKEN") == "1"
 
 
+def host_view_public() -> bool:
+    return os.environ.get("HOST_VIEW_PUBLIC") == "1"
+
+
 def is_host_route(method: str, path: str) -> bool:
-    return any(m == method and p.match(path) for m, p in HOST_ROUTES)
+    """Routes that need the 운영진 token right now (view routes are exempt when HOST_VIEW_PUBLIC=1)."""
+    routes = HOST_WRITE_ROUTES if host_view_public() else HOST_ROUTES
+    return any(m == method and p.match(path) for m, p in routes)
+
+
+def staff_view_allowed(headers: Any) -> bool:
+    """May this request see 운영진 read-only data (copilot drafts, full traces)?"""
+    return host_view_public() or host_authorized(headers)
 
 
 def host_authorized(headers: Any) -> bool:
