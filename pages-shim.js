@@ -7,6 +7,16 @@
   var ENGINE = null;      // Promise<handle> once boot starts
   var READY = null;       // handle once booted
   function safe(seg) { return encodeURIComponent(decodeURIComponent(seg).replace(/:/g, '__')); }
+  // "<page url>/llm.md" (or /llms.md, /llm.txt, /llms.txt) on any trailing query value → that competition's md,
+  // mirroring the server's suffix handling (a static host ignores the query, so redirect before the SPA boots).
+  (function redirectLlmsSuffix() {
+    var SUFFIX = /\/llms?\.(md|txt)$/i;
+    var sp = new URLSearchParams(location.search), hit = false;
+    sp.forEach(function (v) { if (SUFFIX.test(v)) hit = true; });
+    if (!hit) return;
+    var comp = (sp.get('comp') || '').replace(SUFFIX, '');
+    location.replace(ROOT + (comp ? 'competitions/' + safe(encodeURIComponent(comp)) + '/llms.md' : 'llms.txt'));
+  })();
   function mapPath(u) {
     var p = u.pathname, q = u.searchParams, m;
     if (p === '/api/competitions') return 'api/competitions/index.json';
