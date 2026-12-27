@@ -33,6 +33,7 @@ IMPL_FILES = {
     "qa_engine.py",
     "agent_runtime.py",
     "static/index.html",
+    "static/architecture.html",
     "eval_harness.py",
     "Dockerfile",
     "render.yaml",
@@ -105,14 +106,21 @@ def check_integrity(
     for extra in sorted(ont_routes - code_routes):
         errors.append(f"Stale APIEndpoint in ontology (not in app.py): {extra}")
 
-    # 4. Verify every dom_id in UISurface exists in static/index.html
-    html_text = (ROOT_DIR / "static" / "index.html").read_text(encoding="utf-8")
-    html_ids = set(re.findall(r'id="([^"]+)"', html_text))
+    # 4. Verify every dom_id in UISurface exists in its target HTML file (default static/index.html)
+    html_ids_cache: dict[str, set[str]] = {}
     for ui in data["nodes"]["UISurface"]:
+        rel_page = ui.get("page") or "static/index.html"
+        if rel_page not in html_ids_cache:
+            p_file = ROOT_DIR / rel_page
+            if not p_file.exists():
+                errors.append(f"UISurface {ui['id']}: missing page {rel_page}")
+                html_ids_cache[rel_page] = set()
+            else:
+                html_ids_cache[rel_page] = set(re.findall(r'id="([^"]+)"', p_file.read_text(encoding="utf-8")))
         for dom_id in ui.get("dom_ids") or []:
-            if dom_id not in html_ids:
+            if dom_id not in html_ids_cache[rel_page]:
                 errors.append(
-                    f"UISurface {ui['id']}: DOM id '{dom_id}' not found in static/index.html"
+                    f"UISurface {ui['id']}: DOM id '{dom_id}' not found in {rel_page}"
                 )
 
     # 5. Verify implemented Capability code_refs exist in Python files
@@ -171,6 +179,53 @@ def check_integrity(
     for sec in data["nodes"]["ProposalSection"]:
         if not rev.get(sec["id"]):
             errors.append(f"ProposalSection {sec['id']} has no mapped entities")
+
+    # 8. Verify MetricGate recorded values match data/eval_harness_report.json (anti-drift audit)
+    eval_report_path = ROOT_DIR / "data" / "eval_harness_report.json"
+    if eval_report_path.exists():
+        try:
+            rep = json.loads(eval_report_path.read_text(encoding="utf-8"))
+            base_strat = (rep.get("strategies") or {}).get(
+                "A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)", {}
+            )
+            live_metrics: dict[str, tuple[float | None, str]] = {
+                "linter_precision": (rep.get("linter", {}).get("precision"), "current"),
+                "linter_recall": (rep.get("linter", {}).get("recall"), "current"),
+                "replay_safety_rate": (base_strat.get("safety_rate"), "current"),
+                "duplicate_deflection_rate": (base_strat.get("deflection_rate"), "current"),
+                "gold_route_accuracy": (rep.get("gold_routing", {}).get("route_accuracy"), "current"),
+                "gold_storage_accuracy": (rep.get("gold_routing", {}).get("storage_accuracy"), "current"),
+                "ood_holdout_50_safety_rate": (
+                    rep.get("ood_holdout", {}).get("human_safety_rate"),
+                    "offline_current",
+                ),
+            }
+            for kpi in data["nodes"].get("MetricGate", []):
+                mname = kpi.get("metric")
+                if mname not in live_metrics:
+                    continue
+                actual_val, field_key = live_metrics[mname]
+                if actual_val is None or field_key not in kpi:
+                    continue
+                recorded = float(kpi[field_key])
+                if abs(recorded - float(actual_val)) > 0.005:
+                    errors.append(
+                        f"MetricGate {kpi['id']} ({mname}.{field_key}): ontology={recorded} != "
+                        f"eval_harness_report={actual_val} (run eval_harness.py and sync ontology)"
+                    )
+            policy_path = ROOT_DIR / "policy" / "triage_policy_v1.json"
+            rep_prov = rep.get("policy_provenance") or {}
+            if policy_path.exists() and rep_prov.get("policy_sha256"):
+                import hashlib
+
+                live_sha = hashlib.sha256(policy_path.read_bytes()).hexdigest()
+                if live_sha != rep_prov["policy_sha256"]:
+                    errors.append(
+                        f"Policy SHA-256 drift: policy/triage_policy_v1.json ({live_sha[:12]}) != "
+                        f"eval_harness_report.json ({rep_prov['policy_sha256'][:12]}). Re-run eval_harness.py --gate."
+                    )
+        except Exception as exc:
+            errors.append(f"Failed to audit MetricGate against eval_harness_report.json: {exc}")
 
     return errors
 

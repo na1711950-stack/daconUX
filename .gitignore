@@ -7,4 +7,8 @@ venv/
 .DS_Store
 Thumbs.db
 data/*.tmp
+data/bge_m3_cache.npz
+data/bge_m3_keys.json
+data/pipeline_traces.jsonl
+.agents/verification/
 logs/

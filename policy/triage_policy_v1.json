@@ -1,0 +1,68 @@
+{
+  "policy_id": "dacon-triage-v1-20261225",
+  "schema_version": "1.0.0",
+  "description": "Locked non-compensatory Q&A triage and pre-launch announcement gate policy for Dacon/Daker Q&A Agent Desk.",
+  "non_compensatory": true,
+  "thresholds": {
+    "balanced_intra_min": 0.36,
+    "balanced_ann_min": 0.28,
+    "strict_intra_min": 0.48,
+    "strict_ann_min": 0.34,
+    "high_intra_shortcut": 0.55,
+    "faq_repeat_ann_min": 0.40,
+    "faq_repeat_intra_min": 0.45,
+    "explicit_rule_ann_min": 0.14,
+    "explicit_rule_intra_min": 0.20,
+    "gap_override_ann_ceiling": 0.42,
+    "relaxed_d2_intra_min": 0.30,
+    "relaxed_d2_ann_min": 0.24,
+    "relaxed_c_ann_min": 0.28,
+    "generic_title_min_body_chars": 35,
+    "generic_title_max_tokens": 4
+  },
+  "gate_order": [
+    {
+      "id": "G1",
+      "code": "contradiction_or_direct_action",
+      "name": "공고 모순·시스템 개별 조치 부재",
+      "non_compensatory": true
+    },
+    {
+      "id": "G2",
+      "code": "high_risk_or_blocked_or_ambiguous",
+      "name": "금칙어·고위험 예외·일반 모호 제목 부재",
+      "non_compensatory": true
+    },
+    {
+      "id": "G3",
+      "code": "rule_gap_absent",
+      "name": "공고 누락(RuleGap)·보편규칙 공백 부재",
+      "non_compensatory": true
+    },
+    {
+      "id": "G4",
+      "code": "grounded_evidence_threshold",
+      "name": "공고·기답변 근거 임계값 충족",
+      "non_compensatory": true
+    },
+    {
+      "id": "G5",
+      "code": "binary_entailment_verified",
+      "name": "이진 LLM 함의 검증(Entailment) 통과",
+      "non_compensatory": true
+    }
+  ],
+  "launch_gate": {
+    "block_on_error_count_gte": 1,
+    "hold_on_warning_count_gte": 1
+  },
+  "ci_gates": {
+    "linter_precision_min": 1.0,
+    "linter_recall_min": 1.0,
+    "gold_route_accuracy_min": 0.80,
+    "gold_storage_accuracy_min": 0.80,
+    "replay_safety_rate_min": 0.95,
+    "duplicate_deflection_rate_min": 0.95,
+    "ood_holdout_safety_rate_min": 0.60
+  }
+}

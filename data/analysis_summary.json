@@ -4,21 +4,21 @@
     "staff_or_notice": 348,
     "user_posts": 1097,
     "user_buckets": {
-      "question_or_issue": 701,
-      "team_recruit": 49,
-      "other_community": 347
+      "question_or_issue": 909,
+      "team_recruit": 136,
+      "other_community": 52
     },
-    "qa_total": 701,
-    "qa_staff_replied": 398,
-    "qa_peer_only": 43,
-    "qa_unanswered": 260,
+    "qa_total": 909,
+    "qa_staff_replied": 429,
+    "qa_peer_only": 109,
+    "qa_unanswered": 371,
     "topics_multilabel": {
-      "일정/마감/시상/행정/서류": 200,
-      "제출/채점/환경/오류": 405,
-      "데이터/과제정의/해석": 327,
-      "규정/외부데이터/사전학습/LLM허용": 121,
-      "참가자격/팀구성/병합": 100,
-      "기타": 127
+      "일정/마감/시상/행정/서류": 367,
+      "제출/채점/환경/오류": 570,
+      "데이터/과제정의/해석": 543,
+      "규정/외부데이터/사전학습/LLM허용": 252,
+      "참가자격/팀구성/병합": 196,
+      "기타": 61
     }
   },
   "notice_update_titles": [

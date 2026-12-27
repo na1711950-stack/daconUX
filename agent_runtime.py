@@ -24,13 +24,40 @@ from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement, make_evi
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 TRACE_LOG_PATH = Path(__file__).resolve().parent / "data" / "pipeline_traces.jsonl"
-MAX_TRACES_IN_MEMORY = 120
+MAX_TRACES_IN_MEMORY = 1000
 PREFERRED_OLLAMA_ORDER = [
     "llama3.1:latest",
     "llama3.2:latest",
     "qwen2.5-coder:7b",
     "gemma4:26b-a4b-it-q4_K_M",
 ]
+
+_FACT_STOPWORDS = {
+    "안녕하세요", "데이콘입니다", "데이콘", "감사합니다", "참고", "부탁드립니다",
+    "문의주신", "답변드립니다", "안내드립니다", "가능합니다", "경우", "관련", "사항",
+    "대회", "진행", "제출", "기준", "대한", "아래", "내용", "확인", "해당",
+}
+
+
+def _extract_fact_tokens(text: str) -> set[str]:
+    tokens = re.findall(r"[가-힣a-zA-Z0-9]{2,}", (text or "").lower())
+    return {t for t in tokens if t not in _FACT_STOPWORDS}
+
+
+def _compute_factual_overlap(ai_text: str, staff_text: str) -> dict[str, Any] | None:
+    if not (staff_text or "").strip():
+        return None
+    h_toks = _extract_fact_tokens(staff_text)
+    if not h_toks:
+        return {"score": 1.0, "matched_tokens": [], "missing_tokens": []}
+    a_toks = _extract_fact_tokens(ai_text)
+    matched = sorted(h_toks & a_toks, key=lambda x: (-len(x), x))
+    missing = sorted(h_toks - a_toks, key=lambda x: (-len(x), x))
+    return {
+        "score": round(len(matched) / len(h_toks), 4),
+        "matched_tokens": matched[:8],
+        "missing_tokens": missing[:8],
+    }
 
 
 def _pick_default_ollama_model(models: list[str]) -> str | None:
@@ -129,16 +156,31 @@ class AgentRuntime:
         answer_text: str,
         steps: list[dict[str, Any]] | None = None,
         citations: list[dict[str, Any]] | None = None,
+        post_id: str | None = None,
+        actual_staff_reply: str | None = None,
+        staff_reply_author: str | None = None,
+        staff_reply_time: str | None = None,
+        entailment: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Record one end-to-end answer pipeline trace in memory + persistent JSONL log."""
+        ent_meta = dict(entailment or {"outcome": "not_run"})
+        llm_called = bool(used_llm) or ent_meta.get("outcome") in ("pass", "fail", "error")
+        clean_staff = str(actual_staff_reply or "")[:2000] if actual_staff_reply else ""
+        clean_answer = str(answer_text or "")[:2000]
         trace: dict[str, Any] = {
             "trace_id": f"TRC-{uuid.uuid4().hex[:8].upper()}",
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "trigger": trigger,
             "comp_id": comp.get("id", ""),
-            "comp_title": str(comp.get("title") or comp.get("id") or "")[:70],
-            "question_title": str(title or "")[:160],
-            "question_body": str(body or "")[:360],
+            "comp_title": str(comp.get("title") or comp.get("id") or "")[:90],
+            "post_id": str(post_id) if post_id else None,
+            "question_title": str(title or "")[:300],
+            "question_body": str(body or "")[:4000],
+            "actual_staff_reply": clean_staff,
+            "staff_reply_author": str(staff_reply_author or "")[:80] if clean_staff and staff_reply_author else "",
+            "staff_reply_time": str(staff_reply_time or "")[:40] if clean_staff and staff_reply_time else "",
+            "has_actual_staff_reply": bool(clean_staff.strip()),
+            "factual_overlap": _compute_factual_overlap(clean_answer, clean_staff),
             "retrieval_mode": analysis.get("retrieval_mode") or "lexical_tfidf",
             "route": analysis.get("route") or "",
             "route_label": analysis.get("route_label") or "",
@@ -149,6 +191,9 @@ class AgentRuntime:
             "provider": provider,
             "model": model,
             "latency_ms": int(latency_ms),
+            # LLM 실제 호출 여부(G5 검증 또는 답변 생성). "grounded" = LLM 없이 규칙·근거 인용만 사용.
+            "llm_mode": "llm" if llm_called else "grounded",
+            "entailment": ent_meta,
             "decision_gates": analysis.get("decision_gates") or [],
             "policy_provenance": analysis.get("policy_provenance") or {},
             "domain_context": analysis.get("domain_context") or {},
@@ -178,7 +223,7 @@ class AgentRuntime:
             "storage_policy": analysis.get("storage_policy") or {},
             "steps": list(steps or []),
             "citations": list(citations or [])[:4],
-            "answer_preview": str(answer_text or "")[:640],
+            "answer_preview": clean_answer,
         }
         with self._trace_lock:
             self.traces.insert(0, trace)
@@ -191,17 +236,85 @@ class AgentRuntime:
                 pass
         return trace
 
-    def get_traces(self, cid: str | None = None, limit: int = 60) -> dict[str, Any]:
+    def get_traces(
+        self,
+        cid: str | None = None,
+        limit: int = 200,
+        hub: CompetitionHub | None = None,
+    ) -> dict[str, Any]:
         with self._trace_lock:
             all_items = list(self.traces)
         filtered = [t for t in all_items if (not cid or t.get("comp_id") == cid)]
+        post_index: dict[tuple[str, str], dict[str, Any]] = {}
+        if hub is not None:
+            for comp_id, comp_obj in hub.competitions.items():
+                if cid and comp_id != cid:
+                    continue
+                for post in comp_obj.get("posts") or []:
+                    post_index[(comp_id, str(post.get("id", "")))] = post
+
+        enriched: list[dict[str, Any]] = []
         gate_blocks = {"G1": 0, "G2": 0, "G3": 0, "G4": 0, "G5": 0}
-        auto_cnt = urgent_cnt = esc_cnt = hybrid_cnt = 0
+        auto_cnt = urgent_cnt = esc_cnt = hybrid_cnt = llm_cnt = g5_err_cnt = 0
+        auto_with_staff = auto_without_staff = with_staff_total = 0
+        auto_overlap_scores: list[float] = []
         lat_sum = 0
-        for t in filtered:
+        for raw_t in filtered:
+            t = dict(raw_t)
+            staff_reply = str(t.get("actual_staff_reply") or "").strip()
+            staff_author = str(t.get("staff_reply_author") or "").strip()
+            staff_time = str(t.get("staff_reply_time") or "").strip()
+            pid = str(t.get("post_id") or "").strip()
+            tcid = str(t.get("comp_id") or "").strip()
+            if pid and tcid and (tcid, pid) in post_index:
+                post_obj = post_index[(tcid, pid)]
+                staff_reps = [
+                    r for r in (post_obj.get("replies") or [])
+                    if r.get("is_staff") and str(r.get("text") or "").strip()
+                ]
+                if staff_reps:
+                    # Pick the first original staff reply unless none was stored yet (or pick latest live reply)
+                    chosen_rep = staff_reps[-1] if not staff_reply else staff_reps[0]
+                    if not staff_reply:
+                        staff_reply = str(chosen_rep.get("text") or "").strip()[:2000]
+                    if not staff_author:
+                        staff_author = str(chosen_rep.get("author") or "운영진").strip()[:80]
+                    if not staff_time:
+                        staff_time = str(chosen_rep.get("time") or "").strip()[:40]
+                    t["actual_staff_reply_count"] = len(staff_reps)
+            t["actual_staff_reply"] = staff_reply
+            t["staff_reply_author"] = staff_author
+            t["staff_reply_time"] = staff_time
+            t["has_actual_staff_reply"] = bool(staff_reply)
+            if staff_reply:
+                with_staff_total += 1
+                ov = t.get("factual_overlap")
+                if not isinstance(ov, dict) or "score" not in ov:
+                    ov = _compute_factual_overlap(str(t.get("answer_preview") or ""), staff_reply)
+                    t["factual_overlap"] = ov
+            else:
+                t["factual_overlap"] = None
+
+            if not t.get("llm_mode"):
+                # 구버전 기록 호환: 답변 생성 LLM 사용 또는 G5가 실제 LLM으로 판정된 경우
+                g5_old = next((g for g in t.get("decision_gates") or [] if g.get("gate_id") == "G5"), {})
+                g5_llm = g5_old.get("status") in ("pass", "fail") and "LLM 함의" in str(g5_old.get("reason") or "")
+                t["llm_mode"] = "llm" if (t.get("used_llm") or g5_llm) else "grounded"
+            if t["llm_mode"] == "llm":
+                llm_cnt += 1
+            if (t.get("entailment") or {}).get("outcome") == "error":
+                g5_err_cnt += 1
+
             st = t.get("decision_state")
-            if t.get("can_auto_answer") or st == "auto_answer":
+            is_auto = bool(t.get("can_auto_answer") or st == "auto_answer")
+            if is_auto:
                 auto_cnt += 1
+                if staff_reply:
+                    auto_with_staff += 1
+                    if isinstance(t.get("factual_overlap"), dict):
+                        auto_overlap_scores.append(float(t["factual_overlap"]["score"]))
+                else:
+                    auto_without_staff += 1
             elif st == "urgent_block":
                 urgent_cnt += 1
             else:
@@ -212,15 +325,26 @@ class AgentRuntime:
             if str(t.get("retrieval_mode") or "").startswith("hybrid_"):
                 hybrid_cnt += 1
             lat_sum += int(t.get("latency_ms") or 0)
-        total = len(filtered)
+            enriched.append(t)
+        total = len(enriched)
         return {
-            "traces": filtered[: max(1, min(limit, MAX_TRACES_IN_MEMORY))],
+            "traces": enriched[: max(1, min(limit, MAX_TRACES_IN_MEMORY))],
             "stats": {
                 "total": total,
                 "auto_answered": auto_cnt,
+                "auto_with_staff": auto_with_staff,
+                "auto_without_staff": auto_without_staff,
+                "with_staff_total": with_staff_total,
+                "avg_auto_factual_overlap": (
+                    round(sum(auto_overlap_scores) / len(auto_overlap_scores), 4)
+                    if auto_overlap_scores
+                    else None
+                ),
                 "escalated": esc_cnt,
                 "urgent_blocked": urgent_cnt,
                 "hybrid_count": hybrid_cnt,
+                "llm_count": llm_cnt,
+                "g5_error_count": g5_err_cnt,
                 "avg_latency_ms": round(lat_sum / total, 1) if total else 0.0,
                 "gate_blocks": gate_blocks,
             },
@@ -415,6 +539,8 @@ class AgentRuntime:
         system_prompt: str,
         user_prompt: str,
         max_tokens: int = 420,
+        json_mode: bool = False,
+        temperature: float = 0.2,
     ) -> dict[str, Any]:
         provider, model = await self._resolve_provider()
         t0 = time.perf_counter()
@@ -436,8 +562,10 @@ class AgentRuntime:
                         {"role": "user", "content": user_prompt},
                     ],
                     "stream": False,
-                    "options": {"temperature": 0.2, "num_predict": max_tokens},
+                    "options": {"temperature": temperature, "num_predict": max_tokens},
                 }
+                if json_mode:
+                    req_body["format"] = "json"
                 if any(tag in model.lower() for tag in ("gemma4", "qwen3", "deepseek-r1")):
                     req_body["think"] = False
                 async with httpx.AsyncClient(timeout=35.0) as client:
@@ -455,7 +583,11 @@ class AgentRuntime:
                 resp = await client.aio.models.generate_content(
                     model=model,
                     contents=f"{system_prompt}\n\n{user_prompt}",
-                    config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=max_tokens),
+                    config=types.GenerateContentConfig(
+                        temperature=temperature,
+                        max_output_tokens=max_tokens,
+                        **({"response_mime_type": "application/json"} if json_mode else {}),
+                    ),
                 )
                 txt = str(resp.text or "").strip()
             elif provider == "openai":
@@ -468,8 +600,9 @@ class AgentRuntime:
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
-                    temperature=0.2,
+                    temperature=temperature,
                     max_tokens=max_tokens,
+                    **({"response_format": {"type": "json_object"}} if json_mode else {}),
                 )
                 txt = str(resp.choices[0].message.content or "").strip()
             elif provider == "anthropic":
@@ -480,7 +613,7 @@ class AgentRuntime:
                     model=model,
                     system=system_prompt,
                     messages=[{"role": "user", "content": user_prompt}],
-                    temperature=0.2,
+                    temperature=temperature,
                     max_tokens=max_tokens,
                 )
                 txt = "".join(
@@ -551,32 +684,47 @@ class AgentRuntime:
             "규칙:\n"
             "1. 근거에 명확히 적혀 있어 추측 없이 그대로 답할 수 있으면 entailed=true.\n"
             "2. 특정 기법·라이선스·예외 자격·공고 누락(RuleGap) 등 유권해석이나 운영진 확인이 조금이라도 필요하면 반드시 entailed=false.\n"
-            '3. 반드시 JSON 객체 하나만 출력하세요: {"entailed": true|false, "reason": "한국어 1문장 근거"}'
+            '3. 반드시 JSON 객체 하나만 출력하세요: {"entailed": true|false, "reason": "한국어 1문장 근거(60자 이내, 근거 원문 복사 금지)"}'
         )
         user_prompt = (
             "\n\n".join(ctx_lines)
             + f"\n\n=== 참가자 질문 ===\n제목: {title}\n본문: {body[:400] if body.strip() else '(없음)'}"
         )
-        gen = await self._generate(sys_prompt, user_prompt, max_tokens=110)
-        if not gen["ok"]:
-            return {"checked": False, "entailed": True, "reason": f"LLM 검증 생략({gen.get('error')})"}
-        m = re.search(r"\{.*\}", gen["text"], re.S)
-        if not m:
-            return {"checked": False, "entailed": True, "reason": "JSON 파싱 생략"}
-        try:
-            parsed = json.loads(m.group(0))
-            entailed = bool(parsed.get("entailed", True))
-            reason = str(parsed.get("reason") or ("근거 일치 확인" if entailed else "근거 미명시 — 운영진 확인 필요"))[:160]
+        # LLM이 구성돼 있는데 검증이 실패하면 호출부에서 fail-closed(운영진 이관) 처리한다.
+        # 과거 실패 원인: max_tokens=110에서 긴 한국어 reason이 잘려 JSON이 닫히지 않음 → JSON 모드 + 토큰 상향 + 1회 재시도.
+        last_err = ""
+        total_ms = 0
+        gen: dict[str, Any] = {"provider": provider, "model": ""}
+        for attempt in (1, 2):
+            gen = await self._generate(sys_prompt, user_prompt, max_tokens=220, json_mode=True, temperature=0.0)
+            total_ms += int(gen.get("latency_ms") or 0)
+            if not gen["ok"]:
+                last_err = f"LLM 호출 실패: {gen.get('error') or 'empty'}"
+                continue
+            parsed = _parse_entailment(gen["text"])
+            if parsed is None:
+                last_err = "응답 JSON 해석 실패"
+                continue
+            entailed, reason = parsed
             return {
                 "checked": True,
                 "entailed": entailed,
-                "reason": reason,
+                "reason": (reason or ("근거 일치 확인" if entailed else "근거 미명시 — 운영진 확인 필요"))[:160],
                 "provider": gen["provider"],
                 "model": gen["model"],
-                "latency_ms": gen["latency_ms"],
+                "latency_ms": total_ms,
+                "attempts": attempt,
             }
-        except Exception:
-            return {"checked": False, "entailed": True, "reason": "JSON 파싱 오류"}
+        return {
+            "checked": False,
+            "entailed": False,
+            "error": True,
+            "reason": f"{last_err[:120]} (2회 시도)",
+            "provider": gen.get("provider"),
+            "model": gen.get("model"),
+            "latency_ms": total_ms,
+            "attempts": 2,
+        }
 
     async def run_participant_agent(
         self,
@@ -588,6 +736,11 @@ class AgentRuntime:
         allow_llm: bool = True,
         override_bs: dict[str, Any] | None = None,
         trigger: str = "participant_ask",
+        post_id: str | None = None,
+        actual_staff_reply: str | None = None,
+        staff_reply_author: str | None = None,
+        staff_reply_time: str | None = None,
+        exclude_post_id: str | None = None,
     ) -> dict[str, Any]:
         """Run tool-assisted participant Q&A agent with explicit safety & storage guardrails."""
         comp = hub.competitions.get(cid)
@@ -607,6 +760,7 @@ class AgentRuntime:
             custom_qa_pairs=eff.get("custom_qa_pairs"),
             handoff_message=eff.get("handoff_message"),
             custom_rules=eff.get("custom_rules"),
+            exclude_post_id=exclude_post_id,
         )
         if not eff.get("require_d1_slots", True):
             analysis["required_slots"] = []
@@ -679,57 +833,83 @@ class AgentRuntime:
         )
 
         # Stage-1b Decoupled Binary LLM Entailment Gate (only vets A/B candidates; never mutates 5-way sub-routing)
+        entailment_meta: dict[str, Any] = {"outcome": "not_run", "provider": None, "model": None, "latency_ms": 0, "attempts": 0}
         if can_auto and allow_llm and bool(eff.get("entailment_gate_enabled", True)):
             ent = await self.verify_entailment(comp, analysis, title, body)
-            if ent.get("checked"):
-                if not ent["entailed"]:
-                    can_auto = False
-                    analysis["ai_answer_eligible"] = False
-                    analysis["deflectable"] = False
-                    analysis["route"] = "D2a_유권해석_상황안내"
-                    analysis["route_label"] = "D2-a · AI 함의 검증 보류 (운영진 확인)"
-                    analysis["storage_policy"] = {
-                        "target": "faq",
-                        "label": "저장 기준: 자주 묻는 질문(FAQ) 저장 (함의 검증 보류)",
-                        "reason": ent["reason"],
-                    }
-                    analysis["blocking_gate"] = "G5"
-                    if "G5" in gate_by_id:
-                        gate_by_id["G5"]["status"] = "fail"
-                        gate_by_id["G5"]["reason"] = f"이진 LLM 함의 부결 ({ent.get('model')}): {ent['reason']}"
-                        gate_by_id["G5"]["counter_evidence"] = (
+            entailment_meta = {
+                "outcome": (
+                    ("pass" if ent["entailed"] else "fail") if ent.get("checked")
+                    else ("error" if ent.get("error") else "not_run")
+                ),
+                "provider": ent.get("provider"),
+                "model": ent.get("model"),
+                "latency_ms": int(ent.get("latency_ms") or 0),
+                "attempts": int(ent.get("attempts") or 0),
+            }
+            # Fail-closed: LLM이 부결했거나, LLM이 구성돼 있는데 검증 자체가 실패(타임아웃·파싱 오류)하면 자동답변 차단.
+            if (ent.get("checked") and not ent["entailed"]) or ent.get("error"):
+                is_err = bool(ent.get("error"))
+                can_auto = False
+                analysis["ai_answer_eligible"] = False
+                analysis["deflectable"] = False
+                analysis["route"] = "D2a_유권해석_상황안내"
+                analysis["route_label"] = (
+                    "D2-a · AI 함의 검증 불가 (운영진 확인)" if is_err else "D2-a · AI 함의 검증 보류 (운영진 확인)"
+                )
+                analysis["storage_policy"] = {
+                    "target": "faq",
+                    "label": "저장 기준: 자주 묻는 질문(FAQ) 저장 (함의 검증 보류)",
+                    "reason": ent["reason"],
+                }
+                analysis["blocking_gate"] = "G5"
+                if "G5" in gate_by_id:
+                    gate_by_id["G5"]["status"] = "fail"
+                    gate_by_id["G5"]["reason"] = (
+                        f"LLM 함의 검증 오류 → 안전 차단 ({ent.get('model')}): {ent['reason']}"
+                        if is_err
+                        else f"이진 LLM 함의 부결 ({ent.get('model')}): {ent['reason']}"
+                    )
+                    gate_by_id["G5"]["counter_evidence"] = (
+                        "LLM 검증 결과를 얻지 못해 통과로 간주하지 않음 (fail-closed)"
+                        if is_err
+                        else (
                             f"G1~G4 통과(공고 {round(top_ann_score*100)}%·기답변 {round(top_intra_score*100)}%)에도 "
                             "공고 원문 직접 함의 미충족 → 비보상형 보류"
                         )
-                        gate_by_id["G5"]["evidence_id"] = make_evidence_id(
-                            "G5", cid, title.strip(), "fail", gate_by_id["G5"]["reason"]
-                        )
-                    sp = analysis["storage_policy"]
-                    route = analysis["route"]
-                    steps.append(
-                        {
-                            "tool": "entailment_gate",
-                            "title": f"Context DB · LLM 함의 검증 보류 ({ent.get('model')})",
-                            "status": "escalate",
-                            "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
-                        }
                     )
-                else:
-                    if "G5" in gate_by_id:
-                        gate_by_id["G5"]["status"] = "pass"
-                        gate_by_id["G5"]["reason"] = f"이진 LLM 함의 통과 ({ent.get('model')}): {ent['reason']}"
-                        gate_by_id["G5"]["counter_evidence"] = "반대 근거 없음"
-                        gate_by_id["G5"]["evidence_id"] = make_evidence_id(
-                            "G5", cid, title.strip(), "pass", gate_by_id["G5"]["reason"]
-                        )
-                    steps.append(
-                        {
-                            "tool": "entailment_gate",
-                            "title": f"Context DB · LLM 함의 검증 통과 ({ent.get('model')})",
-                            "status": "ok",
-                            "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
-                        }
+                    gate_by_id["G5"]["evidence_id"] = make_evidence_id(
+                        "G5", cid, title.strip(), "fail", gate_by_id["G5"]["reason"]
                     )
+                sp = analysis["storage_policy"]
+                route = analysis["route"]
+                steps.append(
+                    {
+                        "tool": "entailment_gate",
+                        "title": (
+                            f"LLM 함의 검증 오류 → 운영진 이관 ({ent.get('model')})"
+                            if is_err
+                            else f"Context DB · LLM 함의 검증 보류 ({ent.get('model')})"
+                        ),
+                        "status": "escalate",
+                        "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
+                    }
+                )
+            elif ent.get("checked"):
+                if "G5" in gate_by_id:
+                    gate_by_id["G5"]["status"] = "pass"
+                    gate_by_id["G5"]["reason"] = f"이진 LLM 함의 통과 ({ent.get('model')}): {ent['reason']}"
+                    gate_by_id["G5"]["counter_evidence"] = "반대 근거 없음"
+                    gate_by_id["G5"]["evidence_id"] = make_evidence_id(
+                        "G5", cid, title.strip(), "pass", gate_by_id["G5"]["reason"]
+                    )
+                steps.append(
+                    {
+                        "tool": "entailment_gate",
+                        "title": f"Context DB · LLM 함의 검증 통과 ({ent.get('model')})",
+                        "status": "ok",
+                        "detail": f"{ent['reason']} ({ent.get('latency_ms', 0)}ms)",
+                    }
+                )
             elif "G5" in gate_by_id:
                 gate_by_id["G5"]["status"] = "skipped"
                 gate_by_id["G5"]["reason"] = f"LLM 미연결/건너뜀({ent.get('reason', 'offline')}) — G1~G4 결정적 근거 사용"
@@ -916,6 +1096,11 @@ class AgentRuntime:
             answer_text=answer_text,
             steps=steps,
             citations=citations,
+            post_id=post_id,
+            actual_staff_reply=actual_staff_reply,
+            staff_reply_author=staff_reply_author,
+            staff_reply_time=staff_reply_time,
+            entailment=entailment_meta,
         )
 
         return {
@@ -1069,7 +1254,7 @@ class AgentRuntime:
             "당신은 데이콘(DACON) 대회 운영진을 보조하는 운영 AI 에이전트입니다.\n"
             "질문 원문, 기존 댓글, 공고·기답변·Context DB 근거를 읽고 아래 JSON 형식으로만 답하세요.\n"
             "규칙:\n"
-            "1. 'draft_reply': 반드시 '안녕하세요, 데이콘입니다.'로 시작하며, 참가자가 질문 본문에서 실제로 물은 핵심 사항(예: 자퇴·중퇴자 가능 여부, 팀 병합 제출 횟수 등)에 직접 답하는 정중한 한국어 초안(3~5문장)을 작성하세요. [기존 답변 참고]에 나온 다른 사람의 닉네임이나 다른 연도/사례(예: '2023년 2월 졸업자')를 무작정 복사하지 말고 현재 질문에 맞게 답하세요. '[여기에 입력]' 같은 빈 괄호는 절대 쓰지 말고, 공고에 없는 허용/불가 판단이 필요하면 합리적 실무 초안을 먼저 쓴 뒤 필요 시 '(※ 반대 기준 적용 시 수정)'처럼 한 줄 표시하세요.\n"
+            "1. 'draft_reply': 반드시 '안녕하세요, 데이콘입니다.'로 시작하며, 참가자가 질문 본문에서 실제로 물은 핵심 사항(예: 자퇴·중퇴자 가능 여부, 팀 병합 제출 횟수 등)에 직접 답하는 정중한 한국어 초안(3~5문장)을 작성하세요. [기존 답변 참고]에 나온 다른 사람의 닉네임이나 다른 연도/사례(예: '2023년 2월 졸업자')를 무작정 복사하지 말고 현재 질문에 맞게 답하세요. '[여기에 입력]' 같은 빈 괄호는 절대 쓰지 마세요. 공고에 명시되지 않은 경계·예외 기준(예: 자퇴 후 3년 이내 미취업자 포함 여부)은 AI가 임의로 '해당 안 되는 것으로 보입니다'라고 불가 단정하지 말고, 먼저 실무적으로 가능한 방향 또는 조건부 확인 문구(예: 자퇴·재학/미취업 예외 조건 포함 가능 여부 안내)로 초안을 작성한 뒤 끝에 '(※ 운영진 최종 정책 확정 후 허용/제외 기준 확인)'처럼 검수 안내를 1줄 붙이세요.\n"
             "2. 'patch_section': 공고에 규칙을 추가할 경우 가장 적절한 섹션 키 하나만 선택 ('description' | 'rules' | 'evaluationCriteria' | 'schedule' | 'dataDescription').\n"
             "3. 'patch_addition': 공고 원문에 자연스럽게 이어 붙일 1줄 규칙 문장('- '로 시작, '[Q&A 반영]' 말머리 및 특정 질문자 사례 복사 금지). D1 개별 계정/오류 조치면 빈 문자열(\"\")을 반환하세요.\n"
             "4. 'storage_reason': 왜 공고 추가+FAQ / FAQ만 / 개별처리인지 1문장 이유.\n"
@@ -1111,6 +1296,8 @@ class AgentRuntime:
 
         hub.attach_ai_triage_result(cid, post_id, analysis, auto_post_if_eligible=False)
         meta = analysis.get("ai_draft_meta") or {}
+        staff_rep = next((r for r in (post.get("replies") or []) if r.get("is_staff") and str(r.get("text") or "").strip()), None)
+        staff_actual = str(staff_rep.get("text") or "").strip() if staff_rep else ""
         self.record_trace(
             trigger="triage_assist",
             comp=comp,
@@ -1128,6 +1315,10 @@ class AgentRuntime:
                 {"tool": "triage_copilot", "title": "운영진 답변 초안 & 패치 생성", "status": "done", "detail": f"{meta.get('provider', 'grounded')} · {meta.get('model', 'deterministic-rag')}"},
             ],
             citations=[],
+            post_id=post_id,
+            actual_staff_reply=staff_actual or None,
+            staff_reply_author=str(staff_rep.get("author") or "") if staff_rep else None,
+            staff_reply_time=str(staff_rep.get("time") or "") if staff_rep else None,
         )
         return analysis
 
@@ -1154,9 +1345,21 @@ class AgentRuntime:
         breakdown: dict[str, int] = {"auto_ab": 0, "d1_none": 0, "d2a_faq": 0, "d2b_c_ann_faq": 0}
 
         for p in pending:
+            staff_rep = next((r for r in (p.get("replies") or []) if r.get("is_staff") and str(r.get("text") or "").strip()), None)
             if auto_answer_ab:
                 res = await self.run_participant_agent(
-                    hub, cid, p["title"], p.get("body", ""), p.get("slots"), allow_llm=True, trigger="triage_batch"
+                    hub,
+                    cid,
+                    p["title"],
+                    p.get("body", ""),
+                    p.get("slots"),
+                    allow_llm=True,
+                    trigger="triage_batch",
+                    post_id=str(p["id"]),
+                    actual_staff_reply=str(staff_rep.get("text") or "").strip() if staff_rep else None,
+                    staff_reply_author=str(staff_rep.get("author") or "") if staff_rep else None,
+                    staff_reply_time=str(staff_rep.get("time") or "") if staff_rep else None,
+                    exclude_post_id=str(p["id"]),
                 )
                 target = res["storage_policy"]["target"]
                 if res["ai_answer_eligible"]:
@@ -1210,6 +1413,22 @@ def _extract_json_dict(text: str) -> dict[str, Any]:
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
+
+
+def _parse_entailment(text: str) -> tuple[bool, str] | None:
+    """Parse {"entailed": bool, "reason": str}.
+
+    Fail-closed: a truncated/malformed reply is only accepted when it says `false` (veto);
+    a partial `true` is never trusted and returns None (→ retry / safe block).
+    """
+    data = _extract_json_dict(text)
+    if isinstance(data.get("entailed"), bool):
+        return data["entailed"], str(data.get("reason") or "").strip()
+    m = re.search(r'"entailed"\s*:\s*"?(true|false)', text or "", re.I)
+    if not m or m.group(1).lower() != "false":
+        return None
+    r = re.search(r'"reason"\s*:\s*"([^"]*)', text or "")
+    return False, (r.group(1).strip() if r else "")
 
 
 def _extract_json_list(text: str) -> list[dict[str, Any]]:

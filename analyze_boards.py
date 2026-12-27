@@ -179,9 +179,13 @@ def main() -> None:
         f"peer_only={len(peer_only)}, unanswered={len(unanswered)}"
     )
 
-    # Staff response latency (in hours)
+    # Staff response latency (in hours) — Daker only!
+    # NOTE: Dacon API's post.create_time reflects latest reply/bump time (causing false 0.00h or negative diffs),
+    # whereas Daker preserves true post.createdAt and comment.createdAt timestamps.
     latencies_hr = []
     for r in staff_replied:
+        if r.get("platform") != "daker":
+            continue
         t0 = parse_dt(r["created_at"])
         t1s = [parse_dt(rep["time"]) for rep in r["replies"] if rep["is_staff"]]
         t1s = [t for t in t1s if t is not None]
@@ -192,10 +196,12 @@ def main() -> None:
     latencies_hr.sort()
     if latencies_hr:
         n = len(latencies_hr)
+        over_2h = sum(1 for x in latencies_hr if x >= 2.0) / n * 100
+        over_24h = sum(1 for x in latencies_hr if x >= 24.0) / n * 100
         print(
-            f"Staff latency (n={n}): median={latencies_hr[n//2]:.1f}h, "
+            f"Staff latency Daker-verified (n={n}): median={latencies_hr[n//2]:.1f}h, "
             f"p75={latencies_hr[int(n*0.75)]:.1f}h, p90={latencies_hr[int(n*0.9)]:.1f}h, "
-            f"max={latencies_hr[-1]:.1f}h"
+            f"max={latencies_hr[-1]:.1f}h (>=2h {over_2h:.1f}%, >=24h {over_24h:.1f}%)"
         )
 
     # Topic distribution inside question_or_issue

@@ -364,6 +364,40 @@ def run_tests() -> None:
     assert vetoed["route"] == "D2a_유권해석_상황안내", "Veto must route cleanly to D2a (not over-predict D2b)"
     assert any(s["tool"] == "entailment_gate" and s["status"] == "escalate" for s in vetoed["agent"]["steps"])
 
+    # 13b. G5 fail-closed: LLM 구성 상태에서 검증 응답이 깨지면(잘린 JSON·오류) 통과가 아니라 운영진 이관
+    from agent_runtime import _parse_entailment
+
+    assert _parse_entailment('{"entailed": true, "reason": "ok"}') == (True, "ok")
+    assert _parse_entailment('{"entailed": false, "reason": "공고 원문에 명시되어 있지 않고 운영진') == (
+        False,
+        "공고 원문에 명시되어 있지 않고 운영진",
+    ), "Truncated JSON must still yield the entailed verdict"
+    assert _parse_entailment('{"entailed": true, "reason": "공고에 명시') is None, "Truncated 'true' must not be trusted"
+    assert _parse_entailment("판단 불가") is None
+    broken_gen = AsyncMock(
+        return_value={"ok": True, "text": "죄송하지만 판단할 수 없습니다", "provider": "ollama", "model": "mock-llm", "latency_ms": 5, "error": None}
+    )
+    with patch.object(app_agent_runtime, "_resolve_provider", new=AsyncMock(return_value=("ollama", "mock-llm"))), patch.object(
+        app_agent_runtime, "_generate", new=broken_gen
+    ):
+        closed = asyncio.run(
+            app_agent_runtime.run_participant_agent(
+                app_hub,
+                "dacon:236771",
+                title="최종 선택 외 제출물의 Private 점수도 확인할 수 있나요?",
+                body="",
+                allow_llm=True,
+                trigger="trace_sim",
+            )
+        )
+    assert closed["agent"]["can_auto_answer"] is False, "Unparseable G5 output must fail closed"
+    assert closed["blocking_gate"] == "G5"
+    g5_closed = next(g for g in closed["decision_gates"] if g["gate_id"] == "G5")
+    assert g5_closed["status"] == "fail" and "오류" in g5_closed["reason"]
+    tr_closed = next(t for t in app_agent_runtime.traces if t["trace_id"] == closed["trace_id"])
+    assert tr_closed["llm_mode"] == "llm" and tr_closed["entailment"]["outcome"] == "error"
+    assert tr_closed["entailment"]["attempts"] == 2, "G5 must retry once before failing closed"
+
     # 14. RuleGap detection -> Host approve_triage resolves RuleGap into A/B for repeat questions (and /reset restores)
     pf_gap = client.post(
         "/api/competitions/dacon:236647/preflight",
@@ -445,11 +479,38 @@ def run_tests() -> None:
     assert len(prov.get("policy_sha256") or "") == 64
     assert prov.get("non_compensatory") is True
 
-    # Linter 3-state non-compensatory launch_gate + deterministic EVD-LINT IDs
+    # Linter 3-state non-compensatory launch_gate + deterministic EVD-LINT IDs + type-aware omission checks
     c771_lint = client.get("/api/competitions/dacon:236771").json()["lint"]
+    assert c771_lint["comp_type"] == "algorithm"
     assert c771_lint["launch_gate"]["status"] == "blocked", "Errors must block launch non-compensatorily"
     assert c771_lint["policy_provenance"]["policy_sha256"] == prov["policy_sha256"]
     assert all(str(iss.get("evidence_id") or "").startswith("EVD-LINT-") for iss in c771_lint["issues"])
+
+    idea_lint = client.get("/api/competitions/dacon:236548").json()["lint"]
+    assert idea_lint["comp_type"] == "idea"
+    idea_ids = {i["id"] for i in idea_lint["issues"]}
+    assert "missing_private_unselected_score" not in idea_ids
+    assert "missing_code_repro_weights" not in idea_ids
+    assert "missing_llm_aug_and_genai" not in idea_ids
+
+    dev_lint = client.get("/api/competitions/daker:kic-ai-agent-competition").json()["lint"]
+    assert dev_lint["comp_type"] == "development"
+    dev_ids = {i["id"] for i in dev_lint["issues"]}
+    assert "missing_private_unselected_score" not in dev_ids
+
+    switched_lint = client.post(
+        "/api/lint",
+        json={
+            "title": "테스트 해커톤",
+            "comp_type": "development",
+            "meta": {"maxTeamSize": 4},
+            "sections": {"rules": "AI Agent 데모 URL 및 상용 API 활용"},
+        },
+    ).json()
+    sw_ids = {i["id"] for i in switched_lint["issues"]}
+    assert switched_lint["comp_type"] == "development"
+    assert "missing_demo_hosting_and_submit" in sw_ids or "missing_agent_api_cost_and_model" in sw_ids
+    assert "missing_private_unselected_score" not in sw_ids
 
     # Same-policy 4-way counterexample gate checks on dacon:236647 / dacon:236771
     # (a) G1 fail: C contradiction
@@ -628,32 +689,192 @@ def run_tests() -> None:
     assert 'id="tdExplainCard"' in html_text, "Host Triage UI must include #tdExplainCard"
     assert 'id="pfExplainHint"' in html_text, "Participant Pre-flight UI must include #pfExplainHint"
 
-    # 18. Answer Pipeline Visualizer & Persistent Execution Trace Log
+    # 18. Answer Pipeline Visualizer & Persistent Execution Trace Log (isolated from user's live JSONL log)
+    import tempfile
+    from pathlib import Path
+    import agent_runtime as _ar_mod
+
     assert 'id="host-traces"' in html_text and 'id="traceVisualStage"' in html_text
-    client.post("/api/agent/traces/clear")
-    t_empty = client.get("/api/agent/traces").json()
-    assert t_empty["stats"]["total"] == 0
+    orig_trace_path = _ar_mod.TRACE_LOG_PATH
+    orig_traces_mem = list(app_agent_runtime.traces)
+    tmp_trace_file = Path(tempfile.gettempdir()) / "dacon_test_pipeline_traces.jsonl"
+    try:
+        _ar_mod.TRACE_LOG_PATH = tmp_trace_file
+        client.post("/api/agent/traces/clear")
+        t_empty = client.get("/api/agent/traces").json()
+        assert t_empty["stats"]["total"] == 0
 
-    # Trigger 2 distinct pipeline runs (G2 high-risk block + grounded A/B)
-    tr_run1 = client.post(
-        "/api/competitions/dacon:236771/agent/ask",
-        json={"title": "외국인 유학생도 단독 참가 및 상금 수령 가능한가요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+        tr_run1 = client.post(
+            "/api/competitions/dacon:236771/agent/ask",
+            json={"title": "외국인 유학생도 단독 참가 및 상금 수령 가능한가요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+        ).json()
+        assert str(tr_run1.get("trace_id") or "").startswith("TRC-")
+        tr_run2 = client.post(
+            "/api/competitions/dacon:236771/agent/ask",
+            json={"title": "하루에 결과 파일 몇 번까지 업로드 가능해요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+        ).json()
+        assert str(tr_run2.get("trace_id") or "").startswith("TRC-")
+
+        tr_list = client.get("/api/agent/traces?cid=dacon:236771").json()
+        assert tr_list["stats"]["total"] >= 2
+        assert tr_list["stats"]["gate_blocks"]["G2"] >= 1
+        assert any(t["trace_id"] == tr_run1["trace_id"] and t["blocking_gate"] == "G2" for t in tr_list["traces"])
+        assert any(t["trace_id"] == tr_run2["trace_id"] and len(t["decision_gates"]) == 5 for t in tr_list["traces"])
+
+        # Cross-competition real question pool (full body + actual staff reply) & zero-leakage batch execution
+        pool = client.get("/api/agent/question-pool?limit=50").json()
+        assert pool["total_corpus_qa"] >= 400 and pool["comp_count"] >= 20
+        real_with_body = next((it for it in pool["items"] if it["body_len"] > 50 and it["staff_reply"]), pool["items"][0])
+        batch_res = client.post(
+            "/api/agent/traces/run-batch",
+            json={"items": [{"comp_id": real_with_body["comp_id"], "post_id": real_with_body["post_id"]}], "allow_llm": False},
+        ).json()
+        assert batch_res["ran_count"] == 1
+        tr_batch_item = next(t for t in batch_res["traces"] if t["trace_id"] == batch_res["results"][0]["trace_id"])
+        assert tr_batch_item["question_body"] == real_with_body["body"][:4000], "Full real question body must be preserved"
+        assert tr_batch_item["actual_staff_reply"] == real_with_body["staff_reply"][:2000], "Actual staff reply must be attached for ontology auditing"
+        assert tr_batch_item["has_actual_staff_reply"] is True
+        assert isinstance(tr_batch_item.get("factual_overlap"), dict) and "score" in tr_batch_item["factual_overlap"]
+        assert tr_batch_item.get("staff_reply_author") is not None
+        assert "실제답변 대조 가능" in html_text and "staff-compare-grid" in html_text
+        assert "운영진이 실제로 답한 내용" in html_text and "자동↔운영진 사실일치" in html_text
+        assert 'value="with_staff"' in html_text and 'value="auto_with_staff"' in html_text
+        assert 'id="traceStaffEmpty"' in html_text and "trace-staff-preview" in html_text
+        assert 'id="traceCorpusBox"' in html_text and 'id="traceSimBody"' in html_text
+    finally:
+        if tmp_trace_file.exists():
+            tmp_trace_file.unlink()
+        _ar_mod.TRACE_LOG_PATH = orig_trace_path
+        app_agent_runtime.traces = orig_traces_mem
+
+    # 19. Dedicated Agent Ontology & Execution Principles Page (/architecture & /api/ontology/graph)
+    arch_resp = client.get("/architecture")
+    assert arch_resp.status_code == 200 and 'id="pane-pipeline"' in arch_resp.text and 'id="domainConceptGrid"' in arch_resp.text
+    graph_resp = client.get("/api/ontology/graph")
+    assert graph_resp.status_code == 200
+    gdata = graph_resp.json()
+    assert gdata["domain"]["counts"]["concepts"] == 23
+    assert gdata["domain"]["counts"]["tacit_rules"] >= 10
+    assert gdata["service"]["counts"]["nodes"] >= 80
+    assert gdata["policy"]["policy_id"] == "dacon-triage-v1-20261225"
+
+    # 20. CAP-16 AI-Native Participant Rule Pack, /llms.txt, /llms.md, Per-Competition Living llms.md, Content Negotiation & Computer-Use Trust Attributes
+    root_llms = client.get("/llms.txt")
+    assert root_llms.status_code == 200 and "/api/competitions/dacon:236771/llms.md" in root_llms.text
+    assert "text/plain" in (root_llms.headers.get("content-type") or "")
+
+    # Shorthand /llms.md (root & per-comp) and /competitions/{cid}/llms.md alias
+    root_llms_md = client.get("/llms.md")
+    assert root_llms_md.status_code == 200 and root_llms_md.text.startswith("# DACON")
+    comp_short_q = client.get("/llms.md?comp=dacon:236771")
+    assert comp_short_q.status_code == 200 and "<verified_official_rules>" in comp_short_q.text
+    comp_alias = client.get("/competitions/dacon:236771/llms.md")
+    assert comp_alias.status_code == 200 and "<verified_official_rules>" in comp_alias.text
+    # Default browser viewing uses text/plain so Chrome/Edge renders inline instead of downloading
+    assert "text/plain" in (comp_alias.headers.get("content-type") or "")
+    # Explicit Accept: text/markdown returns text/markdown
+    comp_accept_md = client.get("/api/competitions/dacon:236771/llms.md", headers={"Accept": "text/markdown"})
+    assert comp_accept_md.status_code == 200 and "text/markdown" in (comp_accept_md.headers.get("content-type") or "")
+
+    # Root `/` content negotiation (?format=md or Accept: text/markdown) serves Markdown instead of HTML
+    root_fmt_md = client.get("/?format=md&comp=dacon:236771")
+    assert root_fmt_md.status_code == 200 and "<verified_official_rules>" in root_fmt_md.text and "<!DOCTYPE html>" not in root_fmt_md.text
+    root_hdr_md = client.get("/", headers={"Accept": "text/markdown"})
+    assert root_hdr_md.status_code == 200 and root_hdr_md.text.startswith("# DACON") and "<!DOCTYPE html>" not in root_hdr_md.text
+
+    comp_md = client.get("/api/competitions/dacon:236771/llms.md?template=compliance")
+    assert comp_md.status_code == 200
+    assert "<verified_official_rules>" in comp_md.text
+    assert "규정 위반 사전 점검" in comp_md.text
+    assert "RuleGap" in comp_md.text, "Competition llms.md must expose RuleGap warnings to prevent external AI hallucination"
+
+    comp_dl = client.get("/api/competitions/dacon:236771/llms.md?template=coding_md&download=1")
+    assert comp_dl.status_code == 200 and "CONTEST_RULES_dacon_236771.md" in (comp_dl.headers.get("content-disposition") or "")
+    assert "text/markdown" in (comp_dl.headers.get("content-type") or "")
+
+    # Recreate one approved patch after the earlier reset so this llms.md regression is self-contained.
+    llms_sub = client.post(
+        "/api/competitions/dacon:236771/questions",
+        json={
+            "title": "llms.md 회귀 테스트용 공고 보충 기준이 있나요?",
+            "body": "외부 API와 합성 데이터를 함께 사용하는 경우의 공고 기준을 확인하고 싶습니다.",
+            "author": "llms 회귀 테스트",
+            "auto_answer": True,
+        },
     ).json()
-    assert str(tr_run1.get("trace_id") or "").startswith("TRC-")
-    tr_run2 = client.post(
-        "/api/competitions/dacon:236771/agent/ask",
-        json={"title": "하루에 결과 파일 몇 번까지 업로드 가능해요?", "body": "", "allow_llm": False, "trigger": "trace_sim"},
+    llms_qid = llms_sub["submitted"]["post_id"]
+    llms_patch = llms_sub["submitted"]["analysis"]["patch_suggestion"]
+    assert llms_patch and llms_patch["addition"]
+    llms_approved = client.post(
+        f"/api/competitions/dacon:236771/triage/{llms_qid}/approve",
+        json={
+            "reply_text": "공고 보충 기준은 운영진 공식 답변과 함께 Living 규칙 팩에 반영됩니다.",
+            "sync_faq": True,
+            "apply_patch": True,
+            "patch_section": llms_patch["section_key"],
+            "patch_addition": llms_patch["addition"],
+        },
     ).json()
-    assert str(tr_run2.get("trace_id") or "").startswith("TRC-")
+    assert any(u["source_post_id"] == llms_qid for u in llms_approved["rule_updates"])
+    comp_alias = client.get("/competitions/dacon:236771/llms.md")
+    assert comp_alias.status_code == 200 and "<verified_official_rules>" in comp_alias.text
 
-    tr_list = client.get("/api/agent/traces?cid=dacon:236771").json()
-    assert tr_list["stats"]["total"] >= 2
-    assert tr_list["stats"]["gate_blocks"]["G2"] >= 1
-    assert any(t["trace_id"] == tr_run1["trace_id"] and t["blocking_gate"] == "G2" for t in tr_list["traces"])
-    assert any(t["trace_id"] == tr_run2["trace_id"] and len(t["decision_gates"]) == 5 for t in tr_list["traces"])
+    # Verify full section preservation (no silent 3200-char truncation) & post-approval rule_updates (text + updated_at) in llms.md
+    comp_snap = client.get("/api/competitions/dacon:236771").json()
+    full_rules_text = comp_snap["sections"].get("rules", "").strip()
+    if full_rules_text:
+        assert full_rules_text[-40:] in comp_alias.text, "llms.md must preserve full official rules without truncation"
+    assert comp_snap.get("rule_updates"), "Expected approved rule_updates from earlier HITL approval step"
+    # rule_updates are newest-first (insert(0, ...)); pick this test's own approval explicitly.
+    latest_ru = next(u for u in comp_snap["rule_updates"] if u.get("source_post_id") == llms_qid)
+    assert latest_ru.get("text") and latest_ru.get("updated_at")
+    assert "## 3. 공고 사후 보충·수정 이력" in comp_alias.text
+    assert latest_ru["text"].strip() in comp_alias.text, "llms.md must render rule_update text field"
+    assert latest_ru["updated_at"] in comp_alias.text, "llms.md must render rule_update updated_at field"
 
-    # Clean up test traces
-    client.post("/api/agent/traces/clear")
+    assert 'id="compLlmsLink"' in html_text and 'id="uaAiPackCard"' in html_text
+    assert 'data-trust="official"' in html_text and 'data-agent-action="submit-question"' in html_text
+    assert 'id="btnAgentFlatView"' in html_text
+
+    # 21. Unified Tab 3 (Option A): Competition Override <-> Global Stage 1~4 Baseline Rules
+    for dom_id in (
+        "settingsScopeBar",
+        "settingsScopeSwitch",
+        "btnScopeComp",
+        "btnScopeGlobal",
+        "settingsCompPane",
+        "settingsGlobalPane",
+        "inheritedStageSummary",
+        "stageCard1",
+        "stageCard2",
+        "stageCard3",
+        "stageCard4",
+        "globalRulesPanel",
+        "globalRulesList",
+        "btnAddGlobalRule",
+    ):
+        assert f'id="{dom_id}"' in html_text, f"Missing unified Tab 3 DOM element: {dom_id}"
+
+    # Verify global custom rule creation via /api/agent/config reflects in /api/agent/status
+    g_add = client.post(
+        "/api/agent/config",
+        json={
+            "policy": {
+                "global_custom_rules": [
+                    {
+                        "id": "gcr_test_stage2",
+                        "kind": "gap_guard",
+                        "keywords": ["해외 송금 테스트"],
+                        "target_section": "rules",
+                        "note": "Stage 2 공통 예외 규칙 테스트",
+                        "scope": "global",
+                    }
+                ]
+            }
+        },
+    )
+    assert g_add.status_code == 200
+    assert len(g_add.json()["policy"]["global_custom_rules"]) == 1
 
     # Restore default agent policy
     client.post(
@@ -672,6 +893,8 @@ def run_tests() -> None:
                 "handoff_message": "해당 문의는 운영진 확인이 필요해 담당자에게 바로 전달했습니다. 확인 후 답변드리겠습니다.",
                 "allowed_sources": {"announcement": True, "live_faq": True, "past_qa": True, "cross_comp": True},
                 "custom_qa_pairs": [],
+                "global_custom_rules": [],
+                "global_custom_lint_checks": [],
                 "bot_name": "DACON AI 봇",
             },
         },

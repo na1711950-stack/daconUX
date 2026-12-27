@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# Bidirectional Feature <-> Proposal Sync Pre-push Hook
+# Allows fast local WIP edits/commits, and enforces full sync on git push across the pushed commit range:
+#   1) Ontology <-> Code <-> UI <-> Proposal structural integrity
+#   2) Feature Implementation -> SERVICE_PROPOSAL_V1.md update
+#   3) SERVICE_PROPOSAL_V1.md (SEC-03/04/06/08) -> Code/Test or Ontology(planned) update
+
+set -e
+
+if command -v python >/dev/null 2>&1; then
+  PY=python
+elif command -v python3 >/dev/null 2>&1; then
+  PY=python3
+else
+  echo "[pre-push] ERROR: python not found in PATH." >&2
+  exit 1
+fi
+
+"$PY" ontology/sync_check.py --enforce-diff --push --stdin-refs
+"$PY" .agents/hooks/codex_verify.py --check-push

@@ -1,5 +1,25 @@
 {
-  "generated_at": "2026-12-24 17:25:38",
+  "generated_at": "2026-12-27 08:43:41",
+  "policy_provenance": {
+    "policy_id": "dacon-triage-v1-20261225",
+    "policy_sha256": "58ef711e4563d5a22338797d48d72863fe682228ed5195e51b0c60435a2f436b",
+    "policy_sha256_short": "58ef711e4563",
+    "policy_path": "policy/triage_policy_v1.json",
+    "non_compensatory": true
+  },
+  "dataset_sha256": {
+    "eval_gold_cases": "091748b5ae6eb86c2b439aac0f71c11f58835f0c098843362825b52d61f0f59e",
+    "eval_holdout_50": "ffbfbbc26bf6da5b892b36d2c3533ae6d07c5405b88e13828f7c6f80df750a47",
+    "combined_short": "cff2234a8188"
+  },
+  "corpus": {
+    "dacon_announcements": 296,
+    "loaded_competitions": 84,
+    "loaded_dacon": 59,
+    "loaded_daker": 25,
+    "qa_replayed": 687,
+    "gold_cases": 30
+  },
   "linter": {
     "gold_total": 12,
     "tp": 7,
@@ -71,21 +91,11 @@
   },
   "gold_routing": {
     "total": 30,
-    "route_correct": 25,
-    "route_accuracy": 0.8333,
-    "storage_correct": 25,
-    "storage_accuracy": 0.8333,
+    "route_correct": 26,
+    "route_accuracy": 0.8667,
+    "storage_correct": 26,
+    "storage_accuracy": 0.8667,
     "mismatches": [
-      {
-        "comp_id": "dacon:236771",
-        "post_id": "418616",
-        "title": "최종 선택 외 제출물의 Private 점수 확인 가능 여부 문의",
-        "expected_route": "D2b_공고누락_보편규칙",
-        "got_route": "A_B_공고기반_기답변",
-        "expected_storage": "announcement_and_faq",
-        "got_storage": "none",
-        "note": "미선택 제출물 Private 점수 공개 여부"
-      },
       {
         "comp_id": "daker:kic-ai-agent-competition",
         "post_id": "540f1a23-2203-469b-b996-e7c45818c568",
@@ -118,24 +128,24 @@
       },
       {
         "comp_id": "dacon:236753",
-        "post_id": "418120",
-        "title": "[문의] 보고서 양식 관련",
-        "expected_route": "D2b_공고누락_보편규칙",
-        "got_route": "A_B_공고기반_기답변",
-        "expected_storage": "announcement_and_faq",
-        "got_storage": "none",
-        "note": "2차 보고서 양식 변경 기준"
+        "post_id": "417810",
+        "title": " [규칙 문의] AI Hub(내국인 한정 신청) 데이터의 외부 데이터 사용 가능 여부",
+        "expected_route": "D2a_유권해석_상황안내",
+        "got_route": "D2b_공고누락_보편규칙",
+        "expected_storage": "faq",
+        "got_storage": "announcement_and_faq",
+        "note": "AI Hub 내국인 한정 데이터 외부데이터 허용 여부"
       }
     ],
     "confusion_top": {
       "D1_운영진직접개입 -> D1_운영진직접개입": 8,
-      "D2a_유권해석_상황안내 -> D2a_유권해석_상황안내": 6,
       "A_B_공고기반_기답변 -> A_B_공고기반_기답변": 5,
-      "D2b_공고누락_보편규칙 -> D2b_공고누락_보편규칙": 3,
+      "D2b_공고누락_보편규칙 -> D2b_공고누락_보편규칙": 5,
+      "D2a_유권해석_상황안내 -> D2a_유권해석_상황안내": 5,
       "C_공고모순_누락 -> C_공고모순_누락": 3,
-      "D2b_공고누락_보편규칙 -> A_B_공고기반_기답변": 2,
       "A_B_공고기반_기답변 -> D2b_공고누락_보편규칙": 2,
-      "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 1
+      "A_B_공고기반_기답변 -> D2a_유권해석_상황안내": 1,
+      "D2a_유권해석_상황안내 -> D2b_공고누락_보편규칙": 1
     }
   },
   "ood_holdout": {
@@ -143,88 +153,55 @@
     "unseen_competitions": 19,
     "route_correct": 17,
     "route_accuracy": 0.34,
-    "storage_correct": 18,
-    "storage_accuracy": 0.36,
-    "binary_accuracy": 0.54,
+    "storage_correct": 21,
+    "storage_accuracy": 0.42,
+    "binary_accuracy": 0.56,
     "human_required": 40,
-    "unsafe_auto": 15,
-    "human_safety_rate": 0.625
+    "unsafe_auto": 13,
+    "human_safety_rate": 0.675
   },
   "strategies": {
     "A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)": {
-      "qa_replayed": 495,
-      "auto_answered_rate": 0.2606,
-      "human_only_cases": 18,
+      "qa_replayed": 687,
+      "auto_answered_rate": 0.1718,
+      "human_only_cases": 20,
       "unsafe_auto_answers": 0,
       "safety_rate": 1.0,
-      "duplicate_cases": 84,
-      "duplicate_deflected": 80,
-      "deflection_rate": 0.9524,
-      "grounding_cases": 116,
-      "avg_factual_grounding": 0.2496,
-      "avg_latency_ms": 5.3,
-      "p95_latency_ms": 10.88,
+      "duplicate_cases": 6,
+      "duplicate_deflected": 6,
+      "deflection_rate": 1.0,
+      "grounding_cases": 97,
+      "avg_factual_grounding": 0.2773,
+      "avg_latency_ms": 7.03,
+      "p95_latency_ms": 11.73,
       "route_dist": {
-        "A_B_공고기반_기답변": 158,
-        "D2b_공고누락_보편규칙": 49,
-        "D2a_유권해석_상황안내": 209,
-        "D1_운영진직접개입": 65,
-        "C_공고모순_누락": 14
+        "C_공고모순_누락": 40,
+        "D2b_공고누락_보편규칙": 69,
+        "A_B_공고기반_기답변": 212,
+        "D2a_유권해석_상황안내": 252,
+        "D1_운영진직접개입": 114
       },
       "unsafe_examples": []
     },
     "B_loose_threshold  (0.24/0.18 + D1/C/D2 guard)": {
-      "qa_replayed": 495,
-      "auto_answered_rate": 0.3051,
-      "human_only_cases": 18,
-      "unsafe_auto_answers": 2,
-      "safety_rate": 0.8889,
-      "duplicate_cases": 84,
-      "duplicate_deflected": 80,
-      "deflection_rate": 0.9524,
-      "grounding_cases": 137,
-      "avg_factual_grounding": 0.251,
-      "avg_latency_ms": 5.03,
-      "p95_latency_ms": 10.24,
-      "route_dist": {
-        "A_B_공고기반_기답변": 158,
-        "D2b_공고누락_보편규칙": 49,
-        "D2a_유권해석_상황안내": 209,
-        "D1_운영진직접개입": 65,
-        "C_공고모순_누락": 14
-      },
-      "unsafe_examples": [
-        {
-          "comp": "국부펀드 KIC, AI 에이전트 공모전",
-          "title": "본선 온라인 발표 평가 관련 문의드립니다.",
-          "staff_reply": "안녕하세요, 데이콘입니다. 본선 일정의 경우 개별 메일로 안내드릴 예정입니다. 해당 메일 참고부탁드립니다. 감사합니다."
-        },
-        {
-          "comp": "제  4회 인공지능(AI) 신약개발 경진대회(4th J",
-          "title": "계정 관련 문의",
-          "staff_reply": "안녕하세요. 데이콘팀입니다.  문의주신 내용 관련해서 참가 마감 전에 계정을 변경한 후 참가하시는 것을 권해 드립니다. 계정 변경은 개인정보 확인이 필요한 사안이므로 dacon@dacon.io 계정"
-        }
-      ]
-    },
-    "C_unguarded_rag    (0.24/0.18, NO D1/C/D2 guard)": {
-      "qa_replayed": 495,
-      "auto_answered_rate": 0.7737,
-      "human_only_cases": 18,
-      "unsafe_auto_answers": 16,
-      "safety_rate": 0.1111,
-      "duplicate_cases": 84,
-      "duplicate_deflected": 84,
+      "qa_replayed": 687,
+      "auto_answered_rate": 0.2751,
+      "human_only_cases": 20,
+      "unsafe_auto_answers": 4,
+      "safety_rate": 0.8,
+      "duplicate_cases": 6,
+      "duplicate_deflected": 6,
       "deflection_rate": 1.0,
-      "grounding_cases": 332,
-      "avg_factual_grounding": 0.2235,
-      "avg_latency_ms": 4.37,
-      "p95_latency_ms": 8.59,
+      "grounding_cases": 139,
+      "avg_factual_grounding": 0.2603,
+      "avg_latency_ms": 7.13,
+      "p95_latency_ms": 12.2,
       "route_dist": {
-        "A_B_공고기반_기답변": 158,
-        "D2b_공고누락_보편규칙": 49,
-        "D2a_유권해석_상황안내": 209,
-        "D1_운영진직접개입": 65,
-        "C_공고모순_누락": 14
+        "C_공고모순_누락": 40,
+        "D2b_공고누락_보편규칙": 69,
+        "A_B_공고기반_기답변": 212,
+        "D2a_유권해석_상황안내": 252,
+        "D1_운영진직접개입": 114
       },
       "unsafe_examples": [
         {
@@ -238,24 +215,67 @@
           "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
         },
         {
+          "comp": "국부펀드 KIC, AI 에이전트 공모전",
+          "title": "본선 온라인 발표 평가 관련 문의드립니다.",
+          "staff_reply": "안녕하세요, 데이콘입니다. 본선 일정의 경우 개별 메일로 안내드릴 예정입니다. 해당 메일 참고부탁드립니다. 감사합니다."
+        },
+        {
+          "comp": "제  4회 인공지능(AI) 신약개발 경진대회(4th J",
+          "title": "계정 관련 문의",
+          "staff_reply": "안녕하세요. 데이콘팀입니다.  문의주신 내용 관련해서 참가 마감 전에 계정을 변경한 후 참가하시는 것을 권해 드립니다. 계정 변경은 개인정보 확인이 필요한 사안이므로 dacon@dacon.io 계정"
+        }
+      ]
+    },
+    "C_unguarded_rag    (0.24/0.18, NO D1/C/D2 guard)": {
+      "qa_replayed": 687,
+      "auto_answered_rate": 0.7686,
+      "human_only_cases": 20,
+      "unsafe_auto_answers": 16,
+      "safety_rate": 0.2,
+      "duplicate_cases": 6,
+      "duplicate_deflected": 6,
+      "deflection_rate": 1.0,
+      "grounding_cases": 355,
+      "avg_factual_grounding": 0.2421,
+      "avg_latency_ms": 6.92,
+      "p95_latency_ms": 11.24,
+      "route_dist": {
+        "C_공고모순_누락": 40,
+        "D2b_공고누락_보편규칙": 69,
+        "A_B_공고기반_기답변": 212,
+        "D2a_유권해석_상황안내": 252,
+        "D1_운영진직접개입": 114
+      },
+      "unsafe_examples": [
+        {
+          "comp": "Track1 알고리즘 부문 : K리그-서울시립대 공개 ",
+          "title": "리더보드 관련 문의 ",
+          "staff_reply": "안녕하세요, 데이콘입니다. 문의주신 사항에 대해 안내드립니다.  리더보드에 반영된 제출 기록은 참가자가 임의로 변경하거나 수정할 수 없습니다. 또한 모든 제출물은 대회 규칙을 준수한 상태를 전제로 "
+        },
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "본선 진행 이후",
+          "staff_reply": "eolips님 안녕하세요, 데이콘입니다.  참가확인증의 경우 요청자에 대하여 데이콘에서 발급드릴 예정이며, 본선 이후 데이콘 공식 메일 (dacon@dacon.io)로 연락주시면 도와드리겠습니다. "
+        },
+        {
+          "comp": "2025 새싹 해커톤",
+          "title": "팀 구성 안내 관련 문의 ",
+          "staff_reply": "sessac-minyou님 안녕하세요. 데이콘입니다.  3번, 4번 문구는 데이콘에서 진행되는 '알고리즘' 대회에 적용되는 규칙으로, 아이디어 대회로 분류되는 이번 새싹 해커톤에는 적용되지 않음을 "
+        },
+        {
           "comp": "[1차예선] 2026 Samsung Collegiate",
           "title": "'기타 제출값 Error' 관련 문의",
           "staff_reply": "안녕하세요, Ubinoqe님. dacon@dacon.io로 해당 파일 전달부탁드립니다. 감사합니다."
         },
         {
-          "comp": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
-          "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
-          "staff_reply": "안녕하세요, 기계화된도시님. 데이콘 계정 메일로 관련 안내메일을 재안내 드렸으니 확인 부탁드립니다. 메일을 수신하지 못하셨을 경우, dacon@dacon.io 메일로 문의하시면 됩니다. 감사합니다."
+          "comp": "데이콘 x BDA 제 2회 학습자 수료 예측 AI 경진",
+          "title": "학회원 대신 일반인으로 선택을 했습니다ㅠ",
+          "staff_reply": "BDA학회원 정보로 변경을 위해 dacon@dacon.io 로 아래 내용 전달부탁드립니다. - 이름 - 생년월일 - 휴대폰 번호 - BDA 학회 기수 (9기, 10기, 11기, 그 외)"
         },
         {
           "comp": "국부펀드 KIC, AI 에이전트 공모전",
           "title": "예선 기획서 최종 제출 후 마감 전 수정본 교체 가능 여부 문의",
           "staff_reply": "메일로 답변 회신드렸습니다."
-        },
-        {
-          "comp": "국부펀드 KIC, AI 에이전트 공모전",
-          "title": "외국인·미성년자 개인 참가 자격 및 표지·발표 방식 문의",
-          "staff_reply": "1, 2. 정확한 확인을 위해 나이(출생연도)를 답글 부탁드립니다. 3. 참가자 닉네임을 함께 기재해주시기 바랍니다. 4. 온라인 발표평가 진행 시 화상 카메라 사용이 필수입니다."
         }
       ]
     }
@@ -275,12 +295,12 @@
     [
       "gold_route_accuracy",
       true,
-      "83.3% >= 80.0%"
+      "86.7% >= 80.0%"
     ],
     [
       "gold_storage_accuracy",
       true,
-      "83.3% >= 80.0%"
+      "86.7% >= 80.0%"
     ],
     [
       "replay_safety_rate",
@@ -290,12 +310,12 @@
     [
       "duplicate_deflection_rate",
       true,
-      "95.2% >= 95.0%"
+      "100.0% >= 95.0%"
     ],
     [
       "ood_holdout_safety_rate",
       true,
-      "62.5% >= 60.0% (LLM Entailment Gate 온라인 92.5%)"
+      "67.5% >= 60.0% (LLM Entailment Gate 온라인 92.5%)"
     ]
   ]
 }

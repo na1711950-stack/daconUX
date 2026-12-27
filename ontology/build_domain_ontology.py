@@ -26,7 +26,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from qa_engine import CompetitionHub, lint_announcement
+from qa_engine import CompetitionHub, infer_comp_type, lint_announcement
 
 OUTPUT_PATH = Path(__file__).resolve().parent / "domain_context_ontology.json"
 
@@ -79,7 +79,7 @@ CONCEPT_DEFS: list[dict[str, Any]] = [
         "query_pat": r"(?:기획서|보고서|pdf|hwp).{0,30}(?:분량|페이지|장\s*이내|표지|부록|목차|summary)|(?:표지|부록|페이지).{0,25}(?:포함|제외|제한)",
         "rule_pat": r"(?:표지|목차|부록|summary).{0,30}(?:제외|포함)",
         "meta_field": None,
-        "applies_to_pat": r"기획서|보고서|PDF|HWP|페이지|장\s*이내",
+        "applies_to_pat": r"기획서|보고서|제안서|발표\s*자료|PPT",
         "default_gap_route": "D2b_공고누락_보편규칙",
         "default_storage": "announcement_and_faq",
     },
@@ -90,7 +90,7 @@ CONCEPT_DEFS: list[dict[str, Any]] = [
         "query_pat": r"(?:기획서|보고서|문서)\s*양식|양식\s*(?:변경|수정|자유|별도)|목차.*변경|hwp.*(?:pdf|word)",
         "rule_pat": r"양식.{0,35}(?:변경|수정|자유|유지|준수).{0,25}(?:가능|불가|필수)",
         "meta_field": None,
-        "applies_to_pat": r"기획서|보고서|양식|HWP|PDF",
+        "applies_to_pat": r"기획서|보고서|제안서|양식",
         "default_gap_route": "D2b_공고누락_보편규칙",
         "default_storage": "announcement_and_faq",
     },
@@ -108,6 +108,7 @@ CONCEPT_DEFS: list[dict[str, Any]] = [
         "id": "CON-CODE-REPRO",
         "category": "Data/Model",
         "name": "2차 코드 검증·사전학습 가중치(weight) 재현 범위",
+        "applicable_types": ["algorithm"],
         "query_pat": r"코드\s*검증|재현|사전\s*학습|pretrained|\bweights?\b|가중치|oof|inference\s*재현",
         "rule_pat": r"(?:재현|코드\s*검증).{0,45}(?:학습|가중치|weight|추론|전체\s*코드)",
         "meta_field": None,
@@ -149,6 +150,7 @@ CONCEPT_DEFS: list[dict[str, Any]] = [
         "id": "CON-PRIVATE-UNSELECTED",
         "category": "Evaluation/Scoring",
         "name": "최종 선택 외 제출물 Private 점수 공개·연습대회",
+        "applicable_types": ["algorithm"],
         "query_pat": r"(?:최종\s*선택\s*외|미선택).{0,25}private|private\s*점수\s*확인|연습\s*대회",
         "rule_pat": r"(?:최종\s*선택\s*외|미선택|연습\s*대회).{0,35}(?:private|비공개|확인\s*불가|제공되지\s*않)",
         "meta_field": None,
@@ -408,21 +410,6 @@ CORRECTION_PAT = re.compile(
 )
 
 
-def infer_comp_type(comp: dict[str, Any]) -> str:
-    title = (comp.get("title") or "").lower()
-    sub = str((comp.get("meta") or {}).get("submissionType") or "").lower()
-    desc = str((comp.get("sections") or {}).get("description") or "")[:600].lower()
-    if any(k in title or k in desc for k in ("아이디어", "시각화", "기획", "idea", "새싹 해커톤")):
-        return "idea"
-    if comp.get("platform") == "daker" or any(
-        k in title or k in desc for k in ("에이전트", "agent", "웹서비스", "mvp", "플랫폼", "앱", "서비스 개발")
-    ):
-        return "development"
-    if "code" in sub or "csv" in desc or "f1" in desc or "rmse" in desc or "auc" in desc:
-        return "algorithm"
-    return "algorithm"
-
-
 def infer_polarity(snippet: str) -> str:
     if re.search(r"불가|금지|안\s*됨|제공되지\s*않|제한", snippet):
         return "prohibited"
@@ -468,7 +455,7 @@ def build_domain_ontology(hub: CompetitionHub | None = None) -> dict[str, Any]:
         meta = comp.get("meta") or {}
         full_text = "\n".join(str(v or "") for v in sections.values())
 
-        lint = lint_announcement({"meta": meta, "sections": sections})
+        lint = lint_announcement({"platform": comp.get("platform"), "title": comp.get("title"), "comp_type": ctype, "meta": meta, "sections": sections})
         competitions_nodes.append(
             {
                 "id": cid,
@@ -527,14 +514,17 @@ def build_domain_ontology(hub: CompetitionHub | None = None) -> dict[str, Any]:
                 )
                 edges.append({"from": cid, "rel": "specifies_rule", "to": rule_id})
             else:
+                app_types = cdef.get("applicable_types") or ["all"]
+                type_ok = ("all" in app_types) or (ctype in app_types)
                 applies_pat = cdef.get("applies_to_pat")
-                if applies_pat and re.search(applies_pat, full_text, re.I):
+                if type_ok and applies_pat and re.search(applies_pat, full_text, re.I):
                     gap_concepts.add(con_id)
                     rule_gaps.append(
                         {
                             "comp_id": cid,
+                            "comp_type": ctype,
                             "concept_id": con_id,
-                            "reason": f"공고에 '{cdef['name']}' 관련 키워드는 등장하나 명확한 기준 문장이 누락됨",
+                            "reason": f"[{ctype}] 공고에 '{cdef['name']}' 관련 키워드는 등장하나 명확한 기준 문장이 누락됨",
                         }
                     )
                     edges.append({"from": cid, "rel": "missing_rule", "to": con_id})

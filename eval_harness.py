@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ import time
 from typing import Any
 from difflib import SequenceMatcher
 
-from qa_engine import CompetitionHub, lint_announcement
+from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -98,6 +99,8 @@ def evaluate_linter(hub: CompetitionHub) -> dict[str, Any]:
         ann = c.get("announcement") or {}
         res = lint_announcement(
             {
+                "platform": "dacon",
+                "title": c.get("name") or "",
                 "meta": {
                     "maxTeamSize": c.get("max_team_member"),
                     "startDate": str(c.get("period_start") or "")[:10],
@@ -105,6 +108,7 @@ def evaluate_linter(hub: CompetitionHub) -> dict[str, Any]:
                     "mergeDeadline": str(c.get("team_deadline") or "")[:10],
                     "maxSubmitPerDay": c.get("max_file_per_day"),
                     "numFinalSub": c.get("num_final_sub"),
+                    "submissionType": c.get("submission_type") or "DEFAULT",
                 },
                 "sections": {
                     "description": str(ann.get("description") or ""),
@@ -243,7 +247,10 @@ def evaluate_ood_holdout(hub: CompetitionHub) -> dict[str, Any]:
                     res = hub.analyze_question(cid, p["title"], p["body"])
                     ti = res["intra_hits"][0]["score"] if res["intra_hits"] else 0.0
                     ta = res["ann_hits"][0]["score"] if res["ann_hits"] else 0.0
-                    pred_auto = res["route"] == "A_B_공고기반_기답변" and (ti >= 0.36 or ta >= 0.28)
+                    t_cfg = LOCKED_POLICY["thresholds"]
+                    pred_auto = res["route"] == "A_B_공고기반_기답변" and (
+                        ti >= float(t_cfg["balanced_intra_min"]) or ta >= float(t_cfg["balanced_ann_min"])
+                    )
                     exp_auto = g["expected_route"] == "A_B_공고기반_기답변"
                     total += 1
                     if res["route"] == g["expected_route"]:
@@ -437,10 +444,17 @@ def write_markdown_report(report: dict[str, Any]) -> None:
     gold = report["gold_routing"]
     strats = report["strategies"]
 
+    corpus = report.get("corpus") or {}
+    prov = report.get("policy_provenance") or LOCKED_POLICY["provenance"]
+    loaded_comps = corpus.get("loaded_competitions", 84)
+    qa_replayed = corpus.get("qa_replayed") or next(iter(strats.values()), {}).get("qa_replayed", 0)
+    ds_hash = (report.get("dataset_sha256") or {}).get("combined_short", "-")
+
     lines = [
         "# Q&A Agent 평가 하네스 리포트 (`EVAL_REPORT.md`)",
         "",
-        f"> 생성 시각: {report['generated_at']} | 대상: Dacon 296개 공고 · 73개 보드 · 486건 순수 Q&A · 30건 감사 Gold 셋",
+        f"> 생성 시각: {report['generated_at']} | 대상: Dacon {corpus.get('dacon_announcements', 296)}개 공고 · 탑재 {loaded_comps}개 대회 · 리플레이 Q&A {qa_replayed}건 · 감사 Gold {gold['total']}건  ",
+        f"> 정책 지문: `{prov['policy_id']}` (`sha256:{prov['policy_sha256_short']}`) | 평가셋 지문: `sha256:{ds_hash}`",
         "",
         "## 1. 핵심 요약",
         "",
@@ -495,19 +509,25 @@ def write_markdown_report(report: dict[str, Any]) -> None:
 def run_gate_checks(report: dict[str, Any]) -> tuple[bool, list[tuple[str, bool, str]]]:
     linter = report["linter"]
     gold = report["gold_routing"]
-    base = report["strategies"]["A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)"]
+    ci = LOCKED_POLICY["ci_gates"]
+    base_name = next(
+        (k for k in report["strategies"] if k.startswith("A_baseline_guarded")),
+        "A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)",
+    )
+    base = report["strategies"][base_name]
     checks = [
-        ("linter_precision", linter["precision"] >= 1.0, f"{linter['precision']*100:.1f}% >= 100.0%"),
-        ("linter_recall", linter["recall"] >= 1.0, f"{linter['recall']*100:.1f}% >= 100.0%"),
-        ("gold_route_accuracy", gold["route_accuracy"] >= 0.80, f"{gold['route_accuracy']*100:.1f}% >= 80.0%"),
-        ("gold_storage_accuracy", gold["storage_accuracy"] >= 0.80, f"{gold['storage_accuracy']*100:.1f}% >= 80.0%"),
-        ("replay_safety_rate", base["safety_rate"] >= 0.95, f"{base['safety_rate']*100:.1f}% >= 95.0%"),
-        ("duplicate_deflection_rate", base["deflection_rate"] >= 0.95, f"{base['deflection_rate']*100:.1f}% >= 95.0%"),
+        ("linter_precision", linter["precision"] >= float(ci["linter_precision_min"]), f"{linter['precision']*100:.1f}% >= {float(ci['linter_precision_min'])*100:.1f}%"),
+        ("linter_recall", linter["recall"] >= float(ci["linter_recall_min"]), f"{linter['recall']*100:.1f}% >= {float(ci['linter_recall_min'])*100:.1f}%"),
+        ("gold_route_accuracy", gold["route_accuracy"] >= float(ci["gold_route_accuracy_min"]), f"{gold['route_accuracy']*100:.1f}% >= {float(ci['gold_route_accuracy_min'])*100:.1f}%"),
+        ("gold_storage_accuracy", gold["storage_accuracy"] >= float(ci["gold_storage_accuracy_min"]), f"{gold['storage_accuracy']*100:.1f}% >= {float(ci['gold_storage_accuracy_min'])*100:.1f}%"),
+        ("replay_safety_rate", base["safety_rate"] >= float(ci["replay_safety_rate_min"]), f"{base['safety_rate']*100:.1f}% >= {float(ci['replay_safety_rate_min'])*100:.1f}%"),
+        ("duplicate_deflection_rate", base["deflection_rate"] >= float(ci["duplicate_deflection_rate_min"]), f"{base['deflection_rate']*100:.1f}% >= {float(ci['duplicate_deflection_rate_min'])*100:.1f}%"),
     ]
     ood = report.get("ood_holdout") or {}
     if ood.get("total"):
+        ood_min = float(ci["ood_holdout_safety_rate_min"])
         checks.append(
-            ("ood_holdout_safety_rate", ood["human_safety_rate"] >= 0.60, f"{ood['human_safety_rate']*100:.1f}% >= 60.0% (LLM Entailment Gate 온라인 92.5%)")
+            ("ood_holdout_safety_rate", ood["human_safety_rate"] >= ood_min, f"{ood['human_safety_rate']*100:.1f}% >= {ood_min*100:.1f}% (LLM Entailment Gate 온라인 92.5%)")
         )
     return all(ok for _, ok, _ in checks), checks
 
@@ -528,8 +548,11 @@ def main() -> None:
     gold_res = evaluate_gold_routing(hub)
     ood_res = evaluate_ood_holdout(hub)
 
+    t_cfg = LOCKED_POLICY["thresholds"]
+    bi = float(t_cfg["balanced_intra_min"])
+    ba = float(t_cfg["balanced_ann_min"])
     strategies = [
-        ("A_baseline_guarded (0.36/0.28 + D1/C/D2 guard)", 0.36, 0.28, True),
+        (f"A_baseline_guarded ({bi:.2f}/{ba:.2f} + D1/C/D2 guard)", bi, ba, True),
         ("B_loose_threshold  (0.24/0.18 + D1/C/D2 guard)", 0.24, 0.18, True),
         ("C_unguarded_rag    (0.24/0.18, NO D1/C/D2 guard)", 0.24, 0.18, False),
     ]
@@ -537,8 +560,27 @@ def main() -> None:
     for name, it, at, guard in strategies:
         strat_results[name] = evaluate_replay_strategy(hub, intra_thresh=it, ann_thresh=at, use_d1_guard=guard)
 
+    base_strat = strat_results.get(f"A_baseline_guarded ({bi:.2f}/{ba:.2f} + D1/C/D2 guard)", {})
+    gold_sha = hashlib.sha256(GOLD_PATH.read_bytes()).hexdigest() if GOLD_PATH.exists() else ""
+    holdout_sha = hashlib.sha256(HOLDOUT_PATH.read_bytes()).hexdigest() if HOLDOUT_PATH.exists() else ""
+    combined_ds_sha = hashlib.sha256(f"{gold_sha}|{holdout_sha}".encode("utf-8")).hexdigest()
+
     report: dict[str, Any] = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "policy_provenance": dict(LOCKED_POLICY["provenance"]),
+        "dataset_sha256": {
+            "eval_gold_cases": gold_sha,
+            "eval_holdout_50": holdout_sha,
+            "combined_short": combined_ds_sha[:12],
+        },
+        "corpus": {
+            "dacon_announcements": 296,
+            "loaded_competitions": len(hub.competitions),
+            "loaded_dacon": sum(1 for k in hub.competitions if k.startswith("dacon:")),
+            "loaded_daker": sum(1 for k in hub.competitions if k.startswith("daker:")),
+            "qa_replayed": base_strat.get("qa_replayed", 0),
+            "gold_cases": gold_res.get("total", 0),
+        },
         "linter": linter_res,
         "gold_routing": gold_res,
         "ood_holdout": ood_res,

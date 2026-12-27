@@ -17,12 +17,12 @@
 flowchart LR
     PROB["Problem (PROB-01~05)"]
     FEAT["Feature (FEAT-01~03)"]
-    CAP["Capability (CAP-01~14)"]
-    AI["AIAgentComponent (AI-01~06)"]
-    API["APIEndpoint (API-01~16)"]
+    CAP["Capability (CAP-01~17)"]
+    AI["AIAgentComponent (AI-01~07)"]
+    API["APIEndpoint (API-01~18)"]
     UI["UISurface (UI-01~08)"]
     SCN["Scenario (SCN-01~03)"]
-    KPI["MetricGate (KPI-01~06)"]
+    KPI["MetricGate (KPI-01~07)"]
     SEC["ProposalSection (SEC-01~08)"]
 
     FEAT -->|"addresses / addressed_by"| PROB
@@ -57,13 +57,16 @@ flowchart LR
 | **`FEAT-02`**<br>Pre-flight · 5-Way · 자동답변 | `CAP-05` 실시간 Pre-flight 하이브리드 RAG | implemented | `API-07`, `UI-07`, `AI-01` | `SEC-01`, `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06` | `KPI-04` |
 | | `CAP-06` 5-Way 라우팅 · 저장정책 · D1 필수 슬롯 | implemented | `API-07`, `UI-07`, `AI-02` | `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06`, `SEC-08` | `KPI-03`, `KPI-05` |
 | | `CAP-07` A/B 비동기 AI 자동답변 · 출처 · 알림 | implemented | `API-08/13`, `UI-06/07`, `AI-04/05` | `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06` | `KPI-03`, `test_app.py#10` |
-| | `CAP-08` 운영진 AI 정책 및 Pluggable LLM 제어 | implemented | `API-11/12`, `UI-04/08`, `AI-05/06` | `SEC-04`, `SEC-05`, `SEC-06`, `SEC-07` | `test_app.py#11` |
-| | `CAP-13` 임베딩+LLM 2차 하이브리드 라우터 | **planned** | Phase 4 | `SEC-07`, `SEC-08` | `KPI-05` (90%↑) |
+| | `CAP-08` 운영진 AI 정책 및 Pluggable LLM 제어 | implemented | `API-11/12/17/18`, `UI-04/08`, `AI-05/06` | `SEC-04`, `SEC-05`, `SEC-06`, `SEC-07` | `test_app.py#11` |
+| | `CAP-15` 2단계 역할 분리 안전 게이트 (Default-to-Human + 이진 LLM Entailment) | implemented | `API-07/08/13`, `AI-07` | `SEC-04`, `SEC-05`, `SEC-08` | `KPI-07`, `test_app.py#13~14` |
+| | `CAP-17` 잠긴 정책(`policy/triage_policy_v1.json`) · SHA-256 · 5단계 비보상형 게이트 & Evidence ID | implemented | `API-05/07/11/13`, `AI-02/07` | `SEC-03`, `SEC-04`, `SEC-08` | `test_app.py#16` |
+| | `CAP-13` 한국어 Dense Embedding 검색 고도화 | **planned** | Phase 4 | `SEC-07`, `SEC-08` | `KPI-05` (90%↑) |
 | **`FEAT-03`**<br>HITL 승인 · Living 공고 동기화 | `CAP-09` 운영진 코파일럿(선례·초안·일괄트리아지) | implemented | `API-15/16`, `UI-03`, `AI-01/05` | `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06` | `test_app.py#7` |
 | | `CAP-10` 1-Click 승인 · FAQ · Patch Diff · 재색인 | implemented | `API-09`, `UI-03/05`, `AI-01` | `SEC-01`, `SEC-03`, `SEC-05`, `SEC-06`, `SEC-08` | `KPI-06`, `test_app.py#6` |
 | | `CAP-11` 상태인식 Living 공고 · 신뢰도 분리 보드 | implemented | `API-01/02/04/10`, `UI-01/05/06` | `SEC-05`, `SEC-06`, `SEC-07` | `test_app.py#1` |
 | | `CAP-12` DB 영속화 및 낙관적 동시성 제어 | **planned** | Phase 4 | `SEC-07`, `SEC-08` | - |
 | | `CAP-14` 실서비스 OAuth·Webhook·Slack/SMTP·PII 마스킹 | **planned** | Phase 4 | `SEC-07`, `SEC-08` | - |
+| | `CAP-16` AI-Native 참가자용 공고+Q&A 확정 규칙 통합 내보내기 | **planned** | Phase 4 | `SEC-02`, `SEC-06`, `SEC-07` | - |
 
 ### 3.2 기획서 → 기능 역방향 매핑 (기획서 섹션별 근거 노드)
 
@@ -71,12 +74,12 @@ flowchart LR
 |---|---|
 | `SEC-01` 제안 요약 | `FEAT-01`, `FEAT-02`, `FEAT-03` |
 | `SEC-02` 문제 정의 및 근거 | `PROB-01`, `PROB-02`, `PROB-03`, `PROB-04`, `PROB-05` |
-| `SEC-03` 핵심 기능 | `FEAT-01~03`, `CAP-01/02/05/07/09/10` |
-| `SEC-04` AI 활용 계획 | `AI-01~06`, `CAP-03/06/08` |
-| `SEC-05` 사용자 시나리오 | `SCN-01`, `SCN-02`, `SCN-03` (및 각 시나리오가 실행하는 `CAP-01~11`) |
-| `SEC-06` UX/UI 설계 방향 | `UI-01~08`, `CAP-11` |
-| `SEC-07` 구현 계획 | `CAP-04`, `CAP-12`, `CAP-13`, `CAP-14` (+ 전 `CAP`의 `status`/`phase`) |
-| `SEC-08` 기대 효과 및 검증 계획 | `KPI-01~06` |
+| `SEC-03` 핵심 기능 | `FEAT-01~03`, `CAP-01/02/05/07/09/10/17` |
+| `SEC-04` AI 활용 계획 | `AI-01~07`, `CAP-03/06/08/15/17` |
+| `SEC-05` 사용자 시나리오 | `SCN-01`, `SCN-02`, `SCN-03` (및 각 시나리오가 실행하는 `CAP-01~11, 15`) |
+| `SEC-06` UX/UI 설계 방향 | `UI-01~08`, `CAP-11`, `CAP-16` |
+| `SEC-07` 구현 계획 | `CAP-04`, `CAP-12`, `CAP-13`, `CAP-14`, `CAP-16` (+ 전 `CAP`의 `status`/`phase`) |
+| `SEC-08` 기대 효과 및 검증 계획 | `KPI-01~07` |
 
 ---
 

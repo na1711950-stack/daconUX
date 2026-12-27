@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>에이전트 온톨로지 · 실행 원리 — Dacon · Daker Q&A Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --canvas: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #3b7cde;
+    --primary-hover: #2563eb;
+    --primary-soft: #eff6ff;
+    --navy: #031838;
+    --ok: #059669;
+    --ok-bg: #ecfdf5;
+    --warn: #d97706;
+    --warn-bg: #fffbeb;
+    --err: #dc2626;
+    --err-bg: #fef2f2;
+    --purple: #7c3aed;
+    --purple-bg: #f5f3ff;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(226, 232, 240, 0.9);
+    --font: ui-sans-serif, system-ui, -apple-system, 'Pretendard', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+  .hidden { display: none !important; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 10px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-w { font-weight: 800; font-size: 16px; color: var(--primary); letter-spacing: 0.04em; }
+  .brand-chip { font-size: 11px; font-weight: 700; color: var(--primary); border: 1.5px solid var(--primary); border-radius: 5px; padding: 1px 6px; }
+  .brand-sub { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+  .nav-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: var(--radius-sm);
+    padding: 6px 12px;
+    min-height: 36px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: var(--surface-2); color: var(--ink); }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); color: #fff; }
+  .btn-soft { background: var(--primary-soft); border-color: rgba(59,124,222,0.22); color: var(--primary); }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, var(--navy) 0%, #0f2d5c 62%, #1e4b8f 100%);
+    color: #fff;
+    padding: 24px 18px 20px;
+  }
+  .hero-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  .hero p { margin: 4px 0 0; font-size: 13.5px; color: #cbd5e1; max-width: 820px; }
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi-box {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  .kpi-lbl { font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .kpi-val { font-size: 17px; font-weight: 800; color: #fff; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 11px; color: #bae6fd; margin-top: 1px; }
+
+  /* Sticky View Tabs */
+  .tabs-bar {
+    position: sticky;
+    top: 57px;
+    z-index: 35;
+    background: rgba(248, 250, 252, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .tabs-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 0 18px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tabs-inner::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    border: 0;
+    border-bottom: 2.5px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 12px 15px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    transition: color .15s, border-color .15s;
+  }
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+  /* Container & Cards */
+  .container {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 18px 18px calc(36px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .panel-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-title { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--ink); }
+  .panel-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    max-width: 100%;
+  }
+  .b-info { background: var(--primary-soft); color: var(--primary); }
+  .b-ok { background: var(--ok-bg); color: var(--ok); }
+  .b-warn { background: var(--warn-bg); color: var(--warn); }
+  .b-err { background: var(--err-bg); color: var(--err); }
+  .b-purple { background: var(--purple-bg); color: var(--purple); }
+  .b-muted { background: var(--surface-2); color: var(--muted); }
+
+  /* Grid Layouts */
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; align-items: start; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+
+  /* Interactive Pipeline Diagram */
+  .stage-list { display: flex; flex-direction: column; gap: 0; }
+  .stage-card {
+    border: 1.5px solid var(--border);
+    border-left-width: 4px;
+    border-radius: var(--radius-md);
+    padding: 13px 15px;
+    background: var(--surface);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color .15s, box-shadow .15s, transform .1s;
+    font: inherit;
+    color: inherit;
+  }
+  .stage-card:hover { border-color: var(--primary); background: #fafcff; }
+  .stage-card.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(59,124,222,0.18); background: #f8fbff; }
+  .stage-card.s-blue { border-left-color: var(--primary); }
+  .stage-card.s-red { border-left-color: var(--err); }
+  .stage-card.s-purple { border-left-color: var(--purple); }
+  .stage-card.s-green { border-left-color: var(--ok); }
+  .stage-card.s-amber { border-left-color: var(--warn); }
+  .stage-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    position: relative;
+  }
+  .stage-arrow::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--border-strong);
+  }
+  .stage-arrow span {
+    background: var(--surface);
+    padding: 0 8px;
+    z-index: 1;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  /* Formula Playground */
+  .sim-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .slider-row {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr) 52px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+  .meter-row {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) 48px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .track { height: 9px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+  .fill-blue { height: 100%; background: var(--primary); border-radius: 999px; transition: width .12s; }
+  .fill-purple { height: 100%; background: var(--purple); border-radius: 999px; transition: width .12s; }
+  .fill-green { height: 100%; background: var(--ok); border-radius: 999px; transition: width .12s; }
+  .fill-red { height: 100%; background: var(--err); border-radius: 999px; transition: width .12s; }
+  .fill-amber { height: 100%; background: var(--warn); border-radius: 999px; transition: width .12s; }
+
+  /* Tables & Lists */
+  .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+  .code-pill {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--ink);
+  }
+  .item-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 11px 13px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .item-card.clickable { cursor: pointer; text-align: left; width: 100%; font: inherit; color: inherit; }
+  .item-card.clickable:hover { border-color: var(--primary); background: #fafcff; }
+  .item-card.selected { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 1px var(--primary); }
+  .item-card.l-err { border-left: 3.5px solid var(--err); }
+  .item-card.l-ok { border-left: 3.5px solid var(--ok); }
+  .item-card.l-warn { border-left: 3.5px solid var(--warn); }
+  .item-card.l-info { border-left: 3.5px solid var(--primary); }
+  .item-card.l-purple { border-left: 3.5px solid var(--purple); }
+
+  input[type="text"], select {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 13px;
+    background: var(--surface);
+    color: var(--ink);
+    min-height: 38px;
+  }
+  .schema-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: #fcfdff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px;
+  }
+  .quote {
+    background: var(--surface-2);
+    border-left: 3px solid var(--primary);
+    padding: 8px 10px;
+    border-radius: 0 6px 6px 0;
+    font-size: 12px;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Mobile Responsive */
+  @media (max-width: 1024px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr 1fr; }
+    .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 700px) {
+    .topbar { position: static; }
+    .tabs-bar { top: 0; }
+    .topbar-inner { padding: 8px 12px; }
+    .nav-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+    .nav-actions .btn { width: 100%; font-size: 12px; }
+    .hero { padding: 16px 12px 14px; }
+    .hero h1 { font-size: 18px; }
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-val { font-size: 15px; }
+    .tabs-inner { padding: 0 10px; }
+    .tab-btn { padding: 11px 11px; font-size: 13px; }
+    .container { padding: 12px 10px calc(28px + env(safe-area-inset-bottom)); gap: 12px; }
+    .panel { padding: 13px 12px; }
+    .grid-3, .grid-cards { grid-template-columns: 1fr; }
+    .slider-row { grid-template-columns: 1fr 48px; }
+    .slider-row span:first-child { grid-column: 1 / -1; }
+    .meter-row { grid-template-columns: 88px minmax(0, 1fr) 40px; font-size: 11px; }
+    input[type="text"], select { font-size: 16px; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-w">DACON</span>
+      <span class="brand-chip">DAKER</span>
+      <span class="brand-sub">에이전트 온톨로지 · 실행 원리</span>
+    </div>
+    <div class="nav-actions">
+      <a class="btn" href="/">← 서비스 콘솔</a>
+      <a class="btn btn-soft" href="/?mode=host&tab=traces">실행 기록(700+) ↗</a>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div>
+      <h1>에이전트 실행 원리 &amp; 이중 온톨로지 아키텍처</h1>
+      <p>질문이 들어와 <b>bge-m3 근거 랭킹 ↔ 어휘 안전 게이트 분리(Stage 0)</b>, <b>5단계 비보상형 게이트(G1~G5)</b>, <b>Living Context DB 자동 진화</b>를 거쳐 안전하게 답하거나 보류하는 전체 구조와 실시간 데이터를 한 페이지에서 탐색합니다.</p>
+    </div>
+    <div class="kpi-strip" id="heroKpis">
+      <div class="kpi-box"><div class="kpi-lbl">검색 엔진</div><div class="kpi-val" id="kpiEmbed">-</div><div class="kpi-sub">랭킹↔게이트 분리</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">도메인 온톨로지</div><div class="kpi-val" id="kpiDomain">-</div><div class="kpi-sub" id="kpiDomainSub">불러오는 중…</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">거버넌스 온톨로지</div><div class="kpi-val" id="kpiGov">-</div><div class="kpi-sub" id="kpiGovSub">기능 ⇔ 기획서</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">OOD-50 안전율</div><div class="kpi-val">92.5%</div><div class="kpi-sub">오프라인 67.5% · p=0.0075</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">누적 실행 기록</div><div class="kpi-val" id="kpiTraces">-</div><div class="kpi-sub" id="kpiPolicySub">잠긴 정책 지문</div></div>
+    </div>
+  </div>
+</section>
+
+<nav class="tabs-bar" role="tablist" aria-label="아키텍처 뷰 전환">
+  <div class="tabs-inner">
+    <button type="button" class="tab-btn active" role="tab" onclick="switchPane('pipeline', this)">① 실행 원리 · 파이프라인</button>
+    <button type="button" class="tab-btn" role="tab" onclick="switchPane('domain', this)">② 에이전트 도메인 온톨로지</button>
+    <button type="button" class="tab-btn" role="tab" onclick="switchPane('gov', this)">③ 거버넌스 온톨로지 (기능⇔기획서)</button>
+  </div>
+</nav>
+
+<main class="container">
+  <!-- PANE 1: EXECUTION PIPELINE & PRINCIPLES -->
+  <section id="pane-pipeline" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h2 class="panel-title">5단계 답변 실행 파이프라인 (단계를 눌러 상세 확인)</h2>
+            <p class="panel-sub">선행 게이트가 차단하면 뒤쪽 유사도가 100%여도 절대 덮지 않는 비보상형(Non-Compensatory) 구조입니다.</p>
+          </div>
+          <span class="badge b-info" id="policyFingerprintBadge">policy_v1</span>
+        </div>
+
+        <div class="stage-list" id="stageList">
+          <button type="button" class="stage-card s-blue active" data-stage="s0" onclick="selectStage('s0', this)">
+            <div class="row">
+              <strong>STAGE 0 · 하이브리드 근거 탐색 &amp; Context DB 조회</strong>
+              <span class="badge b-purple">bge-m3 랭킹 ↔ 어휘 게이트 분리</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);">공고·FAQ·기답변 Top-3는 <code class="code-pill">bge-m3 + TF-IDF</code>로 찾아오고, 자동답변 게이트 점수(<code class="code-pill">score</code>)는 어휘 일치도만 유지 + 23개 도메인 개념·RuleGap·암묵지 동시 조회.</div>
+          </button>
+
+          <div class="stage-arrow"><span>↓ 어휘 점수 + Domain Context DB 전달</span></div>
+
+          <button type="button" class="stage-card s-red" data-stage="s1a" onclick="selectStage('s1a', this)">
+            <div class="row">
+              <strong>STAGE 1a · 4단계 비보상형 결정적 게이트 (G1 → G2 → G3 → G4)</strong>
+              <span class="badge b-err">하나라도 실패 시 즉시 차단</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);"><b>G1</b> 공고모순·개별조치 → <b>G2</b> 금칙어·고위험예외·모호제목 → <b>G3</b> 온톨로지 RuleGap·공고외 해석 → <b>G4</b> 잠긴 어휘 임계값(공고≥28% / 기답변≥36%).</div>
+          </button>
+
+          <div class="stage-arrow"><span>↓ G1~G4 전부 통과한 A/B 후보만 진행</span></div>
+
+          <button type="button" class="stage-card s-purple" data-stage="s1b" onclick="selectStage('s1b', this)">
+            <div class="row">
+              <strong>STAGE 1b · G5 이진 LLM 함의 검증 (Entailment Gate)</strong>
+              <span class="badge b-purple">OOD 안전율 60% → 92.5%</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);">LLM에게 5-Way 분류를 맡기지 않고 오직 <b>"공고 원문이 질문 조건을 직접 명시하는가? (true/false)"</b>만 이진 판별해 미명시 예외를 최종 차단.</div>
+          </button>
+
+          <div class="stage-arrow"><span>↓ 최종 승인(Auto) vs 보류(Escalation)</span></div>
+
+          <button type="button" class="stage-card s-green" data-stage="s2" onclick="selectStage('s2', this)">
+            <div class="row">
+              <strong>STAGE 2 · 근거 한정 응답 생성 / 운영진 핸드오프</strong>
+              <span class="badge b-ok">무중단 grounded 폴백</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);">통과 건은 출처 인용 AI 답변 자동 게시 · 보류 건은 3택 1 저장 정책(공고+FAQ / FAQ / 개별)과 초안·Patch Diff를 운영진 큐에 전달.</div>
+          </button>
+
+          <div class="stage-arrow"><span>↻ 운영진 1-Click 승인 시 Context DB 자동 진화</span></div>
+
+          <button type="button" class="stage-card s-amber" data-stage="loop" onclick="selectStage('loop', this)">
+            <div class="row">
+              <strong>LIVING LOOP · 운영진 검수 → 온톨로지 자동 진화</strong>
+              <span class="badge b-warn">RuleGap → ExplicitRule · 암묵지 승격</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);">운영진이 답변을 승인하면 해당 대회의 <code class="code-pill">RuleGap</code>이 <code class="code-pill">ExplicitRule</code>로 승격되고, ≥2개 대회 누적 시 전 대회 공통 암묵지(<code class="code-pill">TacitKnowledge</code>) 후보로 자동 제안.</div>
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="panel" id="stageDetailPanel">
+          <div class="panel-hdr">
+            <h3 class="panel-title" id="stageDetailTitle">STAGE 0 상세 원리</h3>
+            <span class="badge b-info" id="stageDetailBadge">근거 랭킹 ↔ 안전 게이트 분리</span>
+          </div>
+          <div id="stageDetailBody" style="display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--ink-2);"></div>
+        </div>
+
+        <!-- Interactive bge-m3 Decoupling Playground -->
+        <div class="panel">
+          <div class="panel-hdr">
+            <div>
+              <h3 class="panel-title">체험: bge-m3 랭킹 ↔ 어휘 게이트 분리 공식</h3>
+              <p class="panel-sub">슬라이더를 움직여 "주제만 비슷한 예외 질문"이 왜 안전하게 막히는지 확인해 보세요.</p>
+            </div>
+            <div class="pills">
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(8, 62)">패러프레이즈 예</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(12, 85)">예외 질문 함정</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(34, 74)">명확한 공고 일치</button>
+            </div>
+          </div>
+
+          <div class="sim-box">
+            <div class="slider-row">
+              <span>어휘 유사도 (TF-IDF)</span>
+              <input type="range" id="slLex" min="0" max="100" value="12" oninput="updateFormulaSim()" />
+              <span id="valLex" class="tabular">12%</span>
+            </div>
+            <div class="slider-row">
+              <span>bge-m3 코사인</span>
+              <input type="range" id="slCos" min="30" max="95" value="85" oninput="updateFormulaSim()" />
+              <span id="valCos" class="tabular">0.85</span>
+            </div>
+            <div style="border-top:1px dashed var(--border-strong);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+              <div class="meter-row">
+                <span>근거 랭킹 (rank)</span>
+                <div class="track"><div id="barRank" class="fill-purple" style="width:50%;"></div></div>
+                <span id="txtRank" class="tabular">-</span>
+              </div>
+              <div class="meter-row">
+                <span>안전 게이트 (score)</span>
+                <div class="track"><div id="barGate" class="fill-blue" style="width:12%;"></div></div>
+                <span id="txtGate" class="tabular">-</span>
+              </div>
+            </div>
+            <div id="simVerdict" class="quote" style="margin:0;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Gate Distribution + Experimental Proof -->
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h3 class="panel-title">실시간 누적 실행 기록 분포 (Live Trace Telemetry)</h3>
+            <p class="panel-sub">현재 서버에 누적된 실제 Q&amp;A 실행 기록의 게이트별 차단 통계입니다.</p>
+          </div>
+          <a class="btn btn-soft" style="min-height:32px;" href="/?mode=host&tab=traces">전체 기록 탐색 →</a>
+        </div>
+        <div id="liveGateBars" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="recentTraceLinks" style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px dashed var(--border);"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h3 class="panel-title">왜 이 구조인가? — OOD-50 &amp; 패러프레이즈 통제 실험</h3>
+            <p class="panel-sub">미관측 19개 대회 Blind Hold-out 50건 및 한국어 패러프레이즈 실측 결과입니다.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>실험 구성</th><th>OOD 안전율</th><th>패러프레이즈 Top-1</th><th>결론</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>TF-IDF 단독 (Baseline)</td><td class="tabular">60.0%</td><td class="tabular">50.0% (3/6)</td><td>어휘가 다르면 근거 누락</td></tr>
+              <tr><td>bge-m3 나이브 게이트 합산</td><td class="tabular" style="color:var(--err);font-weight:700;">37.5% ↓</td><td class="tabular">83.3% (5/6)</td><td>주제 유사 예외 질문 대거 오답</td></tr>
+              <tr><td><b>bge-m3 랭킹↔게이트 분리 (오프라인)</b></td><td class="tabular" style="color:var(--ok);font-weight:700;">67.5% ↑</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>근거 탐색↑ · 안전율 무손실(리플레이 100%)</td></tr>
+              <tr><td><b>분리형 + G5 이진 LLM 함의 (온라인)</b></td><td class="tabular" style="color:var(--ok);font-weight:800;">92.5% (p=0.0075)</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>최종 채택 아키텍처</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PANE 2: AGENT DOMAIN ONTOLOGY (CONTEXT DB) -->
+  <section id="pane-domain" class="hidden" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <h2 class="panel-title">에이전트 도메인 온톨로지 스키마 (Living Context DB)</h2>
+          <p class="panel-sub">교과서 추상 스키마가 아니라 실제 공고 296개·해커톤 25개·Q&amp;A 495건·운영진 수정 65건에서 역설계한 실행형 Context DB입니다.</p>
+        </div>
+        <div class="pills" id="domainSummaryPills"></div>
+      </div>
+
+      <div class="schema-svg-wrap">
+        <svg viewBox="0 0 920 215" style="width:100%;min-width:640px;height:auto;display:block;" role="img" aria-label="도메인 온톨로지 엔티티 관계도">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            </marker>
+          </defs>
+          <!-- Nodes -->
+          <rect x="16" y="72" width="154" height="62" rx="10" fill="#eff6ff" stroke="#3b7cde" stroke-width="1.8" />
+          <text x="93" y="98" text-anchor="middle" font-size="13" font-weight="800" fill="#1e3a8a">Competition</text>
+          <text x="93" y="118" text-anchor="middle" font-size="11" fill="#475569">실제 84개 대회</text>
+
+          <rect x="16" y="6" width="154" height="44" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4" />
+          <text x="93" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">CompType (3종)</text>
+
+          <rect x="260" y="14" width="190" height="58" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" />
+          <text x="355" y="39" text-anchor="middle" font-size="13" font-weight="800" fill="#065f46">ExplicitRule (명시규칙)</text>
+          <text x="355" y="57" text-anchor="middle" font-size="11" fill="#047857" id="svgExpCnt">973+건 (공고·승인 확정)</text>
+
+          <rect x="260" y="138" width="190" height="58" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8" />
+          <text x="355" y="163" text-anchor="middle" font-size="13" font-weight="800" fill="#991b1b">RuleGap (공고 누락)</text>
+          <text x="355" y="181" text-anchor="middle" font-size="11" fill="#b91c1c" id="svgGapCnt">278건 (G3 자동 차단)</text>
+
+          <rect x="540" y="72" width="170" height="64" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+          <text x="625" y="99" text-anchor="middle" font-size="13" font-weight="800" fill="#5b21b6">DomainConcept</text>
+          <text x="625" y="119" text-anchor="middle" font-size="11" fill="#6d28d9">23개 핵심 규정 개념</text>
+
+          <rect x="756" y="14" width="150" height="62" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+          <text x="831" y="40" text-anchor="middle" font-size="12.5" font-weight="800" fill="#92400e">TacitKnowledge</text>
+          <text x="831" y="58" text-anchor="middle" font-size="11" fill="#b45309">10대 운영 암묵지</text>
+
+          <rect x="756" y="136" width="150" height="62" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="4 3" />
+          <text x="831" y="161" text-anchor="middle" font-size="12" font-weight="800" fill="#166534">HITL Approval</text>
+          <text x="831" y="180" text-anchor="middle" font-size="10.5" fill="#15803d">Gap→Rule 자동승격</text>
+
+          <!-- Edges -->
+          <line x1="93" y1="72" x2="93" y2="52" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)" />
+          <line x1="170" y1="90" x2="258" y2="46" stroke="#059669" stroke-width="1.6" marker-end="url(#arr)" />
+          <line x1="170" y1="118" x2="258" y2="162" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr)" />
+          <line x1="450" y1="46" x2="538" y2="90" stroke="#059669" stroke-width="1.6" marker-end="url(#arr)" />
+          <line x1="450" y1="162" x2="538" y2="118" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr)" />
+          <line x1="756" y1="46" x2="712" y2="90" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)" />
+          <line x1="756" y1="167" x2="452" y2="167" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)" />
+          <text x="605" y="182" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">운영진 승인 시 RuleGap 해소 → ExplicitRule 승격</text>
+          <text x="355" y="108" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">상호 배타 (Mutually Exclusive)</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-hdr">
+          <div>
+            <h3 class="panel-title">23개 도메인 개념 (DomainConcept) 탐색</h3>
+            <p class="panel-sub">개념을 클릭하면 명시규칙 · 공고 누락(RuleGap) · 실제 발췌 원문을 확인합니다.</p>
+          </div>
+          <div class="pills">
+            <select id="dcCatFilter" onchange="renderDomainConcepts()" aria-label="카테고리 필터" style="min-height:34px;padding:4px 8px;">
+              <option value="all">전체 카테고리</option>
+            </select>
+            <input id="dcSearch" type="text" placeholder="개념 검색…" oninput="renderDomainConcepts()" style="min-height:34px;padding:4px 9px;width:150px;" />
+          </div>
+        </div>
+        <div id="domainConceptGrid" class="grid-cards"></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="panel" id="conceptInspector">
+          <div class="panel-hdr">
+            <h3 class="panel-title" id="ciTitle">개념 상세 보기</h3>
+            <span class="badge b-purple" id="ciId">-</span>
+          </div>
+          <div id="ciBody" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-2);">좌측에서 개념 카드를 선택하세요.</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hdr">
+            <div>
+              <h3 class="panel-title">10대 운영 암묵지 (TacitKnowledge)</h3>
+              <p class="panel-sub">≥2개 대회 반복 검증 기준과 단일 대회 주의 사례를 구분 관리합니다.</p>
+            </div>
+          </div>
+          <div id="tacitList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PANE 3: GOVERNANCE ONTOLOGY (FEATURE <-> PROPOSAL) -->
+  <section id="pane-gov" class="hidden" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="panel">
+      <div class="panel-hdr">
+        <div>
+          <h2 class="panel-title">개발 거버넌스 온톨로지 (기능 ⇔ 기획서 양방향 추적)</h2>
+          <p class="panel-sub"><code class="code-pill">.githooks/pre-push</code> + <code class="code-pill">ontology/sync_check.py</code>가 푸시 시점에 코드·API·UI·KPI·기획서(`SEC-01~08`) 동기화를 자동 강제합니다.</p>
+        </div>
+        <div class="pills" id="govSummaryPills"></div>
+      </div>
+
+      <div class="row" style="gap:8px;">
+        <select id="govTypeFilter" onchange="renderGovNodes()" aria-label="노드 유형 필터">
+          <option value="all">전체 노드 유형</option>
+          <option value="ProposalSection">기획서 섹션 (SEC)</option>
+          <option value="Problem">문제 근거 (PROB)</option>
+          <option value="CoreFeature">핵심 기능 (FEAT)</option>
+          <option value="Capability">세부 역량 (CAP)</option>
+          <option value="AIAgentComponent">AI 컴포넌트 (AI)</option>
+          <option value="UISurface">UI 화면 (UI)</option>
+          <option value="APIEndpoint">API 라우트 (API)</option>
+          <option value="MetricGate">CI KPI 게이트 (KPI)</option>
+        </select>
+        <input id="govSearch" type="text" placeholder="노드 ID·이름·코드 경로 검색 (예: CAP-20, SEC-04, bge-m3)" oninput="renderGovNodes()" style="flex:1 1 240px;" />
+      </div>
+
+      <div class="grid-2">
+        <div id="govNodeList" style="display:flex;flex-direction:column;gap:7px;max-height:560px;overflow-y:auto;padding-right:2px;"></div>
+        <div class="panel" style="box-shadow:none;border:1px solid var(--border);background:var(--surface-2);">
+          <div class="panel-hdr" style="border-bottom-color:var(--border-strong);">
+            <h3 class="panel-title" id="govSelTitle">노드 영향도 (Impact Trace)</h3>
+            <span class="badge b-info" id="govSelType">-</span>
+          </div>
+          <div id="govSelBody" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--ink-2);">좌측 노드를 클릭하면 연결된 상위/하위 관계(Edges)와 코드·테스트·기획서 섹션이 즉시 표시됩니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <h3 class="panel-title">7대 CI 회귀 검증 게이트 (MetricGate)</h3>
+        <span class="badge b-ok">python eval_harness.py --gate</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>지표명</th><th>현재 실측</th><th>CI 통과 기준</th><th>본선 목표</th></tr></thead>
+          <tbody id="kpiTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+let GRAPH_DATA = null;
+let SELECTED_CONCEPT_ID = null;
+let SELECTED_GOV_ID = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function switchPane(name, btn) {
+  ['pipeline', 'domain', 'gov'].forEach(p => {
+    document.getElementById('pane-' + p).classList.toggle('hidden', p !== name);
+  });
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', name);
+    window.history.replaceState(null, '', url.toString());
+  } catch {}
+}
+
+const STAGE_DOCS = {
+  s0: {
+    title: 'STAGE 0 · 하이브리드 근거 탐색 & Context DB 조회',
+    badge: 'bge-m3 랭킹 ↔ 어휘 게이트 분리',
+    html: `
+      <div><b>핵심 원리:</b> 한국어 패러프레이즈(예: <i>"하루에 결과 파일 몇 번 업로드?"</i> ↔ <i>"1일 최대 제출 5회"</i>)를 잡기 위해 로컬 <b>Ollama bge-m3</b>(1024차원)와 TF-IDF를 결합합니다.</div>
+      <div class="quote">• 근거 순위(rank_score) = max(lex, 0.45·lex + 0.55·clip((cos - 0.45)/0.40, 0, 1))
+• 안전 게이트(score)    = lex (잠긴 정책 임계값과 1:1 정합)
+• 디스크 캐시(SHA-1)    = data/bge_m3_cache.npz (웜 캐시 평균 8.79ms, Ollama 미가동 시 TF-IDF 무중단 폴백)</div>
+      <div><b>왜 분리했는가?</b> OOD-50 통제 실험에서 bge-m3 코사인 점수를 게이트에 그대로 넣자 주제만 비슷한 예외 질문(코사인 0.78~0.87)이 통과해 안전율이 <b>65% → 37.5%</b>로 추락했습니다. 랭킹과 게이트를 분리해 <b>패러프레이즈 Top-1 50%→83.3%</b>와 <b>오프라인 안전율 67.5%(리플레이 100%)</b>를 동시에 달성했습니다.</div>
+    `,
+  },
+  s1a: {
+    title: 'STAGE 1a · 4단계 비보상형 결정적 게이트 (G1 → G2 → G3 → G4)',
+    badge: 'Non-Compensatory Hard Guard',
+    html: `
+      <div><b>비보상형 원칙:</b> 종합 점수 평균이 아니라 <b>순차 차단 체인</b>입니다. 선행 게이트가 실패하면 뒤쪽 공고 유사도가 100%라도 자동답변을 차단하고 후행 게이트는 <code class="code-pill">skipped</code> 처리됩니다.</div>
+      <div class="quote">• G1 (긴급 차단): 공고 모순·오류 제보(C) 또는 개별 계정·제출오류·팀병합 조치(D1) → 즉시 운영진 전달
+• G2 (안전 가드): 운영진 금칙어 · 고위험 예외(외국인/미성년/저작권/재발송) · 짧은 모호 제목 차단
+• G3 (온톨로지 공백): Domain Context DB에 RuleGap이 있거나 공고 외 보편규칙·유권해석 패턴이면 차단
+• G4 (근거 임계값): 잠긴 정책(policy/triage_policy_v1.json) 기준 공고≥28% 또는 기답변≥36% 충족 여부</div>
+      <div>모든 게이트 결과에는 입력+정책 기반 결정적 <code class="code-pill">Evidence ID (EVD-G1~G5-*)</code>와 반대 근거(<code class="code-pill">counter_evidence</code>)가 부여됩니다.</div>
+    `,
+  },
+  s1b: {
+    title: 'STAGE 1b · G5 이진 LLM 함의 검증 (Binary Entailment Gate)',
+    badge: 'OOD 안전율 92.5% (McNemar p=0.0075)',
+    html: `
+      <div><b>역할 제한의 이유:</b> 소형/로컬 8B LLM에게 5-Way 분류(D2a vs D2b vs C)를 맡기면 과잉 분류로 정확도가 떨어집니다. 대신 <b>G1~G4를 통과한 자동답변 후보</b>에 한해 LLM이 딱 한 가지만 판별합니다.</div>
+      <div class="quote">입력: [Context DB 명시규칙 + RuleGap 경보 + 공고 원문 Top-2 + 기답변 Top-2] + 참가자 질문
+질문: "제공된 근거에 질문의 핵심 조건에 대한 답이 추측 없이 직접 명시되어 있는가?"
+출력: {"entailed": true | false, "reason": "1문장 근거"}</div>
+      <div><b>검증 효과:</b> 미관측 19개 대회 OOD-50 Blind Hold-out에서 이진 함의 게이트 적용만으로 위험 오답을 <b>16/40 → 3/40</b>(안전율 <b>60.0% → 92.5%</b>, 이진 정확도 <b>52% → 76%</b>)으로 줄였습니다.</div>
+    `,
+  },
+  s2: {
+    title: 'STAGE 2 · 근거 한정 응답 생성 / 운영진 핸드오프',
+    badge: '3택 1 저장 정책 + 무중단 폴백',
+    html: `
+      <div><b>자동답변 통과(auto_answer):</b> 검증된 인용 근거(<code class="code-pill">EVD-CIT-*</code>) 범위 안에서만 답변을 합성하고(<code class="code-pill">temperature=0.2</code>), LLM 장애·타임아웃 시 결정적 <code class="code-pill">grounded</code> 답변으로 무중단 폴백합니다.</div>
+      <div><b>보류·차단(escalate_review / urgent_block):</b> AI가 절대 규정 결론을 지어내지 않고, 운영진이 1-Click으로 결정할 수 있게 <b>답변 초안 + 공고 Patch Diff + 3택 1 저장 기준</b>(① 공고+FAQ ② FAQ만 ③ 1회성 개별처리)을 함께 전달합니다.</div>
+    `,
+  },
+  loop: {
+    title: 'LIVING LOOP · 운영진 승인 → Context DB 자동 진화',
+    badge: 'HITL Self-Evolving Ontology',
+    html: `
+      <div><b>정적 온톨로지의 한계 돌파:</b> 운영진이 트리아지 화면에서 <b>[답변 등록하기]</b>를 누르면 아래 5단계가 1-Click으로 동시 실행됩니다.</div>
+      <div class="quote">1) 게시글에 [운영진 공식 확정] 답변 게시 & 참가자 알림 발송
+2) 실시간 FAQ 카드 등록 + 선택 시 원공고 섹션에 Rule Patch 반영
+3) 해당 대회 TF-IDF & bge-m3 인덱스 즉시 재구축
+4) Living Context DB: 해당 (대회, 개념)의 RuleGap 자동 해제 → ExplicitRule로 승격
+5) 동일 개념이 ≥2개 대회에서 반복 확정되면 전 대회 공통 TacitKnowledge 승격 후보 자동 제안</div>
+    `,
+  },
+};
+
+function selectStage(key, btn) {
+  document.querySelectorAll('#stageList .stage-card').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const doc = STAGE_DOCS[key] || STAGE_DOCS.s0;
+  document.getElementById('stageDetailTitle').textContent = doc.title;
+  document.getElementById('stageDetailBadge').textContent = doc.badge;
+  document.getElementById('stageDetailBody').innerHTML = doc.html;
+}
+
+function setSimPreset(lexPct, cosPct) {
+  document.getElementById('slLex').value = lexPct;
+  document.getElementById('slCos').value = cosPct;
+  updateFormulaSim();
+}
+
+function updateFormulaSim() {
+  const lex = Number(document.getElementById('slLex').value) / 100;
+  const cos = Number(document.getElementById('slCos').value) / 100;
+  document.getElementById('valLex').textContent = Math.round(lex * 100) + '%';
+  document.getElementById('valCos').textContent = cos.toFixed(2);
+
+  const semCal = Math.max(0, Math.min(1, (cos - 0.45) / 0.40));
+  const rank = Math.max(lex, 0.45 * lex + 0.55 * semCal);
+  const gate = lex;
+  const rankPct = Math.round(rank * 100);
+  const gatePct = Math.round(gate * 100);
+
+  document.getElementById('barRank').style.width = rankPct + '%';
+  document.getElementById('txtRank').textContent = rankPct + '%';
+  document.getElementById('barGate').style.width = gatePct + '%';
+  document.getElementById('txtGate').textContent = gatePct + '%';
+
+  let msg = '';
+  if (gate >= 0.28) {
+    msg = `✓ 근거 순위(${rankPct}%)와 어휘 게이트(${gatePct}% ≥ 28%) 모두 충족 → G4 통과 후 G5 이진 LLM 함의 검증으로 전달됩니다.`;
+  } else if (rank >= 0.18) {
+    msg = `🛡 분리 보호 작동! bge-m3 덕분에 관련 공고는 상위 근거(${rankPct}%)로 즉시 펼쳐 보여주지만, 어휘 게이트(${gatePct}% < 28%) 미달로 자동답변은 차단(G4)되어 예외 오답을 원천 방지합니다.`;
+  } else {
+    msg = `✕ 어휘(${gatePct}%)·의미(${cos.toFixed(2)}) 모두 낮음 → 공고 무관/신규 질의로 판단해 운영진 검토 큐로 보류합니다.`;
+  }
+  document.getElementById('simVerdict').textContent = msg;
+}
+
+function renderLiveTelemetry() {
+  const st = GRAPH_DATA?.traces_stats?.stats || {};
+  const total = st.total || 0;
+  const gb = st.gate_blocks || {};
+  const rows = [
+    { lbl: '자동답변 통과', cnt: st.auto_answered || 0, cls: 'fill-green' },
+    { lbl: 'G1 모순·개별조치', cnt: gb.G1 || 0, cls: 'fill-red' },
+    { lbl: 'G2 금칙·고위험', cnt: gb.G2 || 0, cls: 'fill-red' },
+    { lbl: 'G3 RuleGap 누락', cnt: gb.G3 || 0, cls: 'fill-amber' },
+    { lbl: 'G4 유사도 미달', cnt: gb.G4 || 0, cls: 'fill-blue' },
+    { lbl: 'G5 LLM 함의 부결', cnt: gb.G5 || 0, cls: 'fill-purple' },
+  ];
+  document.getElementById('liveGateBars').innerHTML = rows.map(r => {
+    const pct = total ? Math.round((r.cnt / total) * 100) : 0;
+    return `
+      <div class="meter-row">
+        <span>${esc(r.lbl)}</span>
+        <div class="track"><div class="${r.cls}" style="width:${pct}%;"></div></div>
+        <span class="tabular">${r.cnt}건</span>
+      </div>
+    `;
+  }).join('');
+
+  const recent = GRAPH_DATA?.traces_stats?.traces || [];
+  document.getElementById('recentTraceLinks').innerHTML = recent.length
+    ? `<strong style="font-size:12px;color:var(--ink-2);">최근 실행 트레이스 (클릭해 시뮬레이터에서 열기)</strong>` +
+      recent.slice(0, 4).map(t => `
+        <a class="item-card clickable" style="padding:7px 10px;gap:3px;" href="/?mode=host&tab=traces">
+          <div class="row">
+            <span class="badge ${t.can_auto_answer ? 'b-ok' : (t.decision_state === 'urgent_block' ? 'b-err' : 'b-warn')}">${t.can_auto_answer ? '자동답변' : esc(t.blocking_gate || '보류')}</span>
+            <span style="font-size:11px;color:var(--muted);">${esc(t.comp_title)} · ${t.latency_ms}ms</span>
+          </div>
+          <div style="font-size:12px;font-weight:700;">${esc(t.question_title)}</div>
+        </a>
+      `).join('')
+    : '<div style="font-size:12px;color:var(--muted);">아직 기록된 실행 트레이스가 없습니다.</div>';
+}
+
+function renderDomainConcepts() {
+  const dom = GRAPH_DATA?.domain;
+  if (!dom) return;
+  const cat = document.getElementById('dcCatFilter').value;
+  const q = (document.getElementById('dcSearch').value || '').trim().toLowerCase();
+  const list = (dom.concepts || []).filter(c => {
+    if (cat !== 'all' && c.category !== cat) return false;
+    if (q && !`${c.id} ${c.name} ${c.category}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!SELECTED_CONCEPT_ID && list.length) SELECTED_CONCEPT_ID = list[0].id;
+  document.getElementById('domainConceptGrid').innerHTML = list.map(c => {
+    const sel = c.id === SELECTED_CONCEPT_ID ? 'selected' : '';
+    return `
+      <button type="button" class="item-card clickable ${c.gap_count > 0 ? 'l-err' : 'l-ok'} ${sel}" onclick="selectConcept('${esc(c.id)}')">
+        <div class="row">
+          <span class="code-pill">${esc(c.id)}</span>
+          <span class="badge b-muted">${esc(c.category)}</span>
+        </div>
+        <strong style="font-size:13px;">${esc(c.name)}</strong>
+        <div class="pills">
+          <span class="badge b-ok tabular">명시 ${c.explicit_count}</span>
+          <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'} tabular">누락 ${c.gap_count}</span>
+          ${c.tacit_ids?.length ? `<span class="badge b-warn">${esc(c.tacit_ids.join(', '))}</span>` : ''}
+        </div>
+      </button>
+    `;
+  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 개념이 없습니다.</div>';
+
+  const cur = (dom.concepts || []).find(c => c.id === SELECTED_CONCEPT_ID);
+  if (cur) renderConceptDetail(cur);
+}
+
+function selectConcept(cid) {
+  SELECTED_CONCEPT_ID = cid;
+  renderDomainConcepts();
+  if (window.innerWidth <= 1024) {
+    document.getElementById('conceptInspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function renderConceptDetail(c) {
+  document.getElementById('ciTitle').textContent = c.name;
+  document.getElementById('ciId').textContent = `${c.id} · ${c.category}`;
+  const parts = [
+    `<div class="pills">
+      <span class="badge b-ok">명시규칙 ${c.explicit_count}개 대회</span>
+      <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'}">공고 누락(RuleGap) ${c.gap_count}개 대회</span>
+      <span class="badge b-info">기본 누락 라우팅: ${esc(c.default_gap_route)}</span>
+    </div>`,
+  ];
+  if (c.sample_explicit?.length) {
+    parts.push(`<div><b>실제 공고 명시규칙 발췌</b></div>` + c.sample_explicit.map(r => `
+      <div class="quote"><b>[${esc(r.comp_id)} · ${esc(r.source_section)} · ${esc(r.polarity)}]</b>\n${esc(r.excerpt)}</div>
+    `).join(''));
+  }
+  if (c.sample_gaps?.length) {
+    parts.push(`<div><b>공고 누락(RuleGap) 감지 사례</b></div>` + c.sample_gaps.map(g => `
+      <div class="item-card l-err" style="padding:8px 10px;"><b>${esc(g.comp_id)}</b><div style="font-size:12px;">${esc(g.reason)}</div></div>
+    `).join(''));
+  }
+  document.getElementById('ciBody').innerHTML = parts.join('');
+}
+
+function renderTacitRules() {
+  const tks = GRAPH_DATA?.domain?.tacit_knowledge || [];
+  document.getElementById('tacitList').innerHTML = tks.map(tk => {
+    const multi = (tk.competition_count || 1) >= 2 && tk.authority !== 'needs_host_confirmation_per_comp';
+    return `
+      <div class="item-card ${multi ? 'l-ok' : 'l-warn'}" style="padding:10px 12px;">
+        <div class="row">
+          <strong style="font-size:12.5px;">${esc(tk.id)} · ${esc(tk.title)}</strong>
+          <span class="badge ${multi ? 'b-ok' : 'b-warn'}">${tk.competition_count}개 대회 · 증빙 ${tk.evidence_count}건</span>
+        </div>
+        <div style="font-size:12px;color:var(--ink-2);">${esc(tk.rule_statement)}</div>
+        <div class="pills"><span class="code-pill">${esc(tk.concept_id)}</span><span class="badge b-muted">${esc(tk.authority)}</span></div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderGovNodes() {
+  const svc = GRAPH_DATA?.service;
+  if (!svc) return;
+  const tf = document.getElementById('govTypeFilter').value;
+  const q = (document.getElementById('govSearch').value || '').trim().toLowerCase();
+  const flat = [];
+  Object.entries(svc.nodes || {}).forEach(([ntype, arr]) => {
+    (arr || []).forEach(n => flat.push({ ...n, _type: ntype }));
+  });
+  const filtered = flat.filter(n => {
+    if (tf !== 'all' && n._type !== tf) return false;
+    if (q) {
+      const hay = `${n.id} ${n.title || n.name || n.metric || n.path || ''} ${JSON.stringify(n.code_refs || n.code_ref || n.dom_ids || '')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!SELECTED_GOV_ID && filtered.length) SELECTED_GOV_ID = filtered[0].id;
+  document.getElementById('govNodeList').innerHTML = filtered.map(n => {
+    const label = n.title || n.name || n.metric || `${n.method || ''} ${n.path || ''}`.trim();
+    const sel = n.id === SELECTED_GOV_ID ? 'selected' : '';
+    const stTag = n.status ? `<span class="badge ${n.status === 'implemented' ? 'b-ok' : 'b-warn'}">${esc(n.status)}</span>` : '';
+    return `
+      <button type="button" class="item-card clickable ${sel}" style="padding:9px 11px;gap:4px;" onclick="selectGovNode('${esc(n.id)}')">
+        <div class="row">
+          <div class="pills"><span class="code-pill">${esc(n.id)}</span><span class="badge b-muted">${esc(n._type)}</span>${stTag}</div>
+          ${n.phase ? `<span style="font-size:11px;color:var(--muted);">${esc(n.phase)}</span>` : ''}
+        </div>
+        <strong style="font-size:12.5px;">${esc(label)}</strong>
+      </button>
+    `;
+  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 노드가 없습니다.</div>';
+
+  const cur = flat.find(n => n.id === SELECTED_GOV_ID);
+  if (cur) renderGovDetail(cur, flat, svc.edges || []);
+}
+
+function selectGovNode(nid) {
+  SELECTED_GOV_ID = nid;
+  renderGovNodes();
+}
+
+function renderGovDetail(node, allNodes, edges) {
+  const byId = Object.fromEntries(allNodes.map(n => [n.id, n]));
+  const outEdges = edges.filter(e => e.from === node.id);
+  const inEdges = edges.filter(e => e.to === node.id);
+  document.getElementById('govSelTitle').textContent = `${node.id} · ${node.title || node.name || node.metric || node.path || ''}`;
+  document.getElementById('govSelType').textContent = node._type;
+
+  const meta = [];
+  if (node.code_refs?.length) meta.push(`<div><b>코드 심볼:</b> ${node.code_refs.map(r => `<span class="code-pill">${esc(r)}</span>`).join(' ')}</div>`);
+  if (node.code_ref) meta.push(`<div><b>코드 심볼:</b> <span class="code-pill">${esc(node.code_ref)}</span></div>`);
+  if (node.handler) meta.push(`<div><b>핸들러:</b> <span class="code-pill">${esc(node.handler)}</span> (${esc(node.method)} ${esc(node.path)})</div>`);
+  if (node.dom_ids?.length) meta.push(`<div><b>DOM IDs:</b> ${node.dom_ids.map(d => `<span class="code-pill">#${esc(d)}</span>`).join(' ')}</div>`);
+  if (node.test_refs?.length) meta.push(`<div><b>테스트 검증:</b> ${node.test_refs.map(t => `<span class="code-pill">${esc(t)}</span>`).join(' ')}</div>`);
+
+  const renderEdgeChips = (list, dir) => list.length
+    ? list.map(e => {
+        const otherId = dir === 'out' ? e.to : e.from;
+        const other = byId[otherId];
+        const oLbl = other ? (other.title || other.name || other.metric || other.path || '') : '';
+        return `<button type="button" class="item-card clickable" style="padding:7px 9px;gap:2px;" onclick="selectGovNode('${esc(otherId)}')">
+          <div class="row"><span class="code-pill">${esc(otherId)}</span><span class="badge b-info">${esc(e.rel)}</span></div>
+          <div style="font-size:11.5px;color:var(--ink-2);">${esc(oLbl)}</div>
+        </button>`;
+      }).join('')
+    : '<div style="font-size:12px;color:var(--muted);">연결 없음</div>';
+
+  document.getElementById('govSelBody').innerHTML = `
+    ${meta.join('')}
+    <div><b>하위 연결 (Outgoing · ${outEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(outEdges, 'out')}</div></div>
+    <div><b>상위 연결 (Incoming · ${inEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(inEdges, 'in')}</div></div>
+  `;
+}
+
+function renderKpiTable() {
+  const kpis = GRAPH_DATA?.service?.nodes?.MetricGate || [];
+  document.getElementById('kpiTableBody').innerHTML = kpis.map(k => {
+    const cur = k.offline_current !== undefined
+      ? `온라인 ${(k.current * 100).toFixed(1)}% (오프라인 ${(k.offline_current * 100).toFixed(1)}%)`
+      : `${(k.current * 100).toFixed(1)}%`;
+    return `
+      <tr>
+        <td><span class="code-pill">${esc(k.id)}</span></td>
+        <td><b>${esc(k.metric)}</b></td>
+        <td class="tabular" style="color:var(--ok);font-weight:700;">${cur}</td>
+        <td class="tabular">≥ ${(k.ci_gate * 100).toFixed(1)}%</td>
+        <td class="tabular">≥ ${(k.target * 100).toFixed(1)}%</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function init() {
+  selectStage('s0', document.querySelector('#stageList .stage-card'));
+  updateFormulaSim();
+
+  const viewParam = new URLSearchParams(window.location.search).get('view');
+  if (['pipeline', 'domain', 'gov'].includes(viewParam)) {
+    const idx = { pipeline: 0, domain: 1, gov: 2 }[viewParam];
+    switchPane(viewParam, document.querySelectorAll('.tab-btn')[idx]);
+  }
+
+  const resp = await fetch('/api/ontology/graph');
+  GRAPH_DATA = await resp.json();
+
+  const rt = GRAPH_DATA.runtime || {};
+  const dom = GRAPH_DATA.domain || {};
+  const svc = GRAPH_DATA.service || {};
+  const pol = GRAPH_DATA.policy || {};
+  const tr = GRAPH_DATA.traces_stats?.stats || {};
+
+  document.getElementById('kpiEmbed').textContent = rt.embedder_available ? (rt.embedder_model || 'bge-m3').split(':')[0] : 'TF-IDF';
+  document.getElementById('kpiDomain').textContent = `${dom.counts?.concepts || 23}개념 · ${dom.counts?.explicit_rules || 0}규칙`;
+  document.getElementById('kpiDomainSub').textContent = `누락 ${dom.counts?.rule_gaps || 0} · 암묵지 ${dom.counts?.tacit_rules || 0}`;
+  document.getElementById('kpiGov').textContent = `${svc.counts?.nodes || 0}노드 · ${svc.counts?.edges || 0}엣지`;
+  document.getElementById('kpiGovSub').textContent = `${svc.counts?.apis || 0} API · 8개 기획서 섹션`;
+  document.getElementById('kpiTraces').textContent = `${tr.total || 0}건`;
+  document.getElementById('kpiPolicySub').textContent = `${pol.policy_id || ''} #${pol.policy_sha256_short || ''}`;
+  document.getElementById('policyFingerprintBadge').textContent = `${pol.policy_id || 'policy'} · #${pol.policy_sha256_short || ''}`;
+
+  document.getElementById('svgExpCnt').textContent = `${dom.counts?.explicit_rules || 0}건 (공고·승인 확정)`;
+  document.getElementById('svgGapCnt').textContent = `${dom.counts?.rule_gaps || 0}건 (G3 자동 차단)`;
+  document.getElementById('domainSummaryPills').innerHTML = `
+    <span class="badge b-purple">23 개념</span>
+    <span class="badge b-ok">명시규칙 ${dom.counts?.explicit_rules || 0}</span>
+    <span class="badge b-err">누락(RuleGap) ${dom.counts?.rule_gaps || 0}</span>
+    <span class="badge b-warn">암묵지 ${dom.counts?.tacit_rules || 0}</span>
+    <span class="badge b-info">사람 검수 ${dom.counts?.human_corrections || 0}</span>
+  `;
+  document.getElementById('govSummaryPills').innerHTML = `
+    <span class="badge b-info">노드 ${svc.counts?.nodes || 0}</span>
+    <span class="badge b-ok">엣지 ${svc.counts?.edges || 0}</span>
+    <span class="badge b-purple">API ${svc.counts?.apis || 0}</span>
+    <span class="badge b-warn">푸시 훅 강제 동기화</span>
+  `;
+
+  // Populate category filter
+  const cats = [...new Set((dom.concepts || []).map(c => c.category))].sort();
+  const catSel = document.getElementById('dcCatFilter');
+  catSel.innerHTML = '<option value="all">전체 카테고리</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+
+  renderLiveTelemetry();
+  renderDomainConcepts();
+  renderTacitRules();
+  renderGovNodes();
+  renderKpiTable();
+}
+
+init();
+</script>
+</body>
+</html>

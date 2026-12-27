@@ -1,0 +1,58 @@
+{
+  "feature-proposal-bidirectional-sync": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/enforce_sync.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "chatgpt-independent-verification": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python hooks/enforce_chatgpt_verify.py",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/enforce_chatgpt_verify.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python hooks/enforce_chatgpt_verify.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/enforce_chatgpt_verify.py",
+        "timeout": 15
+      }
+    ]
+  }
+}
