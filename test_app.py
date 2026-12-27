@@ -1155,6 +1155,13 @@ def run_security_tests() -> None:
         assert 'href="/api/' in c.get(f"/?comp={cid}").text
         os.environ.pop("PUBLIC_BASE_URL")
         assert c.get(md_path).status_code == 200
+        # Common URL variants all return Markdown (typo /llm.md, suffix appended to the last query param)
+        browser = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+        for url in ("/llm.md", "/llm.txt", f"/competitions/{cid}/llm.md", f"/api/competitions/{cid}/llm.md",
+                    f"/?mode=user&comp={cid}/llm.md", f"/?mode=user&comp={cid}&tab=announce/llms.md"):
+            rr = c.get(url, headers=browser)
+            assert rr.status_code == 200 and rr.text.startswith("# "), (url, rr.status_code, rr.text[:80])
+        assert "항만" in c.get(f"/?mode=user&comp={cid}&tab=announce/llms.md", headers=browser).text
         bad = c.get('/?comp=<script>alert(1)</script>').text
         assert "<script>alert(1)" not in bad and 'id="aiAgentHint"' in bad, "unknown comp ids must never be echoed"
         # Staff-only copilot drafts are stripped for participants, kept for 운영진

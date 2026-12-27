@@ -53,17 +53,24 @@ def _participant_view(request: Request, obj: Any) -> Any:
     return _redact_analysis(obj)
 
 
-async def index(request: Request) -> FileResponse | PlainTextResponse:
+LLMS_SUFFIXES = ("/llms.md", "/llms.txt", "/llm.md", "/llm.txt")
+
+
+def _strip_llms_suffix(value: str) -> tuple[str, bool]:
+    v = (value or "").strip()
+    for sfx in LLMS_SUFFIXES:
+        if v.lower().endswith(sfx):
+            return v[: -len(sfx)].strip(), True
+    return v, False
+
+
+async def index(request: Request) -> HTMLResponse | PlainTextResponse:
     fmt = (request.query_params.get("format") or "").lower()
     accept = (request.headers.get("accept") or "").lower()
     raw_comp = (request.query_params.get("comp") or "").strip()
-    comp_suffix_md = False
-    cid = raw_comp
-    for sfx in ("/llms.md", "/llms.txt"):
-        if raw_comp.lower().endswith(sfx):
-            cid = raw_comp[: -len(sfx)].strip()
-            comp_suffix_md = True
-            break
+    cid = _strip_llms_suffix(raw_comp)[0]
+    # Participants often paste the page URL and append "/llms.md" (or "/llm.md") to whatever param comes last
+    comp_suffix_md = any(_strip_llms_suffix(v)[1] for v in request.query_params.values())
     wants_md = comp_suffix_md or fmt in ("md", "markdown", "llms") or (
         "text/markdown" in accept and "text/html" not in accept
     )
@@ -790,7 +797,11 @@ routes = [
     Route("/architecture", architecture_page, methods=["GET"]),
     Route("/llms.txt", root_llms_txt, methods=["GET"]),
     Route("/llms.md", root_llms_txt, methods=["GET"]),
+    Route("/llm.md", root_llms_txt, methods=["GET"]),  # common typo of /llms.md
+    Route("/llm.txt", root_llms_txt, methods=["GET"]),
     Route("/competitions/{cid:str}/llms.md", competition_llms_md, methods=["GET"]),
+    Route("/competitions/{cid:str}/llm.md", competition_llms_md, methods=["GET"]),
+    Route("/api/competitions/{cid:str}/llm.md", competition_llms_md, methods=["GET"]),
     Route("/api/competitions", list_competitions, methods=["GET"]),
     Route("/api/competitions/custom", create_custom_competition, methods=["POST"]),
     Route("/api/competitions/{cid:str}/llms.md", competition_llms_md, methods=["GET"]),

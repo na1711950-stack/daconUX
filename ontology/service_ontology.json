@@ -369,7 +369,11 @@
       { "id": "API-27", "method": "GET", "path": "/llms.txt", "handler": "app.py:root_llms_txt" },
       { "id": "API-28", "method": "GET", "path": "/api/competitions/{cid:str}/llms.md", "handler": "app.py:competition_llms_md" },
       { "id": "API-29", "method": "GET", "path": "/llms.md", "handler": "app.py:root_llms_txt" },
-      { "id": "API-30", "method": "GET", "path": "/competitions/{cid:str}/llms.md", "handler": "app.py:competition_llms_md" }
+      { "id": "API-30", "method": "GET", "path": "/competitions/{cid:str}/llms.md", "handler": "app.py:competition_llms_md" },
+      { "id": "API-31", "method": "GET", "path": "/llm.md", "handler": "app.py:root_llms_txt" },
+      { "id": "API-32", "method": "GET", "path": "/llm.txt", "handler": "app.py:root_llms_txt" },
+      { "id": "API-33", "method": "GET", "path": "/competitions/{cid:str}/llm.md", "handler": "app.py:competition_llms_md" },
+      { "id": "API-34", "method": "GET", "path": "/api/competitions/{cid:str}/llm.md", "handler": "app.py:competition_llms_md" }
     ],
     "MetricGate": [
       { "id": "KPI-01", "metric": "linter_precision", "current": 1.0, "ci_gate": 1.0, "target": 1.0, "eval_ref": "eval_harness.py:evaluate_linter" },
@@ -495,6 +499,10 @@
     { "from": "CAP-16", "rel": "documented_in", "to": "SEC-06" },
     { "from": "CAP-16", "rel": "documented_in", "to": "SEC-07" },
     { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-27" },
+    { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-31" },
+    { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-32" },
+    { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-33" },
+    { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-34" },
     { "from": "CAP-16", "rel": "implemented_by_api", "to": "API-28" },
     { "from": "CAP-16", "rel": "implemented_by_ui", "to": "UI-05" },
     { "from": "CAP-16", "rel": "implemented_by_ui", "to": "UI-06" },
