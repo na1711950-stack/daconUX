@@ -187,6 +187,11 @@ DRAFT_EXTRA_MAX_SENTENCES = 3
 DRAFT_EXTRA_MAX_CHARS = 360
 # D1 (staff action) drafts: append same-comp past answer / announcement evidence after the intake template
 DRAFT_D1_WITH_EVIDENCE = True
+# Only attach a D1 precedent when it is clearly similar (no precedent beats a forced one): rank ≥ 0.50 AND the
+# question title shares ≥1 informative token with the precedent title. Measured on 39 D1 attachments:
+# noise 21→1, helpful 7→4 (all ≥0.30 noise rows dropped; the 3 lost helpful ones were low-rank/generic).
+D1_REF_MIN_RANK = 0.50
+D1_REF_MIN_TITLE_OVERLAP = 1
 D1_REF_LABEL = "[참고 · 유사 문의 선례 — 이번 건과 다르면 삭제 · 승인 시 자동 제외]"
 D1_REF_END = "[/참고]"
 # Explicit end marker: staff text after the block survives; a precedent containing "감사합니다." is removed whole.
@@ -3118,8 +3123,14 @@ class CompetitionHub:
                 core = "제출 이력과 채점 대기열·실행 로그를 확인해 보겠습니다. 문제가 지속되는 경우 팀명, 제출 시각, 오류 내용을 함께 남겨주시면 우선 점검 후 조치하겠습니다."
             # Staff often answer D1 with a known path ("dacon@dacon.io로 전달", a notice) already given to a similar
             # question in the same competition — show that evidence after the intake template (draft-only)
-            d1_ref = self._evidence_first_body(txt, ann_hits, intra_hits) if DRAFT_D1_WITH_EVIDENCE else ""
-            # ~half of these precedents are about a different individual case (measured) → labelled for staff review
+            q_title_toks = informative_tokens(title or "")
+            d1_similar = [
+                h for h in intra_hits
+                if self._rank_of(h) >= D1_REF_MIN_RANK
+                and len(q_title_toks & informative_tokens(str(h.get("title") or ""))) >= D1_REF_MIN_TITLE_OVERLAP
+            ]
+            d1_ref = self._evidence_first_body(txt, ann_hits, d1_similar) if (DRAFT_D1_WITH_EVIDENCE and d1_similar) else ""
+            # Still labelled for staff review: a similar title can be a different individual case
             # Staff-only: approve_triage strips this block before posting (D1_REF_BLOCK_PAT)
             d1_ref = f"\n\n{D1_REF_LABEL}\n{d1_ref}\n{D1_REF_END}" if d1_ref else ""
             return f"안녕하세요, 데이콘입니다.{slot_line}\n'{short_q}' 건 확인 후 안내드립니다.\n\n{core}{d1_ref}\n\n감사합니다."

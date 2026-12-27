@@ -392,10 +392,21 @@ def run_tests() -> None:
     # D1 drafts keep the intake template and append a labelled same-comp precedent when one ranks high enough
     d1 = app_hub._build_draft(
         "D1_운영진직접개입", "제출 오류 문의", [],
-        [{"answer": "제출 오류 건은 dacon@dacon.io 메일로 로그 파일을 전달해 주시면 확인 후 조치하겠습니다.", "rank_score": 0.6, "score": 0.6}],
+        [{"title": "제출 오류 해결 방법", "answer": "제출 오류 건은 dacon@dacon.io 메일로 로그 파일을 전달해 주시면 확인 후 조치하겠습니다.", "rank_score": 0.6, "score": 0.6}],
         None, body="제출 시 오류가 납니다",
     )
     assert "제출 이력과 채점 대기열" in d1 and "유사 문의 선례" in d1 and "dacon@dacon.io" in d1, d1
+    # ...but no precedent is forced in when it is not clearly similar (low rank, or unrelated title)
+    for weak in (
+        {"title": "제출 오류 해결 방법", "rank_score": 0.45},
+        {"title": "팀 만들기 문의", "rank_score": 0.7},
+    ):
+        d1_weak = app_hub._build_draft(
+            "D1_운영진직접개입", "제출 오류 문의", [],
+            [{**weak, "answer": "제출 오류 건은 dacon@dacon.io 메일로 로그 파일을 전달해 주시면 확인 후 조치하겠습니다.", "score": weak["rank_score"]}],
+            None, body="제출 시 오류가 납니다",
+        )
+        assert "유사 문의 선례" not in d1_weak and "로그 파일" not in d1_weak, (weak, d1_weak)
     # ...and that staff-only block is stripped on approval (never posted to the public thread)
     from qa_engine import D1_REF_BLOCK_PAT
 
