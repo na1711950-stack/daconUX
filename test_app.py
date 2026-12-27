@@ -351,6 +351,56 @@ def run_tests() -> None:
     assert '"Q. ' not in ef_body, "FAQ question lines must not be quoted as announcement evidence"
     assert app_hub._evidence_first_body("q", ef_ann, [{"answer": "본 대회에서는 외부 데이터 활용이 불가합니다 참고 바랍니다", "rank_score": 0.1}]) == "", \
         "Past answers below DRAFT_PAST_ANSWER_MIN_RANK must fall back to intent templates"
+
+    # Eligibility fast-path: clause extraction + amended-notice detection + quote-then-verify G5 (fail-closed)
+    el_comp = {"title": "T", "sections": {"description": "[참가자격]\n경기도민을 주 대상으로 하나 경기도민이 아니어도 신청 가능합니다\n※ 직장인 참여 불가\n[주최]\nX"}}
+    el_clause = app_hub._extract_eligibility_clause(el_comp)
+    assert el_clause and "직장인 참여 불가" in el_clause["text"] and "[주최]" not in el_clause["text"] and not el_clause["changed_notice"]
+    el_changed = app_hub._extract_eligibility_clause({"sections": {"description": "[참가자격]\n재학생\n26.11.04 참가자격 관련 추가 안내 사항: 공지 확인"}})
+    assert el_changed and el_changed["changed_notice"], "Amended-eligibility notice inside the clause must disable the fast-path"
+    el_long = app_hub._extract_eligibility_clause({"sections": {
+        "description": "[참가자격]\n" + "\n".join(f"조건 {k}" for k in range(1, 7)) + "\n※ 휴학생 참가 불가\n[주최]\nX",
+        "rules": "제출 규칙\n※ 대회 기간 중 직장인은 참가 대상에서 제외됩니다",
+    }})
+    assert "휴학생 참가 불가" in el_long["text"] and "참가 대상에서 제외" in el_long["text"], \
+        "Late block lines and exclusion lines in rules must be kept (no silent truncation)"
+    el_huge = app_hub._extract_eligibility_clause({"sections": {"description": "[참가자격]\n" + ("가" * 1600)}})
+    assert el_huge["truncated"], "Over-long clauses must be flagged truncated (draft-only, never an auto-answer candidate)"
+    el_inline = app_hub._extract_eligibility_clause({"sections": {
+        "description": "[참가자격] 대학생만 참가 가능\n※ 일부 안내",
+        "faq": "Q. 휴학생도 되나요?\n휴학생 참가 불가",
+    }})
+    assert "대학생만 참가 가능" in el_inline["text"], "Same-line content after the eligibility header must be kept"
+    assert "휴학생 참가 불가" in el_inline["text"], "Exclusion lines from any section (not just description/rules) must be kept"
+    no_ann = app_hub.analyze_question(
+        "daker:jb-fin-ai-challenge", "참가 자격 질문", "졸업생도 참가 가능한가요?",
+        allowed_sources={"announcement": False, "live_faq": True},
+    ) if "daker:jb-fin-ai-challenge" in app_hub.competitions else {"eligibility_clause": None}
+    assert not no_ann.get("eligibility_clause") and not no_ann.get("eligibility_candidate"), \
+        "Disabled announcement source must never pull the eligibility clause"
+
+    def _gen_reply(text: str) -> AsyncMock:
+        return AsyncMock(return_value={"ok": True, "text": text, "provider": "ollama", "model": "mock", "latency_ms": 1})
+
+    rt_mod = app_agent_runtime
+    with patch.object(rt_mod, "_resolve_provider", new=AsyncMock(return_value=("ollama", "mock"))):
+        with patch.object(rt_mod, "_generate", new=_gen_reply('{"verdict":"eligible","quote":"경기도민이 아니어도 신청 가능합니다","reason":"조항 명시"}')):
+            ok_res = asyncio.run(rt_mod.verify_eligibility(el_comp, el_clause["text"], "경기도민만 가능?", "경기도민 아니면 안 되나요"))
+        assert ok_res["checked"] and ok_res["entailed"], ok_res
+        with patch.object(rt_mod, "_generate", new=_gen_reply('{"verdict":"eligible","quote":"타 지역 거주자도 참가 가능합니다","reason":"x"}')):
+            bad_quote = asyncio.run(rt_mod.verify_eligibility(el_comp, el_clause["text"], "경기도민만 가능?", ""))
+        assert not bad_quote["entailed"], "Hallucinated quote not present in the clause must be rejected"
+        with patch.object(rt_mod, "_generate", new=_gen_reply('{"verdict":"ineligible","quote":"직장인 참여 불가","reason":"x"}')):
+            no_status = asyncio.run(rt_mod.verify_eligibility(el_comp, el_clause["text"], "월급 받는 인턴도 참여 불가능할까요", ""))
+        assert not no_status["entailed"], "Quote must share the questioner's own status words (no interpretive leaps)"
+    with patch.object(rt_mod, "_resolve_provider", new=AsyncMock(return_value=("grounded", "deterministic-rag"))):
+        gr = asyncio.run(rt_mod.verify_eligibility(el_comp, el_clause["text"], "경기도민만 가능?", ""))
+    assert not gr["entailed"] and not gr["checked"], "Grounded/offline mode must never promote eligibility questions"
+    import os
+
+    import agent_runtime as _ar_mod
+    if os.environ.get("ELIGIBILITY_AUTO_ANSWER", "0") != "1":
+        assert _ar_mod.ELIGIBILITY_AUTO_ANSWER_DEFAULT is False, "Eligibility auto-answer must stay OFF by default (unsafe with llama3.1:8b)"
     with patch.object(
         app_agent_runtime,
         "verify_entailment",
@@ -411,6 +461,80 @@ def run_tests() -> None:
     tr_closed = next(t for t in app_agent_runtime.traces if t["trace_id"] == closed["trace_id"])
     assert tr_closed["llm_mode"] == "llm" and tr_closed["entailment"]["outcome"] == "error"
     assert tr_closed["entailment"]["attempts"] == 2, "G5 must retry once before failing closed"
+
+    # 13c. 운영진이 LLM을 직접 지정했는데 연결 실패 → 로컬 Ollama 대체, Ollama도 없으면 unavailable(fail-closed)
+    import agent_runtime as ar_mod
+
+    # Gemini 모델 자동 선택: 실제 사용 가능 목록 기준 최신 안정 flash, 운영진 선택·환경변수 우선
+    live = ["gemini-2.0-flash", "gemini-3.1-flash-lite", "gemini-3.0-flash", "gemini-3.5-flash-preview", "gemini-3.0-pro"]
+    with patch.dict("os.environ", {"GEMINI_MODEL": ""}):
+        assert ar_mod.pick_gemini_model(live) == "gemini-3.0-flash"
+        assert ar_mod.pick_gemini_model(live, "gemini-3.0-pro") == "gemini-3.0-pro"
+        assert ar_mod.pick_gemini_model(live, "gemini-retired") == "gemini-3.0-flash", "Unknown requested model must not be used"
+        assert ar_mod.pick_gemini_model([]) == "gemini-2.5-flash"
+    with patch.dict("os.environ", {"GEMINI_MODEL": "gemini-3.1-flash-lite"}):
+        assert ar_mod.pick_gemini_model(live) == "gemini-3.1-flash-lite"
+    with patch.dict("os.environ", {"GEMINI_MODEL": ""}):
+        assert ar_mod.pick_gemini_model(live + ["gemini-flash-latest"]) == "gemini-flash-latest", "Prefer Google-managed alias"
+        assert ar_mod.pick_gemini_model(["gemini-omni-1.2-flash", "gemini-2.5-flash"]) == "gemini-2.5-flash"
+    from google.genai import types as gtypes
+
+    assert ar_mod._gemini_thinking_config(gtypes, "gemini-3.8-flash").thinking_level == "MINIMAL"
+    assert ar_mod._gemini_thinking_config(gtypes, "gemini-2.5-flash").thinking_budget == 0
+    assert ar_mod._gemini_thinking_config(gtypes, "gemini-2.5-pro") is None, "2.5 pro cannot disable thinking"
+
+    # Gemini 생성 호출은 모델 목록 조회와 같은 API 버전(v1beta)을 써야 함 (v1에서는 별칭 404)
+    import google.genai as genai_mod
+
+    seen_versions: list[str | None] = []
+
+    class _FakeModels:
+        async def generate_content(self, **kw):
+            class _R:
+                text = '{"entailed": true, "reason": "ok"}'
+            return _R()
+
+    class _FakeClient:
+        def __init__(self, api_key=None, http_options=None):
+            seen_versions.append(getattr(http_options, "api_version", None))
+            self.aio = type("A", (), {"models": _FakeModels()})()
+
+    with patch.object(genai_mod, "Client", _FakeClient):
+        g_ok = asyncio.run(app_agent_runtime._generate_with("gemini", "gemini-flash-latest", "s", "u", 100, True, 0.0))
+    assert g_ok["ok"] and seen_versions == [ar_mod.GEMINI_API_VERSION] and ar_mod.GEMINI_API_BASE.endswith(ar_mod.GEMINI_API_VERSION)
+    assert ar_mod.GEMINI_API_VERSION == "v1beta", "v1 has no -latest aliases (404 NOT_FOUND)"
+
+    saved_prov, saved_model, saved_keys = app_agent_runtime.provider, app_agent_runtime.model, dict(app_agent_runtime.api_keys)
+    try:
+        app_agent_runtime.provider, app_agent_runtime.model, app_agent_runtime.api_keys = "gemini", "gemini-2.5-flash", {}
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "", "GOOGLE_API_KEY": ""}):
+            prov_fb = asyncio.run(app_agent_runtime._resolve_provider(True, ["llama3.1:latest"]))
+            assert prov_fb == ("ollama", "llama3.1:latest"), "Explicit cloud LLM without key must fall back to Ollama"
+            prov_none = asyncio.run(app_agent_runtime._resolve_provider(False, []))
+            assert prov_none[0] == "unavailable", "Explicit LLM with no Ollama must not silently degrade to grounded"
+            with patch.object(ar_mod, "list_ollama_models", new=AsyncMock(return_value=(False, []))):
+                ent_un = asyncio.run(
+                    app_agent_runtime.verify_entailment(app_hub.competitions["dacon:236771"], {"domain_context": {}}, "q", "")
+                )
+            assert ent_un["checked"] is False and ent_un.get("error") is True, "Unavailable explicit LLM must fail closed"
+
+        app_agent_runtime.api_keys = {"gemini": "test-key"}
+        calls: list[str] = []
+
+        async def fake_with(provider, model, *a, **kw):
+            calls.append(provider)
+            if provider == "gemini":
+                return {"ok": False, "text": "", "provider": provider, "model": model, "latency_ms": 3, "error": "quota"}
+            return {"ok": True, "text": '{"entailed": false, "reason": "x"}', "provider": provider, "model": model, "latency_ms": 4, "error": None}
+
+        with patch.object(ar_mod, "list_ollama_models", new=AsyncMock(return_value=(True, ["llama3.1:latest"]))), patch.object(
+            app_agent_runtime, "_generate_with", new=fake_with
+        ):
+            g_fb = asyncio.run(app_agent_runtime._generate("s", "u"))
+        assert calls == ["gemini", "ollama"] and g_fb["ok"] and g_fb["provider"] == "ollama"
+        assert g_fb["fallback_from"] == "gemini:gemini-2.5-flash"
+    finally:
+        app_agent_runtime.provider, app_agent_runtime.model, app_agent_runtime.api_keys = saved_prov, saved_model, saved_keys
 
     # 14. RuleGap detection -> Host approve_triage resolves RuleGap into A/B for repeat questions (and /reset restores)
     pf_gap = client.post(
@@ -734,6 +858,22 @@ def run_tests() -> None:
         assert tr_list["stats"]["gate_blocks"]["G2"] >= 1
         assert any(t["trace_id"] == tr_run1["trace_id"] and t["blocking_gate"] == "G2" for t in tr_list["traces"])
         assert any(t["trace_id"] == tr_run2["trace_id"] and len(t["decision_gates"]) == 5 for t in tr_list["traces"])
+        # Evidence provenance: every trace carries announcement version + modified date and verbatim cited clauses
+        tr2_full = next(t for t in tr_list["traces"] if t["trace_id"] == tr_run2["trace_id"])
+        av = tr2_full.get("ann_version") or {}
+        assert av.get("recorded") is True and str(av.get("version", "")).startswith("v"), av
+        assert av.get("modified_at"), "Dacon m_times must yield an announcement modified date"
+        assert all("text" in a and "section_key" in a for a in tr2_full.get("ann_hits") or [])
+        assert 'id="traceEvidenceClauses"' in html_text or "traceEvidenceClauses" in html_text
+        assert "highlightEvidence" in html_text and "ev-mark" in html_text
+        # In-service announcement revisions bump the version (and old traces get a recorded=False backfill)
+        ver_before = app_hub.announcement_version(app_hub.competitions["dacon:236771"])
+        app_hub._mark_sections_modified({"sections": {}}, [], "noop")  # empty key list is a no-op
+        probe_comp = {"post_launch_edits": [{"field": "rule", "time": "2026-01-02 00:00:00"}], "section_modified_at": {"rules": "2026-01-01 00:00:00"}}
+        app_hub._mark_sections_modified(probe_comp, ["rules"], "lint_fix")
+        pv = app_hub.announcement_version(probe_comp)
+        assert pv["version"] == "v3" and pv["revision_count"] == 1 and pv["modified_at"] > "2026-01-02", pv
+        assert ver_before["version"].startswith("v")
 
         # Cross-competition real question pool (full body + actual staff reply) & zero-leakage batch execution
         pool = client.get("/api/agent/question-pool?limit=50").json()
@@ -790,9 +930,13 @@ def run_tests() -> None:
     comp_accept_md = client.get("/api/competitions/dacon:236771/llms.md", headers={"Accept": "text/markdown"})
     assert comp_accept_md.status_code == 200 and "text/markdown" in (comp_accept_md.headers.get("content-type") or "")
 
-    # Root `/` content negotiation (?format=md or Accept: text/markdown) serves Markdown instead of HTML
+    # Root `/` content negotiation (?format=md, Accept: text/markdown, or browser-appended ?comp=<cid>/llms.md)
     root_fmt_md = client.get("/?format=md&comp=dacon:236771")
     assert root_fmt_md.status_code == 200 and "<verified_official_rules>" in root_fmt_md.text and "<!DOCTYPE html>" not in root_fmt_md.text
+    root_sfx_md = client.get("/?mode=user&tab=announce&comp=dacon%3A236771/llms.md")
+    assert root_sfx_md.status_code == 200 and "<verified_official_rules>" in root_sfx_md.text and "<!DOCTYPE html>" not in root_sfx_md.text
+    root_sfx_txt = client.get("/?mode=user&tab=announce&comp=dacon%3A236771/llms.txt")
+    assert root_sfx_txt.status_code == 200 and "<verified_official_rules>" in root_sfx_txt.text and "<!DOCTYPE html>" not in root_sfx_txt.text
     root_hdr_md = client.get("/", headers={"Accept": "text/markdown"})
     assert root_hdr_md.status_code == 200 and root_hdr_md.text.startswith("# DACON") and "<!DOCTYPE html>" not in root_hdr_md.text
 

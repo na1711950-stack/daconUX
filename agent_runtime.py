@@ -9,6 +9,7 @@ Supports:
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,11 +21,16 @@ import uuid
 
 import httpx
 
-from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement, make_evidence_id
+from qa_engine import CompetitionHub, LOCKED_POLICY, informative_tokens, lint_announcement, make_evidence_id
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 TRACE_LOG_PATH = Path(__file__).resolve().parent / "data" / "pipeline_traces.jsonl"
 MAX_TRACES_IN_MEMORY = 1000
+# Eligibility auto-answer promotion is OFF by default: on 18 real eligibility holds, llama3.1:8b promoted 4
+# and 2 were wrong (quoted the right clause, inverted the conclusion). Enable only with a validated stronger model.
+ELIGIBILITY_AUTO_ANSWER_DEFAULT = os.environ.get("ELIGIBILITY_AUTO_ANSWER", "0") == "1"
+# 운영진이 직접 지정한 LLM 공급자 (auto/grounded 제외) — 연결 실패 시 Ollama 대체, 그마저 없으면 fail-closed
+EXPLICIT_LLM_PROVIDERS = {"gemini", "openai", "anthropic", "ollama"}
 PREFERRED_OLLAMA_ORDER = [
     "llama3.1:latest",
     "llama3.2:latest",
@@ -84,6 +90,76 @@ async def list_ollama_models() -> tuple[bool, list[str]]:
         return False, []
 
 
+GEMINI_API_VERSION = "v1beta"  # 목록 조회와 생성 호출이 반드시 같은 버전을 사용
+GEMINI_API_BASE = f"https://generativelanguage.googleapis.com/{GEMINI_API_VERSION}"
+_GEMINI_EXCLUDE = (
+    "tts", "image", "live", "audio", "embedding", "aqa", "vision", "robotics", "computer-use",
+    "nano-banana", "omni", "transcribe", "customtools",
+)
+_gemini_models_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+async def list_gemini_models(api_key: str) -> list[str]:
+    """List text-generation Gemini models available to this key (cached 10 min). Model names change often,
+    so the default is resolved from the live list instead of a hard-coded id."""
+    if not api_key:
+        return []
+    cache_key = hashlib.sha256(api_key.encode()).hexdigest()[:16]
+    hit = _gemini_models_cache.get(cache_key)
+    if hit and time.time() - hit[0] < (600 if hit[1] else 60):  # 실패(빈 목록)는 60초만 캐시
+        return hit[1]
+    names: list[str] = []
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{GEMINI_API_BASE}/models", params={"pageSize": 200}, headers={"x-goog-api-key": api_key})
+            if resp.status_code == 200:
+                for m in resp.json().get("models", []):
+                    nm = str(m.get("name", "")).removeprefix("models/")
+                    if (
+                        nm.startswith("gemini")
+                        and "generateContent" in (m.get("supportedGenerationMethods") or [])
+                        and not any(x in nm for x in _GEMINI_EXCLUDE)
+                    ):
+                        names.append(nm)
+    except Exception:
+        names = []
+    _gemini_models_cache[cache_key] = (time.time(), names)
+    return names
+
+
+def _gemini_thinking_config(types_mod: Any, model: str) -> Any:
+    """Minimal-thinking config per model generation (3.5+ rejects thinking_budget; pro 2.5 can't disable)."""
+    ver = _gemini_version(model)
+    if "flash-latest" in model or "flash-lite-latest" in model or ver >= 3.0:
+        return types_mod.ThinkingConfig(thinking_level="MINIMAL" if "flash" in model else "LOW")
+    if ver >= 2.5 and "flash" in model:
+        return types_mod.ThinkingConfig(thinking_budget=0)
+    return None
+
+
+def _gemini_version(name: str) -> float:
+    m = re.match(r"gemini-(\d+(?:\.\d+)?)", name)
+    return float(m.group(1)) if m else 0.0
+
+
+def pick_gemini_model(available: list[str], requested: str | None = None) -> str:
+    """requested(운영진 선택) → GEMINI_MODEL env → gemini-flash-latest(구글 관리 별칭) → 최신 안정 flash
+    → 최신 flash-lite → 아무 모델 → 레거시 기본값."""
+    env_model = os.environ.get("GEMINI_MODEL", "").strip()
+    for cand in (requested, env_model):
+        if cand and (not available or cand in available):
+            return cand
+    if "gemini-flash-latest" in available:
+        return "gemini-flash-latest"
+    stable = [n for n in available if "preview" not in n and "exp" not in n] or available
+    flash = sorted([n for n in stable if re.fullmatch(r"gemini-\d+(?:\.\d+)?-flash(?:-\d+)?", n)], key=_gemini_version, reverse=True)
+    lite = sorted([n for n in stable if "flash-lite" in n], key=_gemini_version, reverse=True)
+    for group in (flash, lite, sorted(stable, key=_gemini_version, reverse=True)):
+        if group:
+            return group[0]
+    return env_model or "gemini-2.5-flash"
+
+
 class AgentRuntime:
     """Stateful session configuration + async LLM orchestration with deterministic guardrails."""
 
@@ -91,6 +167,7 @@ class AgentRuntime:
         self.provider: str = "auto"  # auto | ollama | gemini | openai | anthropic | grounded
         self.model: str = ""
         self.api_keys: dict[str, str] = {}
+        self.allow_ollama_fallback: bool = True  # 클라우드 LLM 실패 시 로컬 Ollama 대체 (평가 시 False로 순수 측정)
         self._trace_lock = threading.Lock()
         self.traces: list[dict[str, Any]] = self._load_traces_from_disk()
         self.policy: dict[str, Any] = {
@@ -197,17 +274,34 @@ class AgentRuntime:
             "decision_gates": analysis.get("decision_gates") or [],
             "policy_provenance": analysis.get("policy_provenance") or {},
             "domain_context": analysis.get("domain_context") or {},
+            # Announcement version/modified date at answer time (evidence provenance for reviewers)
+            "ann_version": {**CompetitionHub.announcement_version(comp), "recorded": True},
             "ann_hits": [
                 {
                     "section": a.get("section", ""),
+                    "section_key": a.get("section_key", ""),
+                    "section_modified_at": str(
+                        (comp.get("section_modified_at") or {}).get(a.get("section_key", "")) or ""
+                    ),
                     "score": a.get("score", 0.0),
                     "lexical_score": a.get("lexical_score", a.get("score", 0.0)),
                     "rank_score": a.get("rank_score", a.get("score", 0.0)),
                     "semantic_score": a.get("semantic_score"),
                     "excerpt": str(a.get("text") or "")[:180],
+                    # Full cited passage (verbatim announcement text) for the evidence-clause view
+                    "text": str(a.get("text") or "")[:1500],
                 }
                 for a in (analysis.get("ann_hits") or [])[:3]
             ],
+            "eligibility_clause": (
+                {
+                    "text": str(analysis["eligibility_clause"].get("text") or "")[:1500],
+                    "changed_notice": bool(analysis["eligibility_clause"].get("changed_notice")),
+                    "truncated": bool(analysis["eligibility_clause"].get("truncated")),
+                }
+                if isinstance(analysis.get("eligibility_clause"), dict)
+                else None
+            ),
             "intra_hits": [
                 {
                     "title": h.get("title", ""),
@@ -282,6 +376,9 @@ class AgentRuntime:
                     if not staff_time:
                         staff_time = str(chosen_rep.get("time") or "").strip()[:40]
                     t["actual_staff_reply_count"] = len(staff_reps)
+            if not isinstance(t.get("ann_version"), dict) and hub is not None and tcid in hub.competitions:
+                # 구버전 기록: 답변 시점 버전이 없으므로 현재 공고 기준임을 명시(recorded=False)
+                t["ann_version"] = {**CompetitionHub.announcement_version(hub.competitions[tcid]), "recorded": False}
             t["actual_staff_reply"] = staff_reply
             t["staff_reply_author"] = staff_author
             t["staff_reply_time"] = staff_time
@@ -381,6 +478,7 @@ class AgentRuntime:
             "active_model": active_model,
             "ollama_available": ollama_ok,
             "ollama_models": ollama_models,
+            "gemini_models": await list_gemini_models(self._effective_key("gemini")),
             "policy": dict(self.policy),
             "policy_provenance": dict(LOCKED_POLICY["provenance"]),
             "keys": {
@@ -501,6 +599,11 @@ class AgentRuntime:
         )
         return pol
 
+    async def _gemini_model(self) -> str:
+        # self.model은 auto 모드에서 Ollama 모델명일 수 있으므로 gemini-* 일 때만 운영진 선택으로 간주
+        req = self.model if (self.model or "").startswith("gemini") else None
+        return pick_gemini_model(await list_gemini_models(self._effective_key("gemini")), req)
+
     async def _resolve_provider(
         self,
         ollama_ok: bool | None = None,
@@ -513,7 +616,7 @@ class AgentRuntime:
             return "grounded", "deterministic-rag"
 
         if self.provider == "gemini" and self._effective_key("gemini"):
-            return "gemini", self.model or "gemini-2.5-flash"
+            return "gemini", await self._gemini_model()
         if self.provider == "openai" and self._effective_key("openai"):
             return "openai", self.model or "gpt-4o-mini"
         if self.provider == "anthropic" and self._effective_key("anthropic"):
@@ -522,9 +625,16 @@ class AgentRuntime:
             chosen = self.model if self.model in ollama_models else _pick_default_ollama_model(ollama_models)
             return "ollama", chosen or ollama_models[0]
 
+        if self.provider in EXPLICIT_LLM_PROVIDERS:
+            # 운영진이 LLM을 직접 지정했는데 쓸 수 없으면(키 없음/연결 불가) 로컬 Ollama로 대체,
+            # Ollama도 없으면 조용히 grounded로 내려가지 않고 "unavailable" → G5 fail-closed.
+            if self.provider != "ollama" and ollama_ok and ollama_models:
+                return "ollama", _pick_default_ollama_model(ollama_models) or ollama_models[0]
+            return "unavailable", f"{self.provider}-unreachable"
+
         # Auto selection
         if self._effective_key("gemini"):
-            return "gemini", self.model or "gemini-2.5-flash"
+            return "gemini", await self._gemini_model()
         if self._effective_key("openai"):
             return "openai", self.model or "gpt-4o-mini"
         if self._effective_key("anthropic"):
@@ -542,7 +652,38 @@ class AgentRuntime:
         json_mode: bool = False,
         temperature: float = 0.2,
     ) -> dict[str, Any]:
-        provider, model = await self._resolve_provider()
+        ollama_ok, ollama_models = await list_ollama_models()
+        provider, model = await self._resolve_provider(ollama_ok, ollama_models)
+        if provider == "unavailable":
+            return {
+                "ok": False,
+                "text": "",
+                "provider": provider,
+                "model": model,
+                "latency_ms": 0,
+                "error": f"지정한 LLM({self.provider}) 연결 불가 · 대체 Ollama 없음",
+            }
+        gen = await self._generate_with(provider, model, system_prompt, user_prompt, max_tokens, json_mode, temperature)
+        if gen["ok"] or provider in ("ollama", "grounded") or not (ollama_ok and ollama_models) or not self.allow_ollama_fallback:
+            return gen
+        # 클라우드 LLM 호출 실패(네트워크·쿼터·키 오류 등) → 로컬 Ollama로 1회 대체 호출
+        fb_model = _pick_default_ollama_model(ollama_models) or ollama_models[0]
+        fb = await self._generate_with("ollama", fb_model, system_prompt, user_prompt, max_tokens, json_mode, temperature)
+        fb["fallback_from"] = f"{provider}:{model}"
+        fb["fallback_error"] = str(gen.get("error") or "")[:200]
+        fb["latency_ms"] = int(fb.get("latency_ms") or 0) + int(gen.get("latency_ms") or 0)
+        return fb
+
+    async def _generate_with(
+        self,
+        provider: str,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int = 420,
+        json_mode: bool = False,
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
         if provider == "grounded":
             return {
@@ -579,17 +720,50 @@ class AgentRuntime:
                 from google import genai
                 from google.genai import types
 
-                client = genai.Client(api_key=self._effective_key("gemini"))
-                resp = await client.aio.models.generate_content(
-                    model=model,
-                    contents=f"{system_prompt}\n\n{user_prompt}",
-                    config=types.GenerateContentConfig(
-                        temperature=temperature,
-                        max_output_tokens=max_tokens,
-                        **({"response_mime_type": "application/json"} if json_mode else {}),
-                    ),
+                # 모델 목록(list_gemini_models)과 같은 API 버전을 써야 별칭(gemini-flash-latest 등)이 404 나지 않음
+                client = genai.Client(
+                    api_key=self._effective_key("gemini"),
+                    http_options=types.HttpOptions(api_version=GEMINI_API_VERSION),
                 )
+                # Gemini 2.5+ 는 기본 thinking 토큰이 max_output_tokens를 같이 소모 → 짧은 한도에서 빈 응답.
+                # thinking을 최소화하고(3.x+: thinking_level, 2.5: thinking_budget=0), 출력 한도에 여유를 둔다.
+                base_cfg: dict[str, Any] = {
+                    "temperature": temperature,
+                    "max_output_tokens": max(max_tokens, 1024),
+                    **({"response_mime_type": "application/json"} if json_mode else {}),
+                }
+                # thinking 설정 후보를 순서대로 시도: 세대별 권장값 → budget 0 → 설정 없음
+                think_opts: list[Any] = []
+                for build in (
+                    lambda: _gemini_thinking_config(types, model),
+                    lambda: types.ThinkingConfig(thinking_budget=0),
+                ):
+                    try:
+                        cfg_obj = build()  # 구버전 SDK는 필드 미지원 → 해당 후보만 건너뜀
+                    except Exception:
+                        cfg_obj = None
+                    if cfg_obj is not None and cfg_obj not in think_opts:
+                        think_opts.append(cfg_obj)
+                think_opts.append(None)
+                resp = None
+                for i, think in enumerate(think_opts):
+                    try:
+                        resp = await client.aio.models.generate_content(
+                            model=model,
+                            contents=f"{system_prompt}\n\n{user_prompt}",
+                            config=types.GenerateContentConfig(**base_cfg, **({"thinking_config": think} if think else {})),
+                        )
+                        break
+                    except Exception as exc:
+                        # thinking 설정 거부일 때만 다음 후보로, 그 외 오류(쿼터·키 등)는 즉시 실패
+                        if i == len(think_opts) - 1 or "think" not in str(exc).lower():
+                            raise
                 txt = str(resp.text or "").strip()
+                if not txt:
+                    cands = getattr(resp, "candidates", None) or []
+                    fin = getattr(cands[0], "finish_reason", None) if cands else None
+                    block = getattr(getattr(resp, "prompt_feedback", None), "block_reason", None)
+                    raise RuntimeError(f"Gemini 빈 응답 (model={model}, finish_reason={fin}, block_reason={block})")
             elif provider == "openai":
                 from openai import AsyncOpenAI
 
@@ -714,6 +888,7 @@ class AgentRuntime:
                 "model": gen["model"],
                 "latency_ms": total_ms,
                 "attempts": attempt,
+                "fallback_from": gen.get("fallback_from"),
             }
         return {
             "checked": False,
@@ -724,6 +899,88 @@ class AgentRuntime:
             "model": gen.get("model"),
             "latency_ms": total_ms,
             "attempts": 2,
+            "fallback_from": gen.get("fallback_from"),
+        }
+
+    async def verify_eligibility(
+        self,
+        comp: dict[str, Any],
+        clause: str,
+        title: str,
+        body: str,
+    ) -> dict[str, Any]:
+        """Quote-then-verify eligibility gate (G5 variant for 참가자격 questions).
+
+        The LLM only classifies (eligible/ineligible/unclear) and copies the deciding clause phrase verbatim.
+        Code then requires (a) the quote to exist in the announcement clause and (b) the quote to share an
+        informative token with the question's own status words. Anything else → entailed=False (held).
+        """
+        provider, _ = await self._resolve_provider()
+        if provider == "grounded":
+            return {"checked": False, "entailed": False, "reason": "grounded-only mode (참가 자격은 운영진 확인)"}
+        sys_prompt = (
+            "당신은 대회 참가 자격 판정기입니다. [참가자격 조항]만 보고 질문자의 신분이 참가 가능한지 판정하세요.\n"
+            "규칙:\n"
+            "1. 질문자의 신분·상황을 가리키는 단어가 조항에 그대로 등장해 가능/불가가 바로 정해지면 eligible 또는 ineligible.\n"
+            "2. 조항에 없는 신분을 해석·추론해야 하거나 조건이 여러 개라 확신이 없으면 반드시 unclear.\n"
+            "3. quote에는 판정 근거가 된 조항 구절을 글자 그대로(10~60자) 복사하세요. 바꾸거나 요약하지 마세요.\n"
+            '4. JSON 하나만 출력: {"verdict": "eligible|ineligible|unclear", "quote": "조항 원문 구절", "reason": "한국어 1문장(60자 이내)"}'
+        )
+        user_prompt = (
+            f"대회명: {comp.get('title', '')}\n[참가자격 조항]\n{clause[:1500]}\n\n"
+            f"=== 참가자 질문 ===\n제목: {title}\n본문: {body[:400] if body.strip() else '(없음)'}"
+        )
+        norm = lambda s: re.sub(r"\s+", "", s or "")  # noqa: E731
+        clause_n = norm(clause)
+        # Status words only: generic eligibility vocabulary must not satisfy the overlap check
+        elig_generic = {"참여", "참가", "가능", "불가", "신청", "대상", "자격", "조건", "요건", "규정", "여부", "본대", "대회", "해당", "경우"}
+        q_toks = informative_tokens(f"{title} {body}") - elig_generic
+        total_ms, last_err = 0, ""
+        gen: dict[str, Any] = {"provider": provider, "model": ""}
+        for attempt in (1, 2):
+            gen = await self._generate(sys_prompt, user_prompt, max_tokens=240, json_mode=True, temperature=0.0)
+            total_ms += int(gen.get("latency_ms") or 0)
+            if not gen["ok"]:
+                last_err = f"LLM 호출 실패: {gen.get('error') or 'empty'}"
+                continue
+            data = _extract_json_dict(gen["text"])
+            verdict = str(data.get("verdict") or "").strip().lower()
+            if verdict not in ("eligible", "ineligible", "unclear"):
+                last_err = "응답 JSON 해석 실패"
+                continue
+            quote = str(data.get("quote") or "").strip().strip('"')
+            reason = str(data.get("reason") or "").strip()
+            quote_ok = len(norm(quote)) >= 6 and norm(quote) in clause_n
+            status_ok = bool((informative_tokens(quote) - elig_generic) & q_toks)
+            ok = verdict != "unclear" and quote_ok and status_ok
+            why = (
+                reason if ok
+                else ("조항만으로 판단 불가(unclear)" if verdict == "unclear"
+                      else "인용 구절이 공고 조항에 없음" if not quote_ok
+                      else "인용 구절이 질문자 신분과 직접 맞닿지 않음") + (f" — {reason}" if reason else "")
+            )
+            return {
+                "checked": True,
+                "entailed": ok,
+                "verdict": verdict,
+                "quote": quote[:120],
+                "reason": why[:160],
+                "provider": gen["provider"],
+                "model": gen["model"],
+                "latency_ms": total_ms,
+                "attempts": attempt,
+                "fallback_from": gen.get("fallback_from"),
+            }
+        return {
+            "checked": False,
+            "entailed": False,
+            "error": True,
+            "reason": f"{last_err[:120]} (2회 시도)",
+            "provider": gen.get("provider"),
+            "model": gen.get("model"),
+            "latency_ms": total_ms,
+            "attempts": 2,
+            "fallback_from": gen.get("fallback_from"),
         }
 
     async def run_participant_agent(
@@ -823,6 +1080,63 @@ class AgentRuntime:
             if "G5" in gate_by_id:
                 gate_by_id["G5"]["status"] = "skipped"
                 gate_by_id["G5"]["reason"] = "선행 게이트(G4 strict) 차단으로 LLM 함의 검증 생략"
+        # Eligibility fast-path: promote a held eligibility candidate ONLY on a real LLM entailment pass.
+        # grounded/offline, LLM errors, strict mode, or a disabled gate keep it held (fail-closed).
+        elig_ent: dict[str, Any] | None = None
+        elig_clause_txt = str((analysis.get("eligibility_clause") or {}).get("text") or "")
+        if (
+            not can_auto
+            and bool(eff.get("eligibility_auto_answer", ELIGIBILITY_AUTO_ANSWER_DEFAULT))
+            and analysis.get("eligibility_candidate")
+            and elig_clause_txt
+            and allow_llm
+            and bool(eff.get("auto_answer_enabled", True))
+            and bool(eff.get("entailment_gate_enabled", True))
+            and eff.get("confidence_mode") != "strict"
+        ):
+            elig_ent = await self.verify_eligibility(comp, elig_clause_txt, title, body)
+            if elig_ent.get("checked") and elig_ent.get("entailed"):
+                can_auto = True
+                analysis["ai_answer_eligible"] = True
+                analysis["deflectable"] = True
+                analysis["blocking_gate"] = None
+                analysis["route"] = "A_B_공고기반_기답변"
+                analysis["route_label"] = "A/B · 참가 자격 조항 직접 확인 (LLM 함의 통과)"
+                analysis["storage_policy"] = {
+                    "target": "none",
+                    "label": "저장 기준: 이미 공고 참가자격 조항에 존재",
+                    "reason": "공고에 명시된 참가 자격 조항으로 바로 답할 수 있는 질문입니다.",
+                }
+                for gid in ("G3", "G4"):
+                    if gid in gate_by_id and gate_by_id[gid]["status"] != "pass":
+                        gate_by_id[gid]["status"] = "pass"
+                        gate_by_id[gid]["reason"] = "참가 자격 조항 직접 매칭 (어휘 임계값 대신 공고 조항 근거 + G5 판정)"
+                        gate_by_id[gid]["counter_evidence"] = ""
+                        gate_by_id[gid]["evidence_id"] = make_evidence_id(gid, cid, title.strip(), "pass", gate_by_id[gid]["reason"])
+                g5_status, g5_reason = "pass", f"참가 자격 조항 LLM 함의 통과 ({elig_ent.get('model')}): {elig_ent['reason']}"
+            else:
+                is_err = bool(elig_ent.get("error"))
+                g5_status = "fail" if (elig_ent.get("checked") or is_err) else "skipped"
+                g5_reason = (
+                    f"참가 자격 조항 LLM 함의 {'검증 오류' if is_err else '부결'} ({elig_ent.get('model')}): {elig_ent['reason']} → 운영진 확인"
+                    if g5_status == "fail"
+                    else f"LLM 미연결({elig_ent.get('reason', 'offline')}) — 참가 자격 후보는 운영진 확인"
+                )
+            if "G5" in gate_by_id:
+                gate_by_id["G5"]["status"] = g5_status
+                gate_by_id["G5"]["reason"] = g5_reason
+                gate_by_id["G5"]["evidence_id"] = make_evidence_id("G5", cid, title.strip(), g5_status, g5_reason)
+            route = analysis["route"]
+            sp = analysis["storage_policy"]
+            steps.append(
+                {
+                    "tool": "eligibility_gate",
+                    "title": f"참가 자격 조항 LLM 판정 {'통과 → 자동답변' if can_auto else '보류 유지'}",
+                    "status": "ok" if can_auto else "escalate",
+                    "detail": f"{elig_ent.get('reason', '')} ({int(elig_ent.get('latency_ms') or 0)}ms)",
+                }
+            )
+
         steps.append(
             {
                 "tool": "safety_router",
@@ -834,7 +1148,19 @@ class AgentRuntime:
 
         # Stage-1b Decoupled Binary LLM Entailment Gate (only vets A/B candidates; never mutates 5-way sub-routing)
         entailment_meta: dict[str, Any] = {"outcome": "not_run", "provider": None, "model": None, "latency_ms": 0, "attempts": 0}
-        if can_auto and allow_llm and bool(eff.get("entailment_gate_enabled", True)):
+        if elig_ent is not None:
+            entailment_meta = {
+                "outcome": (
+                    ("pass" if elig_ent.get("entailed") else "fail") if elig_ent.get("checked")
+                    else ("error" if elig_ent.get("error") else "not_run")
+                ),
+                "provider": elig_ent.get("provider"),
+                "model": elig_ent.get("model"),
+                "latency_ms": int(elig_ent.get("latency_ms") or 0),
+                "attempts": int(elig_ent.get("attempts") or 0),
+                "fallback_from": elig_ent.get("fallback_from"),
+            }
+        elif can_auto and allow_llm and bool(eff.get("entailment_gate_enabled", True)):
             ent = await self.verify_entailment(comp, analysis, title, body)
             entailment_meta = {
                 "outcome": (
@@ -845,6 +1171,7 @@ class AgentRuntime:
                 "model": ent.get("model"),
                 "latency_ms": int(ent.get("latency_ms") or 0),
                 "attempts": int(ent.get("attempts") or 0),
+                "fallback_from": ent.get("fallback_from"),
             }
             # Fail-closed: LLM이 부결했거나, LLM이 구성돼 있는데 검증 자체가 실패(타임아웃·파싱 오류)하면 자동답변 차단.
             if (ent.get("checked") and not ent["entailed"]) or ent.get("error"):
@@ -1080,6 +1407,10 @@ class AgentRuntime:
                     ),
                 }
             )
+
+        # Eligibility auto-answers always carry the verbatim announcement clause for participant self-check
+        if can_auto and elig_ent is not None and elig_clause_txt and elig_clause_txt[:40] not in answer_text:
+            answer_text = f"{answer_text}\n\n[공고 참가자격 원문]\n{elig_clause_txt}"
 
         latency_ms = round((time.perf_counter() - t0) * 1000)
         trace_rec = self.record_trace(

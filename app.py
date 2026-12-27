@@ -26,11 +26,18 @@ agent_runtime = AgentRuntime()
 async def index(request: Request) -> FileResponse | PlainTextResponse:
     fmt = (request.query_params.get("format") or "").lower()
     accept = (request.headers.get("accept") or "").lower()
-    wants_md = fmt in ("md", "markdown", "llms") or (
+    raw_comp = (request.query_params.get("comp") or "").strip()
+    comp_suffix_md = False
+    cid = raw_comp
+    for sfx in ("/llms.md", "/llms.txt"):
+        if raw_comp.lower().endswith(sfx):
+            cid = raw_comp[: -len(sfx)].strip()
+            comp_suffix_md = True
+            break
+    wants_md = comp_suffix_md or fmt in ("md", "markdown", "llms") or (
         "text/markdown" in accept and "text/html" not in accept
     )
     if wants_md:
-        cid = (request.query_params.get("comp") or "").strip()
         template = request.query_params.get("template") or "rules_pack"
         if cid:
             md = hub.build_competition_llms_md(cid, template=template)

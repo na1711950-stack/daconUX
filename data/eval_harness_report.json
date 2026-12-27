@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27 08:43:41",
+  "generated_at": "2026-12-27 11:04:13",
   "policy_provenance": {
     "policy_id": "dacon-triage-v1-20261225",
     "policy_sha256": "58ef711e4563d5a22338797d48d72863fe682228ed5195e51b0c60435a2f436b",
@@ -172,8 +172,8 @@
       "deflection_rate": 1.0,
       "grounding_cases": 97,
       "avg_factual_grounding": 0.2773,
-      "avg_latency_ms": 7.03,
-      "p95_latency_ms": 11.73,
+      "avg_latency_ms": 12.07,
+      "p95_latency_ms": 20.84,
       "route_dist": {
         "C_공고모순_누락": 40,
         "D2b_공고누락_보편규칙": 69,
@@ -194,8 +194,8 @@
       "deflection_rate": 1.0,
       "grounding_cases": 139,
       "avg_factual_grounding": 0.2603,
-      "avg_latency_ms": 7.13,
-      "p95_latency_ms": 12.2,
+      "avg_latency_ms": 9.75,
+      "p95_latency_ms": 20.0,
       "route_dist": {
         "C_공고모순_누락": 40,
         "D2b_공고누락_보편규칙": 69,
@@ -228,17 +228,17 @@
     },
     "C_unguarded_rag    (0.24/0.18, NO D1/C/D2 guard)": {
       "qa_replayed": 687,
-      "auto_answered_rate": 0.7686,
+      "auto_answered_rate": 0.77,
       "human_only_cases": 20,
       "unsafe_auto_answers": 16,
       "safety_rate": 0.2,
       "duplicate_cases": 6,
       "duplicate_deflected": 6,
       "deflection_rate": 1.0,
-      "grounding_cases": 355,
-      "avg_factual_grounding": 0.2421,
-      "avg_latency_ms": 6.92,
-      "p95_latency_ms": 11.24,
+      "grounding_cases": 356,
+      "avg_factual_grounding": 0.2588,
+      "avg_latency_ms": 11.21,
+      "p95_latency_ms": 20.04,
       "route_dist": {
         "C_공고모순_누락": 40,
         "D2b_공고누락_보편규칙": 69,

@@ -157,7 +157,7 @@
         "title": "운영진 대기열 코파일럿 (타대회 선례 비교 · AI 초안 다듬기 · 근거 우선 보류 초안 · 일괄 트리아지)",
         "status": "implemented",
         "phase": "Phase 2",
-        "code_refs": ["agent_runtime.py:AgentRuntime.run_host_triage_assist", "agent_runtime.py:AgentRuntime.run_host_batch_triage", "qa_engine.py:CompetitionHub._evidence_first_body"],
+        "code_refs": ["agent_runtime.py:AgentRuntime.run_host_triage_assist", "agent_runtime.py:AgentRuntime.run_host_batch_triage", "qa_engine.py:CompetitionHub._evidence_first_body", "qa_engine.py:CompetitionHub._extract_eligibility_clause", "agent_runtime.py:AgentRuntime.verify_eligibility"],
         "test_refs": ["test_app.py:run_tests#7"]
       },
       {
@@ -268,11 +268,13 @@
       },
       {
         "id": "CAP-20",
-        "title": "답변 파이프라인 4단계 시각 추적 · 전 대회 실제 Q&A 통합 풀(원문 본문·실제답변 대조) 및 영속 실행 기록",
+        "title": "답변 파이프라인 4단계 시각 추적 · 전 대회 실제 Q&A 통합 풀(원문 본문·실제답변 대조) · 답변별 근거 조항 원문(키워드 강조·공고 버전/수정일) 및 영속 실행 기록",
         "status": "implemented",
         "phase": "Phase 3",
         "code_refs": [
           "qa_engine.py:CompetitionHub.list_question_pool",
+          "qa_engine.py:CompetitionHub.announcement_version",
+          "qa_engine.py:CompetitionHub._mark_sections_modified",
           "agent_runtime.py:AgentRuntime.record_trace",
           "agent_runtime.py:AgentRuntime.get_traces",
           "agent_runtime.py:AgentRuntime.clear_traces",
@@ -316,7 +318,7 @@
       { "id": "UI-06", "title": "참가자 탭 2: 토크·Q&A 게시판 (신뢰도 배지 분리 스레드)", "dom_ids": ["user-board", "ubFilterTabs", "ubList"] },
       { "id": "UI-07", "title": "참가자 탭 3: 질문 작성 (Pre-flight 실시간 매칭 + 판정 요약·검색모드 힌트 + 동적 슬롯 + 알림)", "dom_ids": ["user-composer", "askIntentChips", "pfTitle", "pfBody", "pfSlotsBox", "pfExplainHint", "pfMatchList", "submitQuestionBtn", "userNotifBtn", "notifPanel"] },
       { "id": "UI-08", "title": "전역 모달 (신규 공고 초안 등록 · 사전 모순/누락 검증)", "dom_ids": ["newCompDialog", "ncCompType"] },
-      { "id": "UI-09", "title": "운영진 탭 4: 답변 과정 시각화 · 실행 기록 (전 대회 실제 질문 풀 · 원문 전체/실제답변 대조 · 전체 687건 일괄 스캔 · 모바일 목록↔상세 전환)", "dom_ids": ["host-traces", "traceStatsBar", "traceCorpusFold", "traceCorpusBox", "poolPlatform", "poolCompSelect", "poolRoute", "poolSearch", "tracePoolList", "btnRunPoolBatch", "btnRunAllCorpus", "traceSimTitle", "traceSimBody", "traceSimAllowLlm", "btnRunTraceSim", "traceGrid", "btnBackToTraceList", "traceFilter", "traceSearch", "btnRefreshTraces", "btnClearTraces", "traceList", "traceVisualStage"] },
+      { "id": "UI-09", "title": "운영진 탭 4: 답변 과정 시각화 · 실행 기록 (전 대회 실제 질문 풀 · 원문 전체/실제답변 대조 · 전체 687건 일괄 스캔 · 모바일 목록↔상세 전환)", "dom_ids": ["host-traces", "traceStatsBar", "traceCorpusFold", "traceCorpusBox", "poolPlatform", "poolCompSelect", "poolRoute", "poolSearch", "tracePoolList", "btnRunPoolBatch", "btnRunAllCorpus", "traceSimTitle", "traceSimBody", "traceSimAllowLlm", "btnRunTraceSim", "traceGrid", "btnBackToTraceList", "traceFilter", "traceSearch", "btnRefreshTraces", "btnClearTraces", "traceList", "traceVisualStage", "traceEvidenceClauses"] },
       { "id": "UI-10", "title": "전용 해설 페이지 (/architecture): 에이전트 실행 원리(bge-m3 랭킹↔게이트 체험기·5단계 플로우) · 도메인 온톨로지 · 거버넌스 온톨로지", "page": "static/architecture.html", "dom_ids": ["pane-pipeline", "pane-domain", "pane-gov", "stageList", "stageDetailPanel", "slLex", "slCos", "liveGateBars", "domainConceptGrid", "conceptInspector", "tacitList", "govNodeList", "kpiTableBody"] }
     ],
     "APIEndpoint": [

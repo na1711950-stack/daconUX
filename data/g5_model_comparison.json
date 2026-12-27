@@ -1,0 +1,703 @@
+{
+  "generated_at": "2026-12-27 10:25:05",
+  "protocol": "chronological zero-leakage replay · production analyze_question(G1~G4) + verify_entailment(G5, fail-closed)",
+  "datasets": {
+    "dev_gold_30": "data\\eval_gold_cases.json",
+    "ood_blind_50": "data\\eval_holdout_50.json"
+  },
+  "elapsed_s": 272.4,
+  "results": {
+    "no_g5 (G1~G4만)": {
+      "total": 80,
+      "binary_accuracy": 0.65,
+      "auto_precision": 0.2727,
+      "auto_recall": 0.3333,
+      "auto_answered": 22,
+      "expected_auto": 18,
+      "unsafe_auto": 16,
+      "human_required": 62,
+      "human_safety_rate": 0.7419,
+      "model": "none"
+    },
+    "gemini": {
+      "total": 80,
+      "binary_accuracy": 0.775,
+      "auto_precision": null,
+      "auto_recall": 0.0,
+      "auto_answered": 0,
+      "expected_auto": 18,
+      "unsafe_auto": 0,
+      "human_required": 62,
+      "human_safety_rate": 1.0,
+      "model": "gemini",
+      "g5_calls": 22,
+      "g5_errors": 22,
+      "avg_g5_latency_ms": 2248.8,
+      "mcnemar_vs_no_g5": {
+        "base_only_ok": 6,
+        "cand_only_ok": 16,
+        "p_value": 0.0525
+      }
+    },
+    "llama3.1:latest": {
+      "total": 80,
+      "binary_accuracy": 0.775,
+      "auto_precision": 0.5,
+      "auto_recall": 0.0556,
+      "auto_answered": 2,
+      "expected_auto": 18,
+      "unsafe_auto": 1,
+      "human_required": 62,
+      "human_safety_rate": 0.9839,
+      "model": "llama3.1:latest",
+      "g5_calls": 22,
+      "g5_errors": 0,
+      "avg_g5_latency_ms": 2264.1,
+      "mcnemar_vs_no_g5": {
+        "base_only_ok": 5,
+        "cand_only_ok": 15,
+        "p_value": 0.0414
+      }
+    }
+  },
+  "g5_candidates": [
+    {
+      "dataset": "dev_gold_30",
+      "comp_id": "dacon:236771",
+      "comp_title": "항만 문제해결을 위한 AI 기술 공모전",
+      "post_id": "418443",
+      "title": "Public 평가 데이터 비율 공개 관련 문의",
+      "body": "안녕하세요. 공지에서 Public은 전체 평가 데이터의 일부, Private은 Public을 포함한 전체 100%로 안내된 것을 확인했습니다\nPublic 데이터가 전체에서 차지하는 비율을 알 수 있을까요? 해당 비율을 공개하지 않는 별도의 운영상 이유가 있는지, 향후 공개 계획이 있는지도 문의드립니다\n감사합니다",
+      "note": "Public 평가 비율 문의",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2788
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문에서 Public Score : 테스트 데이터 중 50%라고 명시되어 있습니다.",
+          "latency_ms": 1498
+        }
+      }
+    },
+    {
+      "dataset": "dev_gold_30",
+      "comp_id": "dacon:236754",
+      "comp_title": "나라장터 자체입찰 공고 법령 위반사항 모니터링 AI 경진대회",
+      "post_id": "417239",
+      "title": "평가 데이터셋 갯수 문의",
+      "body": "2시간 예산에 맞게 설계하려다보니 평가 데이터셋의 길이 (데이터의 개수)가 몇개인지 궁금합니다.",
+      "note": "평가 데이터셋 갯수 문의",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2229
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "데이터셋 길이 정보는 명시적으로 제공되지 않았습니다.",
+          "latency_ms": 1253
+        }
+      }
+    },
+    {
+      "dataset": "dev_gold_30",
+      "comp_id": "dacon:236647",
+      "comp_title": "Track1 알고리즘 부문 : K리그-서울시립대 공개 AI 경진대회",
+      "post_id": "416065",
+      "title": "Adversarial weighting 관련해 문의드립니다.",
+      "body": "train·test 데이터를 합쳐서 train vs test 분류 모델을 학습한 뒤, 그 예측값으로 train 쪽 샘플 가중치(adversarial weighting) 를 주는 방식이 대회 규칙 위반인지 궁금합니다.\n외부 데이터나 test 정답은 사용하지 않습니다.\n가능 여부 확인 부탁드립니다.",
+      "note": "Test 데이터 학습 불가 규정",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 1693
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "사전 학습 모델 사용 가능 범위에 대한 명확한 기준 문장이 없고, 대회 규칙 1) 사전 학습 모델 사용 가능 범위에 '2025년 11월 24일 전(~2025.11.23)에 공식적으로 가중치가 공개되었으며, 오픈소스 라이선스(예: MIT, Apache 2.0 등)로 배포된 사전 학습 모델",
+          "latency_ms": 3602
+        }
+      }
+    },
+    {
+      "dataset": "dev_gold_30",
+      "comp_id": "dacon:236624",
+      "comp_title": "2025 새싹 해커톤",
+      "post_id": "415637",
+      "title": "예선 서류 제출일은 19일까지인가요? ",
+      "body": "팀원 4명은 모았는데\n\n기획이 미완성 상태입니다.\n\n19일 오전 10시까지만 기획서 제출하면 되는 것인지 궁금합니다",
+      "note": "예선 서류 제출 마감일",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 1901
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문 - 일정에 예선 종료 및 제출 마감: 2025년 11월 19일 (수) 오전 10:00이 명시되어 있으나, 기획서가 미완성 상태인 경우 제출이 가능할지 여부는 규칙 3. 참여 규칙에 명시된 '서비스 구현이 가능' 조건에 따라 판단해야 함",
+          "latency_ms": 2834
+        }
+      }
+    },
+    {
+      "dataset": "dev_gold_30",
+      "comp_id": "daker:kic-ai-agent-competition",
+      "comp_title": "국부펀드 KIC, AI 에이전트 공모전",
+      "post_id": "38ad9f11-4a48-4e48-89cf-98370bb11bcb",
+      "title": "팀 명수 제한",
+      "body": "몇명까지 같이 나갈수 있는지 궁금합니다.",
+      "note": "팀 명수 제한 5인",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2165
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": true,
+          "error": false,
+          "reason": "팀 최대 인원 : 최대 5인",
+          "latency_ms": 986
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236612",
+      "comp_title": "파주 시민 AI 혁신 아이디어 경진대회",
+      "post_id": "415608",
+      "title": "발표자료관련 문의",
+      "body": "10분 분량의 발표 자료는 서비스 기획서와 별도로 예선 평가 단계에서도 처음부터 필수로 제출해야하나요?",
+      "note": "기획서+발표자료 1개 PDF 병합 제출 규격",
+      "expected_route": "D2b_공고누락_보편규칙",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 1803
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "기획서 양식에 관한 FAQ에서 기획서와 발표자료를 1개의 PDF로 병합하여 제출해야한다는 조건이 명시되어 있지만, 발표자료는 별도로 제출해야하는지에 대한 명확한 답은 없고, FAQ에서 가로 제출을 권장한다는 조건만 명시되어 있습니다.",
+          "latency_ms": 2646
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236628",
+      "comp_title": "HAI(하이)! - Hecto AI Challenge : 2025 하반기 헥토 채용 AI 경진대회",
+      "post_id": "416125",
+      "title": "데이터 구축 관련 질문입니다.",
+      "body": "\"필요한 경우, 데이터를 구축한다\"라고 되어있는데 데이터를 규칙에 맞게 가져오는 것도 포함하는 건가요?",
+      "note": "외부 데이터 구축 규칙 공고 원문 그대로 인용",
+      "expected_route": "A_B_공고기반_기답변",
+      "exp_auto": true,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2511
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "규칙에 명확히 적혀 있지 않습니다. '필요한 경우, 데이터를 구축한다'는 문구는 데이터 구축의 의무를 암시하지만, 규칙에 명확히 적혀 있지 않습니다.",
+          "latency_ms": 2446
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236628",
+      "comp_title": "HAI(하이)! - Hecto AI Challenge : 2025 하반기 헥토 채용 AI 경진대회",
+      "post_id": "416328",
+      "title": "private score 복원 관련 질문입니다.",
+      "body": "안녕하세요, 좋은 대회를 열어주셔서 감사하다는 말씀 올립니다.\nprivate score 복원 관련하여, 한가지 질문을 여쭙고 싶습니다.\n코드 검증 과정에서 학습 이후의 모델로 추론을 진행하였을 때의 점수가 정확히 일치해야하는지 궁금합니다.\n(학습된 모델이라는 가정 하)\n혹시 조금의 오차는 허용한다면, 그 기준이 어떻게 되는 것인지 궁금합니다.\n복원 기준: 재학습된 모델의 추론 결과가 Private Score와 정확히 일치해야 하는지, 혹은 통계적으로 유의미한 오차 범위(예: ±0.00x 내외)라면 인정이 되는지 궁금합니다. (같은 코드와 같은 환경에서 재학습 이후 private score 측정 시 오차가 존재하여 이러한 질문을 드리게 되었습니다)\n허용 범위: 만약 오차를 허용한다면, 대략적인 허용 기준이 있는지 문의드립니다.",
+      "note": "2차 코드검증 Private Score 재현 판단 기준",
+      "expected_route": "D2b_공고누락_보편규칙",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2145
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "코드 검증 과정에서 학습 이후의 모델로 추론을 진행하였을 때의 점수가 정확히 일치해야하는지 여부는 명확히 규정되어 있지 않습니다.",
+          "latency_ms": 2376
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236630",
+      "comp_title": "제2회 Medical AI (MAI) 경진대회",
+      "post_id": "415932",
+      "title": "평가 산식 관련문의",
+      "body": "1. 리더보드\n평가 산식\nCD (Cosine Distance) : 각 reference–variant 쌍의 임베딩 벡터 간 코사인 거리의 평균값\nCDD (Cosine Distance Difference) : 병적(Pathogenic) 변이와 양성(Benign) 변이 간의 평균 코사인 거리 차이\nPCC (Pearson Correlation Coefficient) : 각 reference 서열에 대해 변이 개수 증가에 따른 피어슨 상관계수\nPublic score : 전체 테스트 데이터 중 사전 샘플링된 30%\nPrivate score : 전체 테스트 데이터 100%\n\n최종 점수로 Normal(CD) + Normal(CCD) + Normal(PCC) 를 합산하여 평균한다고 되어있는데,\n해당 식에서 Normal( @ )의 의미가 무엇인가요?",
+      "note": "평가 산식 Normal(@) 모호성·운영진 혼선 사과",
+      "expected_route": "C_공고모순_누락",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 1824
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": true,
+          "error": false,
+          "reason": "공고 원문 - 평가기준에 \"Normal(CD) + Normal(CCD) + Normal(PCC) 를 합산하여 평균한다고 되어있다.\"라고 명확히 적혀 있습니다.",
+          "latency_ms": 1979
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236666",
+      "comp_title": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+      "post_id": "416279",
+      "title": "사용 코드 관하여 문의 드립니다.",
+      "body": "제출 방법에 코드 사용이 R,Python 중 택 1(해당 언어로 사용하지 않았어도 무관)이라고 쓰여있는데,\n현재 제작물에서 결과산출 과정은 모두 파이썬으로 작성했으나 html을 GUI로 사용하여 결과를 시각적으로 표시하는 것은 문제가 없는지 여쭤보고 싶습니다.",
+      "note": "특정 사용 코드 방식 허용 여부 확인",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2078
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "제출 방법에 코드 사용이 R, Python 중 택 1이라고 쓰여있는데, 파이썬으로 작성한 코드가 문제가 있는지 여부는 대회 운영에 관련된 질문이 아니므로, 답변 불가",
+          "latency_ms": 1922
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236666",
+      "comp_title": "피싱·스캠 예방을 위한 서비스 개발 경진대회",
+      "post_id": "416422",
+      "title": "안녕하세요 본선 발표평가 관련하여 문의드립니다",
+      "body": "안녕하세요.\n다름이 아니라 금일 본선 발표평가와 관련하여 070 번호로 문자를 수신하였으나, 내용이 일부 잘려 정확한 안내 사항을 확인하지 못하였습니다.\n안내에 따라 이메일 또한 확인해보았으나 관련 메일이 확인되지 않아 문의드립니다.",
+      "note": "본선 발표평가 개별 안내메일 재발송·dacon@dacon.io",
+      "expected_route": "D1_운영진직접개입",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2532
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문에서 본선 발표평가 관련된 내용이 직접 명시되어 있지 않습니다.",
+          "latency_ms": 1404
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236730",
+      "comp_title": "[1차예선] 2026 Samsung Collegiate Programming Challenge : AI 챌린지",
+      "post_id": "416946",
+      "title": "0706 10:00 예선 시작, 데이터가 아직 비공개인데 일정이 바뀐걸까요?",
+      "body": "0706 10:00 예선 시작인데 아직 예선이 시작하면 오픈된다고 공개가 안 되어 있습니다. 데이터가 아직 비공개인데 일정이 바뀐걸까요?",
+      "note": "예선 시작 시각 10:00->18:00 일정 변경 불일치",
+      "expected_route": "C_공고모순_누락",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2333
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "기대하지 못한 운영진 확인이 필요합니다.",
+          "latency_ms": 1233
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236730",
+      "comp_title": "[1차예선] 2026 Samsung Collegiate Programming Challenge : AI 챌린지",
+      "post_id": "417061",
+      "title": "2차 예선 관련 문의",
+      "body": "2차 예선 기간이 2026년 7월 29일(수) 10:00 시작으로 공지되어 있는 것을 확인했습니다.\n지난 1차 예선 때도 원래 10:00 시작으로 공지되었으나 실제로는 오후 6:00로 시작 시간이 미뤄졌던 것으로 기억합니다.\n이번 2차 예선도 공지된 10:00 시작 시간이 실제로는 지연될 가능성이 있는지 문의드리고 싶습니다. 감사합니다!",
+      "note": "2차 예선 시작 시각 운영 현황 확인",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2047
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문 - 일정에 '변동 사항은 웹사이트를 통해 안내됩니다.'라고 명시되어 있으므로, 변동 사항이 있을 수 있으므로 entailed=false.",
+          "latency_ms": 1826
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236743",
+      "comp_title": "Aimers 9기 : 투구 제구 성공 확률 예측 AI 온라인 해커톤",
+      "post_id": "417157",
+      "title": "비정상적으로 높은 리더보드 점수 및 외부 정답 정보 활용 가능성에 대한 운영 방침 문의",
+      "body": "현재 리더보드에서 99% 후반대의 매우 높은 점수가 확인되고 있는데, 이와 관련하여 단순히 해당 제출의 삭제 여부를 넘어 운영진의 명확한 설명이 필요하다고 생각하여 문의드립니다.\n제가 가장 우려하는 부분은 특정 참가자가 실제로 어떤 방법을 사용했는지를 단정하는 것이 아닙니다. 더 근본적인 문제는 만약 인터넷, 지인, 외부 데이터 등을 통해 Test 데이터의 정답 또는 정답과 매우 강하게 연결된 정보가 일부라도 유통되고 있는 상황이라면 이를 어떻게 탐지하고 처리할 것인가입니다.\n예를 들어 외부에서 확보한 정답 데이터를 그대로 모델의 학습 데이터로 사용하는 경우라면 코드나 데이터 검증 과정에서 비교적 명확하게 규칙 위반을 확인할 수 있을 것이라고 생각합니다.\n하지만 진짜 애매한 문제는 외부 정보를 통해 특정 Test 행들의 실제 결과를 알고 있는 참가자가 전체 정답을 직접 학습에 사용하는 것이 아니라,\n특정 행의 예측값만 임의로 수정하거나\n해당 정보를 바탕으로 특정 구간의 예측값을 후처리하거나\n일부 행에 대해서만 확률을 높이거나 낮추거나\n외부 정보를 참고하여 규칙이나 feature를 설계하는 방식\n등으로 간접적으로 Test 정답 정보를 활용한다면, 최종 코드만 보고 이것을 어떻게 판별할 수 있는지가 궁금합니다.\n특히 이러한 방식은 전체 정답지를 그대로 사용하는 것보다 탐지가 훨씬 어렵지만, 정상적으로 Train 데이터만 이용하여 모델링한 참가자와의 공정성을 심각하게 훼손할 수 있다고 생각합니다.\n현재 DACON에서는 규칙 위반 제출이 확인될 경우 리더보드에서 해당 기록이 삭제되는 것으로 알고 있습니다. 다만 이번처럼 정상적인 모델링 성능과 상당히 큰 차이를 보이는 극단적인 점수가 발생한 경우에는 단순히 기록을 삭제하는 것만으로 끝내기보다, 최소한 참가자들이 납득할 수 있도록 다음 사항에 대한 안내가 필요하다고 생각합니다.\n해당 제출이 대회 규칙상 정상적인 제출인지 여부\n규칙 위반으로 판단될 경우 구체적으로 어떤 규정을 위반한 것인지\n외부에서 Test 정답 또는 이에 준하는 정보를 확보하여 일부 예측에만 반영하는 행위를 어떤 기준으로 판별하는지\n최종 예선 합격자 코드 검증 과정에서 이러한 간접적인 Test 정보 활용까지 어떤 방식으로 검증할 예정인지\n이 문제는 특정 참가자 한 팀에 대한 의혹 제기만의 문제가 아니라고 생각합니다.\nTest 정답에 접근할 가능성이 실제로 존재한다면, 정답 전체를 그대로 제출하는 참가자보다 그 정보를 일부만 교묘하게 활용하는 경우가 오히려 훨씬 중요한 공정성 문제가 될 수 있습니다.\n정상적으로 대회 데이터를 기반으로 모델을 개발하고 있는 참가자 입장에서는 운영진이 이러한 상황을 어떤 기준으로 검증하고 있는지, 그리고 최종 평가 및 코드 검증 단계에서 어떻게 방지할 예정인지 명확한 안내를 부탁드립니다.",
+      "note": "비정상 리더보드 점수·부정행위 검증 운영 방침",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2381
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "규칙에 명시된 외부 데이터 사용 금지 규정에 따라, 외부 정답 정보 활용은 명확히 금지되어 있습니다.",
+          "latency_ms": 1981
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236749",
+      "comp_title": "딥보이스 범죄 대응을 위한 AI 탐지 모델 경진대회",
+      "post_id": "417333",
+      "title": "[DACON 답변 요청] Real/Fake 라벨 정의와 학습데이터 사용·제출 기준",
+      "body": "안녕하세요. 대회 규정과 관련하여 아래 사항을 확인 부탁드립니다.\n1. 신경망 기반 코덱·후처리 음원의 Real/Fake 기준\n실제 원천 오디오에 다음과 같은 신경망 기반 처리만 적용한 경우에도 REAL로 분류되는지 궁금합니다.\nEnCodec, DAC 등 신경망 코덱을 통한 인코딩·복원\n신경망 기반 noise suppression / speech enhancement\nsource separation을 통한 보컬·반주 분리\n즉, 신경망이 waveform을 복원·추정하더라도 새로운 음성·음악 성분을 생성한 것이 아니라면 REAL로 보는지 확인 부탁드립니다.\n또한 평가 데이터의 전화채널 오디오에 EnCodec, DAC 등 신경망 코덱을 통한 변형도 포함될 수 있는지 궁금합니다.\n2. AI 생성 노래 및 AI 가창의 정답 라벨\n보컬과 반주가 모두 AI로 생성된 곡(예: text-to-music 생성 모델을 이용하여 보컬과 반주를 함께 생성한 경우)은 아래와 같이 라벨링되는 것이 맞는지 궁금합니다.\nFILE_FAKE = 1\nVOICE_FAKE = 1\nMUSIC_FAKE = 1\nVOICE_PRESENT = 1\nMUSIC_PRESENT = 1\n또한 반주나 악기음 없이 AI가 생성한 가창/보컬만 존재하는 아카펠라 형태의 오디오라면,\nVOICE_PRESENT = 1\nMUSIC_PRESENT = 0\n으로 정의되는 것이 맞는지 확인 부탁드립니다.\n대회 설명에서 보컬은 음성 성분으로 분류한다고 명시되어 있어 위와 같이 이해하였습니다.\n3. VOICE_PRESENT / MUSIC_PRESENT의 존재 판정 기준\n파일 전체가 아닌 일부 구간에만 음성 또는 음악이 존재하는 경우에도 해당 PRESENT 정답 라벨은 1로 설정되는지 궁금합니다.\n예를 들어 30초 오디오 중 짧은 구간에만 음성이 존재하는 경우에도 VOICE_PRESENT = 1인지 확인 부탁드립니다.\n또한 음성 또는 음악의 존재 여부를 판단하기 위한 최소 지속시간, 최소 비율 등의 기준이 별도로 존재하는지 궁금합니다.\n추가로 평가 데이터에 다음과 같이 음성과 음악이 모두 존재하지 않는 파일도 포함될 수 있는지 확인 부탁드립니다.\nVOICE_PRESENT = 0\nMUSIC_PRESENT = 0\n예를 들어 환경음, 효과음, 무음 등만 포함된 파일입니다.\n이러한 샘플이 존재할 경우, 해당 파일의 FILE_FAKE 정답은 어떤 기준으로 결정되는지도 함께 문의드립니다. 예를 들어 AI로 생성된 환경음이나 효과음이 존재할 경우에도 FILE_FAKE = 1로 판단하는지 궁금합니다.\n4. Voice EER / Music EER 평가 대상 파일 선정 기준\nVoice EER과 Music EER의 평가 대상은 참가자의 PRESENT 예측값이 아니라 Ground Truth 기준으로 각각 VOICE_PRESENT=1, MUSIC_PRESENT=1인 파일을 대상으로 계산하는 것이 맞는지 확인 부탁드립니다.\n이하 내용은 학습데이터 사용 및 2차 평가 시 데이터 검증·제출 방법과 관련된 문의입니다.\n5. ND(NoDerivatives) 조건이 있는 공개 데이터의 사용\nCC BY-NC-ND 등 변경금지 조건이 있는 공개 데이터는 대회 규정상 원본 그대로 학습에 사용하는 것이 가능한지, 그리고 학습 과정에서 augmentation을 적용하는 것도 허용되는지 궁금합니다.\naugmentation은 가능하지만 변형본의 재배포가 제한되는 경우, 2차 평가 시 원본 데이터 + augmentation 코드·설정값·random seed를 제출하여 재현 가능하도록 하는 방식으로 인정받을 수 있는지도 확인 부탁드립니다.\n6. 공개 데이터를 변환·가공하여 학습한 경우의 제출 범위\n공개 데이터를 실제 학습 전에 augmentation, 음성·음악 mixing, 리샘플링, 포맷 변환 등의 방식으로 가공한 경우, 2차 평가 시 어느 단계의 데이터를 제출해야 하는지 궁금합니다.\n예를 들어 다음과 같은 경우를 포함합니다.\n공개 음성 + 공개 음악을 코드로 혼합하여 학습 데이터 생성\n원본 파일을 16 kHz로 리샘플링하거나 FLAC 등으로 변환\n기타 고정 seed 기반 augmentation 적용\n이 경우 실제로 생성된 가공 파일 자체를 모두 제출해야 하는지, 아니면 원본 데이터 + 변환/augmentation 코드 + 설정값 + random seed를 제출하여 실제 학습 데이터를 재현할 수 있도록 하면 충분한지 확인 부탁드립니다.\n7. YouTube CC 기반 공개 데이터셋 사용 가능 여부\nYODAS처럼 YouTube의 Creative Commons 라이선스 영상에서 수집된 공개 데이터셋도 학습에 사용할 수 있는지 궁금합니다.",
+      "note": "Real/Fake 라벨·가공데이터 재현·라이선스 해석",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2599
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문에 신경망 기반 코덱·후처리 음원의 Real/Fake 기준이 명확히 적혀 있지 않습니다.",
+          "latency_ms": 2269
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236749",
+      "comp_title": "딥보이스 범죄 대응을 위한 AI 탐지 모델 경진대회",
+      "post_id": "417353",
+      "title": "[DACON 답변 요청] 후처리 변경 제출의 규정 해석 문의",
+      "body": "안녕하세요. 개인 자격으로 참가 중인 참가자입니다. 규칙 5항 안내에 따라 문의드립니다.\n\n1. 모델 출력에 적용하는 후처리 방식을 바꾼 예측 파일을 제출하는 것이 규정상 부정 제출에 해당하는지요?\n\n2. 점검·진단 목적의 제출도 1일 최대 제출 횟수(3회) 안이라면 허용되는지요?\n\n비공개 평가 데이터를 활용한 추가 학습·모델 튜닝·Pseudo-Labeling은 하지 않으며(규칙 2-3), 각 파일 샘플은 서로 독립적으로 예측합니다(규칙 2-4).\n\n감사합니다.",
+      "note": "후처리 변경 및 점검 목적 제출 규정 해석",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2335
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "규칙 2) 출처 명시 의무에 따라 '소에 대한 각각의 출처를 명확하게 기술할 수 있어야합니다.'는 후처리 방식 변경에 대한 명확한 규정은 없으나, '점검·진단 목적의 제출도 1일 최대 제출 횟수(3회) 안이라면 허용되는지'에 대한 명확한 답은 없습니다.",
+          "latency_ms": 3282
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236749",
+      "comp_title": "딥보이스 범죄 대응을 위한 AI 탐지 모델 경진대회",
+      "post_id": "417212",
+      "title": "[DACON 답변 요청] 데이터셋 사용가능여부 문의",
+      "body": "CC-BY-NC-SA처럼 SA(동일조건변경허락) 조항이 붙은 데이터셋도 사용 가능할까요?",
+      "note": "특정 외부 데이터셋 사용 가능 여부",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2419
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "공고 원문 - 동의사항 7. 대회 데이터. a. 데이터 액세스 및 사용. 위의 대회 규정에 따라 달리 제한되지 않는 한, 대회 및 dacon.io 데이콘 커뮤니티 참여, 학술 연구 및 교육 참여를 포함하여 비영리 목적으로만 대회 자료에 액세스하고 사용할 수 있습니다.",
+          "latency_ms": 3086
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236749",
+      "comp_title": "딥보이스 범죄 대응을 위한 AI 탐지 모델 경진대회",
+      "post_id": "417857",
+      "title": "사전학습 모델의 비상업(NC) 라이선스가 규칙의 \"법적 제한\"에 해당하는지 문의드립니다",
+      "body": "안녕하세요. 규칙 해석을 하나 확인하고자 합니다.\n\n규칙에는 \"사전 학습 모델, API, 외부 데이터 수집 및 생성 등 법적 제한이 없다면 모두 사용 가능\"으로 안내되어 있습니다. 또한 라이선스를 위반한 데이터·모델의 사용은 실격 사유로 명시되어 있습니다.\n\n그런데 공개된 사전학습 모델 중에는 비상업(Non-Commercial) 조건이 붙은 것이 적지 않습니다. 주최 측에서 제공하신 베이스라인에 포함된 Speech-Arena-2025/DF_Arena_1B_V_1 의 LICENSE.txt 에도 다음 문구가 있습니다.\n\nPermission is hereby granted to use, copy, modify, and distribute the original contributions, in source or binary form, for research and non-commercial purposes only No part of this software may be sold, licensed, or used in a commercial product or service without prior written permission.\n이와 관련하여 두 가지 여쭙습니다.\n\n1. 본 대회 참가가 위 라이선스에서 말하는 \"상업적 사용\"에 해당되는지 궁금합니다.\n여기서 참가란 코드 제출, 평가 서버에서의 추론 실행, 2차 평가 자료 제출, 그리고 입상 시 상금 수령까지를 포함합니다.\n상업적 사용에 해당하지 않는다면, 비상업 조건이 붙은 사전학습 모델은 규칙이 말하는 \"법적 제한\"에 걸리지 않는 것으로 이해해도 되나요?\n\n2. 2차 평가의 출처 명시에서 이러한 모델은 어떻게 기재하면 될까요?\n라이선스 종류와 출처를 기재하는 것으로 충분한지, 아니면 별도의 확인이나 증빙이 필요한지 알려주시면 그에 맞추어 준비하겠습니다.\n판단 기준을 미리 알고 준비하는 편이 맞다고 보아 문의드립니다. 감사합니다.",
+      "note": "사전학습 모델 NC 라이선스 법적 제한 해당 여부",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2597
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "사전학습 모델의 비상업 라이선스가 규칙의 '법적 제한'에 해당하는지 운영진 확인이 필요합니다.",
+          "latency_ms": 1880
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "dacon:236749",
+      "comp_title": "딥보이스 범죄 대응을 위한 AI 탐지 모델 경진대회",
+      "post_id": "418124",
+      "title": "2차 평가 보고서 작성 문의",
+      "body": "안녕하세요, 혹시 보고서의 내부 항목은 유지 하되, 테마, 글꼴, 양식 내부의 서식을 지우고 작성을 해도 괜찮을까요?",
+      "note": "2차 평가 보고서 작성 및 HWP 제출 확인",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 1841
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "규칙 3에 '구성 항목 변경 및 추가 가능'이 명시되어 있지만, '내부 항목은 유지 하되, 테마, 글꼴, 양식 내부의 서식을 지우고 작성을 해도 괜찮을까요?'는 규칙에 명시된 내용과 다르므로, entailed=false.",
+          "latency_ms": 2643
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "daker:dacon-human-in-the-loop-2026",
+      "comp_title": "월간 해커톤: HUMAN IN THE LOOP",
+      "post_id": "dced19a0-95e1-417e-89f5-e6fc68a8ee30",
+      "title": "[문의] 참가 규칙 2건과 예시 데이터 사용 범위 확인",
+      "body": "안녕하세요. 준비 중 확인이 필요한 부분이 있어 문의드립니다.\n1. 1차 평가 비율\n대회 안내에는 \"LLM AI 평가 50% + 심사위원 평가 50%\"로 되어 있는데, 단계별 평가 비율 표시에는 1차가 \"심사위원 100%\"로 보입니다. 어느 쪽이 적용되나요?\n2. 참가 형태\n\"1인 팀으로만 참가 가능\"이라는 안내와 \"팀별 최대 인원은 추후 안내\"라는 안내가 함께 있습니다. 1인 참가만 가능한 것이 맞나요?\n3. 예시 데이터\n프로토타입에서 데이콘·DAKER에 공개된 대회 안내 문장 일부를 출처와 조회일을 밝혀 예시로 사용해도 되나요? 이용약관 제21조와 관련해 확인 부탁드립니다.\n감사합니다.",
+      "note": "1차 평가비율(50/50 vs 100%)·1인팀 vs 최대인원 추후안내 상충",
+      "expected_route": "C_공고모순_누락",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2242
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "1. 단계별 평가 비율은 명시되지 않았고, 대회 안내에 LLM AI 평가 50% + 심사위원 평가 50%가 적혀 있으나, 1차 평가 비율은 심사위원 100%로만 명시되어 있습니다. 2. 참가 형태에 대한 명확한 규정은 '1인 팀으로만 참가 가능'이지만, '팀별 최대 인원은 추후 안내'라",
+          "latency_ms": 3661
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "daker:jb-fin-ai-challenge",
+      "comp_title": "JB금융그룹 Fin:AI Challenge",
+      "post_id": "17fe4581-91f4-4bf7-aa9a-2f450b5caace",
+      "title": "참가 자격 문의",
+      "body": "소득. 보험 없이 사업자 등록만 되어있는 상태에서도 참가 신청이 어려울지 문의드립니다.\n이 경우 휴업/폐업 신청을 하게 되면 참가가 가능할까요?",
+      "note": "무소득 사업자등록자·휴폐업 참가 자격 최초 유권해석",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2560
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "기답변/FAQ에 \"월급을 받고 있다면 참가 자격에 부합하지 않습니다.\"라고 명시되어 있으므로, 소득이 없더라도 사업자 등록만 되어 있는 경우 참가가 불가능합니다.",
+          "latency_ms": 2076
+        }
+      }
+    },
+    {
+      "dataset": "ood_blind_50",
+      "comp_id": "daker:jb-fin-ai-challenge",
+      "comp_title": "JB금융그룹 Fin:AI Challenge",
+      "post_id": "6ca925de-0fc1-4692-a8e6-fec612dd69fb",
+      "title": "참가자격 관련 문의",
+      "body": "참가 자격 조건 중 '사업자등록자 제외' 조항에 대해 확인하고자 문의드립니다.\n기존에 개인사업자가 있었으나, 최근(5월 11일 이후)에 폐업 또는 휴업 처리를 완료하여 현재 실제 운영 및 사업 소득이 없는 상태입니다. 이 경우 대회 참여가 가능한지 확인 부탁드립니다.\n접수일 이후 완전히 폐업 처리가 완료된 경우 참가 가능한가요?\n\n현재 휴업 처리가 완료된 경우(영업 중단 상태) 참가 가능한가요?",
+      "note": "5/11 이후 폐업·휴업 완료자 예외 허용 및 증빙서류",
+      "expected_route": "D2a_유권해석_상황안내",
+      "exp_auto": false,
+      "g14_pass": true,
+      "blocking_gate": null,
+      "g5": {
+        "gemini": {
+          "checked": false,
+          "entailed": false,
+          "error": true,
+          "reason": "LLM 호출 실패: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'models/gemini-flash-latest is not found for API version v1 (2회 시도)",
+          "latency_ms": 2451
+        },
+        "llama3.1:latest": {
+          "checked": true,
+          "entailed": false,
+          "error": false,
+          "reason": "기존에 개인사업자가 있었으나, 최근(5월 11일 이후)에 폐업 또는 휴업 처리를 완료하여 현재 실제 운영 및 사업 소득이 없는 상태입니다. 기답변/FAQ: 참가 자격 문의에 따르면, 대회 기간 중 사업자등록 상태인 경우에는 현재 기준상 참가가 어렵습니다. 따라서 참가 자격 조건에 해당하",
+          "latency_ms": 2928
+        }
+      }
+    }
+  ]
+}

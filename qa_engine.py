@@ -180,6 +180,24 @@ CONTRADICTION_C_PAT = re.compile(
 # Draft-only (not a gate): min rank_score for a same-comp past staff answer to lead a held-question draft.
 # Tuned on held traces vs. real staff replies (analyze_holds.py); does not affect auto-answer eligibility.
 DRAFT_PAST_ANSWER_MIN_RANK = 0.30
+# Eligibility fast-path: plain "can I participate as X?" questions answered by an explicit 참가자격 clause
+ELIGIBILITY_QUERY_PAT = re.compile(
+    r"참[가여]\s*(?:자격|대상|요건|조건|규정)|참[가여](?:가|이)?\s*(?:가능|불가)|참[가여]할\s*수|지원\s*자격|자격\s*(?:요건|조건)|신청\s*가능"
+)
+ELIG_HEADER_PAT = re.compile(r"^\[\s*(?:참[가여]\s*(?:자격|대상)|지원\s*자격)\s*\]")
+ELIG_EXCLUDE_LINE_PAT = re.compile(r"참[가여]\s*대상에서\s*제외|참[가여]\s*불가|재학생\s*범위")
+ELIG_CLAUSE_MAX_CHARS = 1500
+# Dacon m_times field → announcement section key
+DACON_MTIME_SECTION = {
+    "description": "description",
+    "rule": "rules",
+    "evaluation_rule": "evaluationCriteria",
+    "schedule": "schedule",
+    "prize_text": "prizeDescription",
+    "data_explain": "dataDescription",
+    "agreement": "agreement",
+}
+ELIG_CHANGED_PAT = re.compile(r"참[가여]\s*자격.{0,12}(?:추가\s*안내|변경|정정|수정)")
 PAST_ANSWER_NON_STANDALONE_PAT = re.compile(r"^(?:네|예|아니요)[,.\s]|메일로\s*(?:답변\s*)?회신|회신드렸|위\s*답변|앞서\s*말씀|해당\s*건은\s*확인")
 # High-risk personal/exception topics that must NEVER be auto-answered by announcement similarity alone
 HIGH_RISK_HUMAN_PAT = re.compile(r"외국인|미성년자|졸업\s*유예|대리\s*수상|저작권|재발송|메일\s*수신")
@@ -1507,6 +1525,15 @@ class CompetitionHub:
 
     def _load_all(self) -> None:
         daker = json.loads((DATA_DIR / "daker_hackathons.json").read_text(encoding="utf-8"))
+        # Announcement last-modified time (updatedAt) only exists in the full Daker export — optional
+        daker_updated: dict[str, str] = {}
+        try:
+            full = json.loads((DATA_DIR / "daker_hackathons_full.json").read_text(encoding="utf-8"))
+            for fh in full if isinstance(full, list) else []:
+                if isinstance(fh, dict) and fh.get("slug") and fh.get("updatedAt"):
+                    daker_updated[str(fh["slug"])] = str(fh["updatedAt"])
+        except (OSError, ValueError):
+            pass
         dacon_comps_list = json.loads((DATA_DIR / "dacon_competitions.json").read_text(encoding="utf-8"))
         dacon_comps = {c["cpt_id"]: c for c in dacon_comps_list}
         dacon_boards = [
@@ -1558,6 +1585,12 @@ class CompetitionHub:
                 nt = normalize_ts(m_ts)
                 if p_start and p_end and nt and p_start < nt <= p_end:
                     post_launch_edits.append({"field": m_key.replace("_m_time", ""), "time": nt})
+            # Per-section last-modified timestamps (Dacon m_times) for evidence/version display
+            section_modified_at = {
+                DACON_MTIME_SECTION.get(m_key.replace("_m_time", ""), m_key.replace("_m_time", "")): normalize_ts(m_ts)
+                for m_key, m_ts in (comp.get("m_times") or {}).items()
+                if normalize_ts(m_ts)
+            }
 
             cid = f"dacon:{cid_int}"
             b = board_by_cid.get(cid_int)
@@ -1613,6 +1646,8 @@ class CompetitionHub:
                 "status": "closed",
                 "meta": meta,
                 "post_launch_edits": post_launch_edits,
+                "section_modified_at": section_modified_at,
+                "ann_updated_at": max(section_modified_at.values()) if section_modified_at else "",
                 "sections": sections,
                 "rule_updates": [],
                 "live_faqs": self._seed_faqs(posts),
@@ -1712,6 +1747,8 @@ class CompetitionHub:
                 "status": h.get("status") or "closed",
                 "meta": meta,
                 "post_launch_edits": [],
+                "section_modified_at": {},
+                "ann_updated_at": normalize_ts(daker_updated.get(h["slug"])),
                 "sections": sections,
                 "rule_updates": [],
                 "live_faqs": self._seed_faqs(posts),
@@ -2579,6 +2616,37 @@ class CompetitionHub:
                 else:
                     required_slots.append({"key": "account_or_detail", "label": "접수 확인용 닉네임 / 상세 내용"})
 
+            # Eligibility fast-path CANDIDATE (offline routing/gates unchanged): a plain eligibility question
+            # whose announcement has an explicit 참가자격 clause. Only AgentRuntime may promote it to auto-answer,
+            # and only after a real LLM entailment (G5) pass — offline/grounded paths always keep it held.
+            eligibility_clause: dict[str, Any] | None = None
+            if (
+                allow_ann  # host disabled announcement evidence → never pull the clause
+                and route in ("D2a_유권해석_상황안내", "D2b_공고누락_보편규칙")
+                and ELIGIBILITY_QUERY_PAT.search(txt)
+                and not HIGH_RISK_HUMAN_PAT.search(txt)
+                and not blocked_hit
+                and not matched_gap_rule
+                and not is_generic_ambiguous_title
+            ):
+                eligibility_clause = self._extract_eligibility_clause(comp)
+                if eligibility_clause and not eligibility_clause["changed_notice"] and not eligibility_clause["truncated"]:
+                    if not any(a.get("section_key") == "eligibility" for a in ann_hits):
+                        ann_hits.insert(
+                            0,
+                            {
+                                "section": "참가자격",
+                                "section_key": "eligibility",
+                                "text": eligibility_clause["text"],
+                                "score": top_ann,
+                                "lexical_score": top_ann,
+                                "rank_score": 1.0,
+                            },
+                        )
+            eligibility_candidate = bool(
+                eligibility_clause and not eligibility_clause["changed_notice"] and not eligibility_clause["truncated"]
+            )
+
             draft = self._build_draft(
                 route,
                 title,
@@ -2589,6 +2657,7 @@ class CompetitionHub:
                 comp=comp,
                 cross_hits=cross_hits,
                 domain_ctx=domain_ctx,
+                eligibility_clause=eligibility_clause,
             )
             patch_suggestion = self._suggest_patch(route, title, body, comp)
             ai_eligible = (route == "A_B_공고기반_기답변") and deflectable and (not blocked_hit)
@@ -2759,6 +2828,8 @@ class CompetitionHub:
                 "required_slots": required_slots,
                 "draft_reply": draft,
                 "patch_suggestion": patch_suggestion,
+                "eligibility_candidate": eligibility_candidate,
+                "eligibility_clause": eligibility_clause,
             }
 
     @staticmethod
@@ -2786,6 +2857,93 @@ class CompetitionHub:
         if best_hits == 0:
             return lines[0][:max_chars]
         return best_line[:max_chars]
+
+    @staticmethod
+    def _extract_eligibility_clause(comp: dict[str, Any]) -> dict[str, Any] | None:
+        """Pull the explicit 참가자격 block (header + bullet lines) and standalone eligibility/exclusion lines.
+
+        changed_notice=True when the announcement says eligibility was amended via a notice, or an approved
+        rule_update touches eligibility — the updated text is then preferred and auto-answer is withheld.
+        """
+        secs = comp.get("sections") or {}
+        out: list[str] = []
+        changed = any(ELIG_CHANGED_PAT.search(str(v or "")) for v in secs.values())
+        # description/rules first (primary clause), then every other section so exclusions anywhere are kept
+        keys = [k for k in ("description", "rules") if k in secs] + [k for k in secs if k not in ("description", "rules")]
+        for key in keys:
+            lines = [ln.strip() for ln in str(secs.get(key) or "").splitlines()]
+            i = 0
+            while i < len(lines):
+                ln = lines[i]
+                m_hdr = ELIG_HEADER_PAT.match(ln)
+                if m_hdr:
+                    # Same-line content after the header is part of the clause (e.g. "[참가자격] 대학생만 참가 가능")
+                    rest = ln[m_hdr.end():].strip()
+                    if rest:
+                        out.append(rest)
+                    # Keep the whole block up to the next [header] — later lines often carry exclusions
+                    j = i + 1
+                    while j < len(lines) and not lines[j].startswith("["):
+                        if lines[j]:
+                            out.append(lines[j])
+                        j += 1
+                    i = j
+                    continue
+                if ELIG_EXCLUDE_LINE_PAT.search(ln) and ln not in out:
+                    out.append(ln)
+                i += 1
+        updates = [
+            str(u.get("text") or "").strip()
+            for u in (comp.get("rule_updates") or [])
+            if ELIGIBILITY_QUERY_PAT.search(str(u.get("text") or "")) or "자격" in str(u.get("text") or "")
+        ]
+        if updates:
+            changed = True
+            out = [f"[운영진 업데이트] {u}" for u in updates[:2]] + out
+        full = "\n".join(dict.fromkeys(l for l in out if l))
+        if not full:
+            return None
+        # Never present a cut clause as complete: truncated clauses stay draft-only (no auto-answer candidate)
+        truncated = len(full) > ELIG_CLAUSE_MAX_CHARS
+        return {"text": full[:ELIG_CLAUSE_MAX_CHARS], "changed_notice": changed, "truncated": truncated}
+
+    @staticmethod
+    def _mark_sections_modified(comp: dict[str, Any], keys: list[str], source: str) -> None:
+        """Record an in-service announcement revision (lint fix / HITL patch) so traces cite the right version."""
+        keys = [k for k in dict.fromkeys(keys) if k]
+        if not keys:
+            return
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        smod = comp.setdefault("section_modified_at", {})
+        for k in keys:
+            smod[k] = now
+        comp["ann_updated_at"] = now
+        comp.setdefault("ann_revisions", []).append({"at": now, "sections": keys, "source": source})
+
+    @staticmethod
+    def announcement_version(comp: dict[str, Any]) -> dict[str, Any]:
+        """Announcement version + modified dates for evidence display.
+
+        v1 = original announcement; each post-launch platform edit (Dacon m_time inside the competition
+        period) and each in-service revision (lint fix / approved HITL patch) adds one version.
+        """
+        edits = list(comp.get("post_launch_edits") or [])
+        revisions = list(comp.get("ann_revisions") or [])
+        smod = dict(comp.get("section_modified_at") or {})
+        times = [str(v) for v in smod.values() if v]
+        times += [str(comp.get("ann_updated_at") or "")]
+        times += [str(e.get("time") or "") for e in edits] + [str(r.get("at") or "") for r in revisions]
+        times = [t for t in times if t]
+        return {
+            "version": f"v{1 + len(edits) + len(revisions)}",
+            "modified_at": max(times) if times else "",
+            "section_modified_at": smod,
+            "post_launch_edit_count": len(edits),
+            "revision_count": len(revisions),
+            "rule_update_count": len(comp.get("rule_updates") or []),
+            "last_rule_update_at": str(((comp.get("rule_updates") or [{}])[0] or {}).get("updated_at") or ""),
+            "source_url": str(comp.get("url") or ""),
+        }
 
     @staticmethod
     def _rank_of(hit: dict[str, Any]) -> float:
@@ -2843,6 +3001,7 @@ class CompetitionHub:
         comp: dict[str, Any] | None = None,
         cross_hits: list[dict[str, Any]] | None = None,
         domain_ctx: dict[str, Any] | None = None,
+        eligibility_clause: dict[str, Any] | None = None,
     ) -> str:
         short_q = (title or "문의주신 내용").strip()[:60]
         txt = f"{title}\n{body}".strip()
@@ -2891,6 +3050,23 @@ class CompetitionHub:
         # Evidence-first drafting for held (non-auto) routes: when a same-competition past staff answer
         # ranks high enough, lead with it + rank-ordered announcement excerpts instead of keyword templates.
         # Draft-only change — routing/gates (auto-answer eligibility) are untouched.
+        # Eligibility questions: quote the announcement 참가자격 clause verbatim first (held or auto)
+        if eligibility_clause and route != "A_B_공고기반_기답변":
+            past_body = self._evidence_first_body(txt, [], intra_hits)
+            changed = (
+                "\n\n※ 공고에 참가 자격 관련 추가 안내(공지사항)가 있어 최신 공지 기준으로 확인이 필요합니다."
+                if eligibility_clause.get("changed_notice")
+                else ""
+            )
+            if eligibility_clause.get("truncated"):
+                changed += "\n\n※ 조항이 길어 일부만 발췌했습니다. 전체 참가 자격은 대회 공고 원문을 확인해 주세요."
+            return (
+                f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
+                f"공고에 명시된 참가 자격은 다음과 같습니다.\n{eligibility_clause['text']}{changed}"
+                + (f"\n\n{past_body}" if past_body else "")
+                + "\n\n문의하신 경우가 위 기준에 해당하는지 확인해 안내드립니다.\n감사합니다."
+            )
+
         if route != "A_B_공고기반_기답변":
             evidence_body = self._evidence_first_body(txt, ann_hits, intra_hits)
             if evidence_body:
@@ -3037,6 +3213,7 @@ class CompetitionHub:
     def apply_lint_fix(self, cid: str, fix_payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             comp = self.competitions[cid]
+            sections_before = dict(comp.get("sections") or {})
             if fix_payload.get("custom_conflict"):
                 cc = fix_payload["custom_conflict"]
                 meta_key = cc.get("meta_key")
@@ -3094,6 +3271,10 @@ class CompetitionHub:
                             }
                 except Exception:
                     pass
+            changed_secs = [
+                k for k, v in (comp.get("sections") or {}).items() if str(v or "") != str(sections_before.get(k) or "")
+            ]
+            self._mark_sections_modified(comp, changed_secs, "lint_fix")
             self._rebuild_comp_index(cid)
             return self.get_competition(cid)  # type: ignore[return-value]
 
@@ -3275,6 +3456,7 @@ class CompetitionHub:
                 cur = str(comp["sections"].get(patch_section) or "")
                 if patch_addition not in cur:
                     comp["sections"][patch_section] = (cur + "\n" + patch_addition).strip()
+                    self._mark_sections_modified(comp, [patch_section], f"hitl_patch:{post_id}")
                 comp["rule_updates"].insert(
                     0,
                     {

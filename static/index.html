@@ -765,6 +765,8 @@
   .staff-compare-card.ai { border-left: 3px solid var(--primary); }
   .staff-compare-card.staff { border-left: 3px solid var(--ok); background: #fbfffd; }
   .staff-compare-card .pre-body { margin-top: 6px; }
+  .ev-mark { background: #fef08a; color: inherit; padding: 0 1px; border-radius: 2px; font-weight: 600; }
+  .ev-clause { white-space: pre-wrap; font-size: 12px; line-height: 1.55; max-height: 240px; overflow-y: auto; background: var(--surface); padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); overflow-wrap: anywhere; }
   .trace-staff-preview { font-size: 11px; color: var(--ink-2); background: #f0fdf4; border-left: 2px solid var(--ok); padding: 4px 7px; border-radius: 4px; text-align: left; overflow-wrap: anywhere; }
   .staff-fact-row {
     display: flex;
@@ -2307,6 +2309,9 @@ function applyAgentStatusToUI() {
   if (AGENT_STATUS.active_provider === 'grounded') {
     dot.classList.remove('live');
     lbl.textContent = '공통 AI 설정 · 근거전용';
+  } else if (AGENT_STATUS.active_provider === 'unavailable') {
+    dot.classList.remove('live');
+    lbl.textContent = `공통 AI 설정 · ${AGENT_STATUS.configured_provider} 연결 불가 (자동답변 보류)`;
   } else {
     dot.classList.add('live');
     const shortModel = (AGENT_STATUS.active_model || '').split(':')[0];
@@ -2562,7 +2567,8 @@ function getModelsForProvider(prov) {
   if (prov === 'ollama' || prov === 'auto') {
     models = (AGENT_STATUS?.ollama_models || []).slice();
   } else if (prov === 'gemini') {
-    models = ['gemini-2.5-flash', 'gemini-2.5-pro'];
+    // 키가 있으면 서버가 Gemini API에서 받은 실제 사용 가능 모델 목록을 사용 (모델명이 자주 바뀜)
+    models = (AGENT_STATUS?.gemini_models || []).length ? AGENT_STATUS.gemini_models.slice() : ['gemini-2.5-flash'];
   } else if (prov === 'openai') {
     models = ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'];
   } else if (prov === 'anthropic') {
@@ -3607,7 +3613,7 @@ async function selectTriagePost(pid, userInitiated = false) {
   const shouldRunAgent = p.bucket === 'qa'
     && p.status !== 'answered'
     && !analysis?.ai_draft_meta?.used_llm
-    && AGENT_STATUS?.active_provider !== 'grounded';
+    && !['grounded', 'unavailable'].includes(AGENT_STATUS?.active_provider);
   if (shouldRunAgent) {
     runAutoHostTriageAssist(cid, pid, version);
   }
@@ -4418,6 +4424,79 @@ function selectTrace(traceId, userInitiated = false) {
   }
 }
 
+/* Evidence-clause view: question keywords → highlighted verbatim announcement passages */
+const EV_STOPWORDS = new Set(['안녕하세요', '감사합니다', '문의', '질문', '혹시', '관련', '대회', '어떻게', '경우', '가능', '가능한가요', '되나요', '있나요', '없나요', '해도', '하면', '그리고', '그런데', '이번', '저희', '제가', '궁금합니다']);
+function evidenceTerms(...texts) {
+  const out = new Set();
+  const raw = texts.join(' ').match(/[가-힣A-Za-z0-9]{2,}/g) || [];
+  for (let w of raw) {
+    const stem = w.replace(/(으로|에서|까지|부터|인가요|입니까|나요|까요|은|는|이|가|을|를|에|의|도|로|과|와|요)$/, '');
+    if (stem.length >= 2) w = stem;
+    if (w.length < 2 || EV_STOPWORDS.has(w)) continue;
+    out.add(w);
+  }
+  return [...out].sort((a, b) => b.length - a.length).slice(0, 15);
+}
+function highlightEvidence(text, terms) {
+  const src = String(text || '');
+  if (!terms.length) return esc(src);
+  const re = new RegExp(`(${terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+  // split with a capture group → odd indices are matches; escape every segment separately (no HTML injection)
+  return src.split(re).map((seg, i) => (i % 2 ? `<mark class="ev-mark">${esc(seg)}</mark>` : esc(seg))).join('');
+}
+function renderEvidenceClauses(tr) {
+  const av = tr.ann_version || null;
+  const terms = evidenceTerms(tr.question_title || '', tr.question_body || '');
+  const clauses = (tr.ann_hits || []).map(a => ({
+    label: a.section || '공고',
+    key: a.section_key || '',
+    text: a.text || a.excerpt || '',
+    modified: a.section_modified_at || (av?.section_modified_at || {})[a.section_key] || '',
+    partial: !a.text,
+  }));
+  const ec = tr.eligibility_clause;
+  if (ec?.text && !clauses.some(c => c.key === 'eligibility')) {
+    clauses.unshift({ label: '참가자격 (추출 조항)', key: 'eligibility', text: ec.text, modified: '', partial: false, changed: ec.changed_notice, truncated: ec.truncated });
+  }
+  const verRow = av
+    ? `<div class="pills-row">
+         <span class="badge b-info">공고 ${esc(av.version || 'v1')}</span>
+         ${av.modified_at ? `<span class="badge b-muted tabular">최종 수정 ${esc(av.modified_at)}</span>` : '<span class="badge b-muted">수정일 정보 없음</span>'}
+         ${av.post_launch_edit_count ? `<span class="badge b-warn">대회 기간 중 공고 수정 ${Number(av.post_launch_edit_count)}회</span>` : ''}
+         ${av.revision_count ? `<span class="badge b-warn">서비스 내 공고 보완 ${Number(av.revision_count)}회</span>` : ''}
+         ${av.rule_update_count ? `<span class="badge b-ok">운영진 업데이트 ${Number(av.rule_update_count)}건${av.last_rule_update_at ? ' · ' + esc(av.last_rule_update_at) : ''}</span>` : ''}
+         ${av.recorded === false ? '<span class="badge b-warn" title="이 기록은 답변 시점의 공고 버전을 저장하지 않았던 구버전 기록입니다">현재 공고 기준 (기록 당시 버전 미저장)</span>' : '<span class="badge b-ok">답변 시점 버전</span>'}
+         ${/^https?:\/\//.test(av.source_url || '') ? `<a class="btn btn-sm" href="${esc(av.source_url)}" target="_blank" rel="noopener noreferrer">공고 원문 열기</a>` : ''}
+       </div>`
+    : '<div style="font-size:11.5px;color:var(--muted);">공고 버전 정보 없음</div>';
+  const cards = clauses.length
+    ? clauses.map(c => `
+        <div class="card" style="padding:8px 10px;gap:5px;background:var(--surface-2);">
+          <div class="row">
+            <strong style="font-size:12px;">[${esc(c.label)}]</strong>
+            <div class="pills-row">
+              ${c.modified ? `<span class="badge b-muted tabular">조항 수정 ${esc(c.modified)}</span>` : ''}
+              ${c.changed ? '<span class="badge b-warn">변경 공지 있음 — 최신 공지 확인 필요</span>' : ''}
+              ${c.truncated ? '<span class="badge b-warn">조항이 길어 일부만 발췌</span>' : ''}
+              ${c.partial ? '<span class="badge b-muted">구버전 기록 · 180자 발췌</span>' : ''}
+            </div>
+          </div>
+          <div class="ev-clause">${highlightEvidence(c.text, terms)}</div>
+        </div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);">이 답변에 인용된 공고 조항이 없습니다 (기답변·FAQ 근거만 사용했거나 근거 없음).</div>';
+  return `
+    <div class="pipe-arrow"><span>⇄ 답변 근거 · 공고 원문 조항</span></div>
+    <div class="pipe-stage st-info" id="traceEvidenceClauses" style="border-left-color:#ca8a04;">
+      <div class="row">
+        <strong style="font-size:13px;">답변 근거 조항 원문 (공고 버전·수정일)</strong>
+        <span class="badge b-muted">${clauses.length}개 조항${terms.length ? ' · 질문 키워드 강조' : ''}</span>
+      </div>
+      ${verRow}
+      ${terms.length ? `<div style="font-size:11px;color:var(--muted);">강조 키워드: ${esc(terms.slice(0, 8).join(', '))}</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:6px;">${cards}</div>
+    </div>`;
+}
+
 function renderTraceVisual(tr) {
   if (!tr) return;
   const isAuto = tr.can_auto_answer || tr.decision_state === 'auto_answer';
@@ -4428,6 +4507,7 @@ function renderTraceVisual(tr) {
     `<span class="badge ${isHyb ? 'b-info' : 'b-muted'}">${esc(formatRetrievalModeLabel(tr.retrieval_mode))}</span>`,
     isAuto ? '<span class="badge b-ok">최종: 자동답변 통과</span>' : `<span class="badge ${tr.decision_state === 'urgent_block' ? 'b-err' : 'b-warn'}">최종: ${esc(tr.blocking_gate || '보류')} 차단</span>`,
     `<span class="badge b-muted tabular">${tr.latency_ms}ms</span>`,
+    tr.ann_version ? `<span class="badge b-info" title="최종 수정 ${esc(tr.ann_version.modified_at || '-')}">공고 ${esc(tr.ann_version.version || 'v1')}</span>` : '',
   ].join('');
 
   // Stage 0: Hybrid Retrieval & Domain Context DB
@@ -4583,7 +4663,7 @@ function renderTraceVisual(tr) {
       <div style="font-size:12px;color:var(--ink-2);">${esc(g5?.reason || '검증 생략')}</div>
       ${g5?.counter_evidence ? `<div style="font-size:11.5px;color:var(--err);">반증: ${esc(g5.counter_evidence)}</div>` : ''}
       ${(tr.entailment && tr.entailment.outcome && tr.entailment.outcome !== 'not_run')
-        ? `<div class="pills-row"><span class="badge ${tr.entailment.outcome === 'error' ? 'b-err' : 'b-info'}">실제 LLM 호출 · ${esc(tr.entailment.provider || '')} · ${esc(tr.entailment.model || '')}</span><span class="badge b-muted tabular">${Number(tr.entailment.latency_ms) || 0}ms · ${Number(tr.entailment.attempts) || 0}회 시도</span></div>`
+        ? `<div class="pills-row"><span class="badge ${tr.entailment.outcome === 'error' ? 'b-err' : 'b-info'}">실제 LLM 호출 · ${esc(tr.entailment.provider || '')} · ${esc(tr.entailment.model || '')}</span><span class="badge b-muted tabular">${Number(tr.entailment.latency_ms) || 0}ms · ${Number(tr.entailment.attempts) || 0}회 시도</span>${tr.entailment.fallback_from ? `<span class="badge b-warn">${esc(tr.entailment.fallback_from)} 실패 → Ollama 대체</span>` : ''}</div>`
         : ''}
     </div>
 
@@ -4602,6 +4682,7 @@ function renderTraceVisual(tr) {
         <span>${esc(prov.policy_id || '')} #${esc(prov.policy_sha256_short || '')}</span>
       </div>
     </div>
+    ${renderEvidenceClauses(tr)}
     ${actualStaffHtml}
   `;
 }
