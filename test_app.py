@@ -386,6 +386,27 @@ def run_tests() -> None:
         used=["첫 답변입니다."],
     )
     assert extra and all("첫 답변" not in s for s in extra), extra
+    # Announcement excerpt quotes the top-2 matching lines in document order
+    ex2 = app_hub._best_matching_excerpt("기획서 분량 제한 디자인", "기획서는 PDF로 제출합니다\n관계 없는 문장입니다 여기\n※ 디자인 제한은 없으나 필수 항목 유지")
+    assert "PDF로 제출" in ex2 and "디자인 제한" in ex2 and ex2.index("PDF") < ex2.index("디자인"), ex2
+    # D1 drafts keep the intake template and append a labelled same-comp precedent when one ranks high enough
+    d1 = app_hub._build_draft(
+        "D1_운영진직접개입", "제출 오류 문의", [],
+        [{"answer": "제출 오류 건은 dacon@dacon.io 메일로 로그 파일을 전달해 주시면 확인 후 조치하겠습니다.", "rank_score": 0.6, "score": 0.6}],
+        None, body="제출 시 오류가 납니다",
+    )
+    assert "제출 이력과 채점 대기열" in d1 and "유사 문의 선례" in d1 and "dacon@dacon.io" in d1, d1
+    # ...and that staff-only block is stripped on approval (never posted to the public thread)
+    from qa_engine import D1_REF_BLOCK_PAT
+
+    d1_public = D1_REF_BLOCK_PAT.sub("", d1).strip()
+    assert "유사 문의 선례" not in d1_public and "로그 파일" not in d1_public, d1_public
+    assert "제출 이력과 채점 대기열" in d1_public and d1_public.endswith("감사합니다."), d1_public
+    # Staff text added after the block survives; a precedent containing its own "감사합니다." is removed whole
+    edited = d1.replace("\n\n감사합니다.", "") + "\n\n추가로 확인해 드리겠습니다."
+    edited = edited.replace("로그 파일을", "로그 파일을\n\n감사합니다.\n남은 선례 문장")
+    e_pub = D1_REF_BLOCK_PAT.sub("", edited).strip()
+    assert "추가로 확인해 드리겠습니다." in e_pub and "남은 선례 문장" not in e_pub and "유사 문의 선례" not in e_pub, e_pub
     no_ann = app_hub.analyze_question(
         "daker:jb-fin-ai-challenge", "참가 자격 질문", "졸업생도 참가 가능한가요?",
         allowed_sources={"announcement": False, "live_faq": True},

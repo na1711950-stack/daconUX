@@ -185,6 +185,17 @@ DRAFT_EXTRA_PAST_ANSWERS = 2
 DRAFT_EXTRA_MIN_HITS = 2
 DRAFT_EXTRA_MAX_SENTENCES = 3
 DRAFT_EXTRA_MAX_CHARS = 360
+# D1 (staff action) drafts: append same-comp past answer / announcement evidence after the intake template
+DRAFT_D1_WITH_EVIDENCE = True
+D1_REF_LABEL = "[참고 · 유사 문의 선례 — 이번 건과 다르면 삭제 · 승인 시 자동 제외]"
+D1_REF_END = "[/참고]"
+# Explicit end marker: staff text after the block survives; a precedent containing "감사합니다." is removed whole.
+# Without the end marker (staff deleted it) fall back to the old boundary (closing line / end of text).
+D1_REF_BLOCK_PAT = re.compile(
+    r"\n*\[참고\s*·\s*유사\s*문의\s*선례[^\]\n]*\]\n(?:.*?\[/참고\]|.*?(?=\n\n감사합니다\.|\Z))", re.S
+)
+# Announcement excerpt: number of top question-matching lines quoted per passage
+DRAFT_EXCERPT_LINES = 2
 # Eligibility fast-path: plain "can I participate as X?" questions answered by an explicit 참가자격 clause
 ELIGIBILITY_QUERY_PAT = re.compile(
     r"참[가여]\s*(?:자격|대상|요건|조건|규정)|참[가여](?:가|이)?\s*(?:가능|불가)|참[가여]할\s*수|지원\s*자격|자격\s*(?:요건|조건)|신청\s*가능"
@@ -2872,7 +2883,11 @@ class CompetitionHub:
         best_hits, _, best_line = scored[0]
         if best_hits == 0:
             return lines[0][:max_chars]
-        return best_line[:max_chars]
+        # The answer line often sits next to the best keyword line → quote the top-N matching lines in document order
+        picked = [s for s in scored[:DRAFT_EXCERPT_LINES] if s[0] > 0]
+        if len(picked) <= 1:
+            return best_line[:max_chars]
+        return " … ".join(ln[:max_chars] for _, _, ln in sorted(picked, key=lambda s: -s[1]))
 
     @staticmethod
     def _clause_relevant(question: str, clause_text: str) -> bool:
@@ -3101,7 +3116,13 @@ class CompetitionHub:
                 core = "현재 팀 구성 및 병합 제한 여부를 계정에서 확인해 보겠습니다. 팀원 모두가 1회 이상 제출을 완료했는지 확인 부탁드리며, 팀장·팀원 닉네임을 함께 남겨주시면 빠르게 도와드리겠습니다."
             else:
                 core = "제출 이력과 채점 대기열·실행 로그를 확인해 보겠습니다. 문제가 지속되는 경우 팀명, 제출 시각, 오류 내용을 함께 남겨주시면 우선 점검 후 조치하겠습니다."
-            return f"안녕하세요, 데이콘입니다.{slot_line}\n'{short_q}' 건 확인 후 안내드립니다.\n\n{core}\n\n감사합니다."
+            # Staff often answer D1 with a known path ("dacon@dacon.io로 전달", a notice) already given to a similar
+            # question in the same competition — show that evidence after the intake template (draft-only)
+            d1_ref = self._evidence_first_body(txt, ann_hits, intra_hits) if DRAFT_D1_WITH_EVIDENCE else ""
+            # ~half of these precedents are about a different individual case (measured) → labelled for staff review
+            # Staff-only: approve_triage strips this block before posting (D1_REF_BLOCK_PAT)
+            d1_ref = f"\n\n{D1_REF_LABEL}\n{d1_ref}\n{D1_REF_END}" if d1_ref else ""
+            return f"안녕하세요, 데이콘입니다.{slot_line}\n'{short_q}' 건 확인 후 안내드립니다.\n\n{core}{d1_ref}\n\n감사합니다."
 
         elig_quote = ""
         if comp:
@@ -3494,7 +3515,8 @@ class CompetitionHub:
             if not post:
                 raise KeyError(f"Post not found: {post_id}")
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            final_reply = reply_text.strip()
+            # Staff-only precedent block in D1 drafts must never reach the public thread (1-click approve)
+            final_reply = D1_REF_BLOCK_PAT.sub("", reply_text).strip()
             if mail_handoff_note and "메일" not in final_reply:
                 final_reply = f"{final_reply}\n(개별 확인 사항은 메일 안내 완료 / 핵심 기준은 게시판 FAQ에 공개 반영됨)"
             post["replies"].append(
