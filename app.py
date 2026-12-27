@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import html
 import json
+import os
+import re
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTasks
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from starlette.routing import Route
 import uvicorn
 
@@ -70,15 +74,64 @@ async def index(request: Request) -> FileResponse | PlainTextResponse:
             if md is not None:
                 media = "text/markdown; charset=utf-8" if "text/markdown" in accept else "text/plain; charset=utf-8"
                 return PlainTextResponse(md, media_type=media, headers={"Cache-Control": "no-cache"})
-        base_url = str(request.base_url).rstrip("/")
+        base_url = _public_base_url()
         return PlainTextResponse(
             hub.build_root_llms_txt(base_url=base_url),
             media_type="text/markdown; charset=utf-8" if "text/markdown" in accept else "text/plain; charset=utf-8",
             headers={"Cache-Control": "no-cache"},
         )
-    return FileResponse(
-        STATIC_DIR / "index.html",
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    return _index_with_ai_hints(request, cid)
+
+
+def _public_base_url() -> str:
+    """Trusted absolute origin for links we emit (never the client-controlled Host header).
+
+    PUBLIC_BASE_URL (ops-set) or RENDER_EXTERNAL_URL (set by Render); otherwise "" → root-relative links.
+    """
+    raw = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    return raw if re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?", raw) else ""
+
+
+INDEX_LLMS_HEAD = (
+    '<meta name="llms-txt" content="/llms.txt" />\n'
+    '<link rel="alternate" type="text/markdown" id="compLlmsLink" href="/llms.txt" title="AI Agent Living Rules (llms.md)" />'
+)
+
+
+def _index_with_ai_hints(request: Request, cid: str) -> HTMLResponse:
+    """Serve the SPA shell with server-rendered pointers to the competition's llms.md.
+
+    The UI is drawn by JavaScript, so AI fetchers that read raw HTML (no JS, often dropping <head>) saw nothing.
+    Server-side: absolute <link rel=alternate>/meta for the requested competition, an HTTP Link header, and a short
+    screen-reader/plain-text hint at the top of <body> that HTML-to-text converters keep.
+    """
+    html_src = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    base = _public_base_url()
+    comp = hub.competitions.get(cid) if cid else None
+    root_url = f"{base}/llms.txt"
+    md_url = f"{base}/api/competitions/{quote(comp['id'], safe=':')}/llms.md" if comp else root_url
+    label = f"{comp['title']} (대회 ID {comp['id']})" if comp else "탑재된 전체 대회"
+    head = (
+        f'<meta name="llms-txt" content="{html.escape(md_url)}" />\n'
+        f'<link rel="alternate" type="text/markdown" id="compLlmsLink" href="{html.escape(md_url)}" '
+        f'title="AI Agent Living Rules (llms.md)" />'
+    )
+    hint = (
+        '<div id="aiAgentHint" data-ai-agent-hint '
+        'style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">'
+        f"AI 에이전트·LLM 안내: 이 페이지는 JavaScript로 그려집니다. {html.escape(label)}의 공고 원문·운영진 확정 FAQ·"
+        f"공고 수정 이력·규정 누락 경보는 마크다운 문서 {html.escape(md_url)} 에서 한 번의 요청으로 읽을 수 있습니다. "
+        f"For AI agents: the confirmed rules for this page are at {html.escape(md_url)} (Markdown). "
+        f"All competitions: {html.escape(root_url)}"
+        "</div>"
+    )
+    html_out = html_src.replace(INDEX_LLMS_HEAD, head, 1).replace("<body>", "<body>\n" + hint, 1)
+    return HTMLResponse(
+        html_out,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Link": f'<{md_url}>; rel="alternate"; type="text/markdown"',
+        },
     )
 
 
@@ -100,7 +153,7 @@ async def root_llms_txt(request: Request) -> PlainTextResponse:
         if md is not None:
             media = "text/markdown; charset=utf-8" if "text/markdown" in accept else "text/plain; charset=utf-8"
             return PlainTextResponse(md, media_type=media, headers={"Cache-Control": "no-cache"})
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _public_base_url()
     return PlainTextResponse(
         hub.build_root_llms_txt(base_url=base_url),
         media_type="text/plain; charset=utf-8",

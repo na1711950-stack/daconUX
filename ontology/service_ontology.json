@@ -224,9 +224,11 @@
           "qa_engine.py:CompetitionHub.build_competition_llms_md",
           "app.py:root_llms_txt",
           "app.py:competition_llms_md",
+          "app.py:_index_with_ai_hints",
+          "app.py:_public_base_url",
           "static/index.html"
         ],
-        "test_refs": ["test_app.py:run_tests#20"]
+        "test_refs": ["test_app.py:run_tests#20", "test_app.py:run_security_tests"]
       },
       {
         "id": "CAP-17",

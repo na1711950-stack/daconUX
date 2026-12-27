@@ -1119,7 +1119,7 @@ def run_security_tests() -> None:
     """Deployment hardening (security.py + participant redaction in app.py)."""
     import os
 
-    saved = {k: os.environ.get(k) for k in ("HOST_ACCESS_TOKEN", "RENDER", "RATE_LLM_PER_MIN")}
+    saved = {k: os.environ.get(k) for k in ("HOST_ACCESS_TOKEN", "RENDER", "RATE_LLM_PER_MIN", "PUBLIC_BASE_URL")}
     try:
         os.environ["HOST_ACCESS_TOKEN"] = "test-host-token-123"
         os.environ.pop("RENDER", None)
@@ -1139,6 +1139,24 @@ def run_security_tests() -> None:
         assert "frame-ancestors 'none'" in r.headers.get("content-security-policy", "")
         assert r.headers.get("x-content-type-options") == "nosniff"
         assert c.get("/llms.txt").status_code == 200
+        # No-JS AI fetchers: the competition page itself points at that competition's llms.md
+        page = c.get(f"/?mode=user&tab=announce&comp={cid}")
+        md_path = f"/api/competitions/{cid}/llms.md"
+        assert page.status_code == 200 and 'id="aiAgentHint"' in page.text and md_path in page.text, page.text[:400]
+        assert f'id="compLlmsLink" href="{md_path}"' in page.text, "no trusted base → root-relative link"
+        assert md_path in page.headers.get("link", ""), page.headers
+        # Absolute links come only from the trusted PUBLIC_BASE_URL, never from the client Host header
+        os.environ["PUBLIC_BASE_URL"] = "https://demo.example.com"
+        spoofed = c.get(f"/?comp={cid}", headers={"Host": "evil.example.net"})
+        assert f'href="https://demo.example.com{md_path}"' in spoofed.text
+        assert "evil.example.net" not in spoofed.text and "evil.example.net" not in spoofed.headers.get("link", "")
+        assert "evil.example.net" not in c.get("/llms.txt", headers={"Host": "evil.example.net"}).text
+        os.environ["PUBLIC_BASE_URL"] = "https://x.example.com/>; rel=preload"  # malformed → ignored
+        assert 'href="/api/' in c.get(f"/?comp={cid}").text
+        os.environ.pop("PUBLIC_BASE_URL")
+        assert c.get(md_path).status_code == 200
+        bad = c.get('/?comp=<script>alert(1)</script>').text
+        assert "<script>alert(1)" not in bad and 'id="aiAgentHint"' in bad, "unknown comp ids must never be echoed"
         # Staff-only copilot drafts are stripped for participants, kept for 운영진
         sub = c.post(f"/api/competitions/{cid}/questions", json={
             "title": "제출 오류로 팀 병합 요청", "body": "제출 시 오류가 나고 팀 병합이 필요합니다",
