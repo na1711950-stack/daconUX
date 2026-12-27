@@ -4,8 +4,9 @@ Every GET the UI makes is captured once through the real app (Starlette TestClie
 a small fetch shim injected into the pages maps `/api/...` GETs onto those files and answers every POST with a
 "read-only demo" error. Personal fields (email / real names / phone) are stripped from every JSON payload.
 
-Competition IDs contain ':' (e.g. `dacon:236771`), which Windows cannot use in file names, so the snapshot is
-written straight into a git commit (plumbing) instead of a working directory:
+Competition IDs contain ':' (e.g. `dacon:236771`), which git on Windows refuses in paths (core.protectNTFS), so
+each ID is stored as `dacon__236771` (`_safe`) and the shim applies the same mapping. The snapshot is written
+straight into a git commit (plumbing) instead of a working directory:
 
     python scripts/build_pages.py --base-url https://<owner>.github.io/<repo>   # updates refs/heads/gh-pages
     git push origin gh-pages
@@ -34,20 +35,21 @@ SHIM = """<script>
   window.__pagesRoot = ROOT;
   var realFetch = window.fetch.bind(window);
   var POOL = null;
+  function safe(seg) { return encodeURIComponent(decodeURIComponent(seg).replace(/:/g, '__')); }
   function mapPath(u) {
     var p = u.pathname, q = u.searchParams, m;
     if (p === '/api/competitions') return 'api/competitions/index.json';
     if ((m = p.match(/^\\/(?:api\\/)?competitions\\/([^\\/]+)\\/llms?\\.md$/))) {
       var t = q.get('template');
-      return 'api/competitions/' + m[1] + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
+      return 'api/competitions/' + safe(m[1]) + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
     }
-    if ((m = p.match(/^\\/api\\/competitions\\/([^\\/]+)$/))) return 'api/competitions/' + m[1] + '/index.json';
+    if ((m = p.match(/^\\/api\\/competitions\\/([^\\/]+)$/))) return 'api/competitions/' + safe(m[1]) + '/index.json';
     if (p === '/api/agent/status') return 'api/agent/status.json';
     if (p === '/api/agent/traces') return 'api/agent/traces.json';
     if (p === '/api/ontology/graph') return 'api/ontology/graph.json';
     if (p === '/api/ontology/context') {
       var c = q.get('cid');
-      return 'api/ontology/context/' + (c ? encodeURIComponent(c) : 'index') + '.json';
+      return 'api/ontology/context/' + (c ? safe(encodeURIComponent(c)) : 'index') + '.json';
     }
     if (/^\\/(llms?\\.(txt|md))$/.test(p)) return p.slice(1);
     return null;
@@ -117,6 +119,8 @@ def _rewrite_html(html: str) -> str:
     html = re.sub(r'(href|content)="/architecture"', r'\1="architecture.html"', html)
     html = re.sub(r'(href|content)="/(\?[^"]*)?"', lambda m: f'{m.group(1)}="./{m.group(2) or ""}"', html)
     html = re.sub(r'(href|content|src)="/((?:api/|competitions/|llms?\.)[^"]*)"', r'\1="\2"', html)
+    html = html.replace("const llmsUrl = '/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md';",
+                        "const llmsUrl = window.__pagesMap('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md');")
     html = html.replace("window.location.href = url;", "window.location.href = window.__pagesMap ? window.__pagesMap(url) : url;")
     shim = SHIM.replace("__READ_ONLY__", json.dumps(READ_ONLY_MSG, ensure_ascii=False))
     banner = (
@@ -128,9 +132,17 @@ def _rewrite_html(html: str) -> str:
     return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + banner, html, count=1)
 
 
+def _safe(cid: str) -> str:
+    return cid.replace(":", "__")
+
+
 def _rewrite_md(text: str, base: str) -> str:
     text = _mask_emails(text)
-    return re.sub(r"(?<![\w.:/])/((?:api/|competitions/|llms?\.)[^\s)>\]\"'`]*)", lambda m: f"{base}/{m.group(1)}", text)
+    return re.sub(
+        r"(?<![\w.:/])/((?:api/|competitions/|llms?\.)[^\s)>\]\"'`]*)",
+        lambda m: f"{base}/{_safe(m.group(1).replace('%3A', ':').replace('%3a', ':'))}",
+        text,
+    )
 
 
 def build(base: str) -> dict[str, bytes]:
@@ -174,13 +186,14 @@ def build(base: str) -> dict[str, bytes]:
         for comp in items:
             cid = str(comp["id"])
             qc = quote(cid, safe=":")
-            put_json(f"api/competitions/{cid}/index.json", f"/api/competitions/{qc}")
-            put_json(f"api/ontology/context/{cid}.json", f"/api/ontology/context?cid={quote(cid, safe='')}")
+            sc = _safe(cid)
+            put_json(f"api/competitions/{sc}/index.json", f"/api/competitions/{qc}")
+            put_json(f"api/ontology/context/{sc}.json", f"/api/ontology/context?cid={quote(cid, safe='')}")
             md = _rewrite_md(get(f"/api/competitions/{qc}/llms.md").text, base).encode("utf-8")
-            files[f"api/competitions/{cid}/llms.md"] = md
-            files[f"competitions/{cid}/llms.md"] = md
+            files[f"api/competitions/{sc}/llms.md"] = md
+            files[f"competitions/{sc}/llms.md"] = md
             for t in TEMPLATES:
-                files[f"api/competitions/{cid}/llms_{t}.md"] = _rewrite_md(
+                files[f"api/competitions/{sc}/llms_{t}.md"] = _rewrite_md(
                     get(f"/api/competitions/{qc}/llms.md?template={t}").text, base
                 ).encode("utf-8")
     return files
@@ -204,6 +217,9 @@ def commit(files: dict[str, bytes], branch: str, message: str) -> str:
             lines.append(f"100644 blob {sha}\t{path}")
         _git("update-index", "--index-info", data=("\n".join(lines) + "\n").encode("utf-8"), env=env)
         tree = _git("write-tree", env=env)
+        stored = len(_git("ls-tree", "-r", "--name-only", tree).splitlines())
+        if stored != len(files):
+            raise SystemExit(f"git stored {stored}/{len(files)} files — a path was rejected")
     finally:
         index.unlink(missing_ok=True)
     parent = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", f"refs/heads/{branch}"],
