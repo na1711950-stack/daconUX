@@ -372,6 +372,20 @@ def run_tests() -> None:
     }})
     assert "대학생만 참가 가능" in el_inline["text"], "Same-line content after the eligibility header must be kept"
     assert "휴학생 참가 불가" in el_inline["text"], "Exclusion lines from any section (not just description/rules) must be kept"
+    # Clause relevance: keyword false positives (domain data talking about 입찰참가자격) must not pull the clause
+    clause_txt = "국내외 대학(원) 재학생 및 졸업 후 3년 이내 미취업자"
+    assert not app_hub._clause_relevant("v20 판정 문의\n입찰참가자격을 소프트웨어사업자로 제한하는 공고", clause_txt)
+    assert app_hub._clause_relevant("참가 자격 조건\n문의드립니다", clause_txt), "Eligibility title states the intent directly"
+    assert app_hub._clause_relevant("휴학생 가능 여부\n대학원 재학 중인데 참가할 수 있나요", clause_txt)
+    assert not app_hub._clause_relevant("참가요건이 아닌 수상요건 문의\n", clause_txt), "Negated eligibility title is not an eligibility question"
+    # Sentence-level extra evidence: relevant sentences from 2nd past answer / announcement, never re-quoting used text
+    extra = app_hub._extra_evidence_sentences(
+        "외부 데이터 사용 가능 여부 문의 공개 데이터셋",
+        [{"answer": "첫 답변입니다.", "rank_score": 0.9}, {"answer": "공개된 외부 데이터셋은 출처를 명시하면 사용 가능합니다.", "rank_score": 0.5}],
+        [{"text": "외부 데이터 사용 시 데이터셋 출처와 라이선스를 코드 공유 시 함께 제출해야 합니다.", "rank_score": 0.4}],
+        used=["첫 답변입니다."],
+    )
+    assert extra and all("첫 답변" not in s for s in extra), extra
     no_ann = app_hub.analyze_question(
         "daker:jb-fin-ai-challenge", "참가 자격 질문", "졸업생도 참가 가능한가요?",
         allowed_sources={"announcement": False, "live_faq": True},

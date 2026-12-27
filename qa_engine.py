@@ -180,6 +180,11 @@ CONTRADICTION_C_PAT = re.compile(
 # Draft-only (not a gate): min rank_score for a same-comp past staff answer to lead a held-question draft.
 # Tuned on held traces vs. real staff replies (analyze_holds.py); does not affect auto-answer eligibility.
 DRAFT_PAST_ANSWER_MIN_RANK = 0.30
+# Sentence-level extra evidence for held drafts (see CompetitionHub._extra_evidence_sentences)
+DRAFT_EXTRA_PAST_ANSWERS = 2
+DRAFT_EXTRA_MIN_HITS = 2
+DRAFT_EXTRA_MAX_SENTENCES = 3
+DRAFT_EXTRA_MAX_CHARS = 360
 # Eligibility fast-path: plain "can I participate as X?" questions answered by an explicit 참가자격 clause
 ELIGIBILITY_QUERY_PAT = re.compile(
     r"참[가여]\s*(?:자격|대상|요건|조건|규정)|참[가여](?:가|이)?\s*(?:가능|불가)|참[가여]할\s*수|지원\s*자격|자격\s*(?:요건|조건)|신청\s*가능"
@@ -187,6 +192,15 @@ ELIGIBILITY_QUERY_PAT = re.compile(
 ELIG_HEADER_PAT = re.compile(r"^\[\s*(?:참[가여]\s*(?:자격|대상)|지원\s*자격)\s*\]")
 ELIG_EXCLUDE_LINE_PAT = re.compile(r"참[가여]\s*대상에서\s*제외|참[가여]\s*불가|재학생\s*범위")
 ELIG_CLAUSE_MAX_CHARS = 1500
+# Words every eligibility question/clause shares — excluded when checking question↔clause relevance
+ELIG_GENERIC_TOKENS = {"참여", "참가", "가능", "불가", "신청", "대상", "자격", "조건", "요건", "규정", "여부", "본대", "대회", "해당", "경우"}
+# Clause is used as evidence only if the question shares this many specific tokens with it (keyword false positives
+# such as 나라장터 "입찰참가자격" data questions share none with the competition's own 참가자격 clause)
+ELIG_CLAUSE_MIN_OVERLAP = 1
+# Function-like 2-char stems that overlap by chance (informative_tokens truncates Hangul to 2 chars)
+ELIG_FILLER_TOKENS = {"대한", "또는", "있는", "있으", "모두", "안내", "바랍", "데이", "기준", "확인", "기간", "관련", "문의", "질문", "다음", "통해", "위해", "현재", "이후", "이전"}
+# A title that is itself an eligibility question ("참가 자격 문의", "참가자격 조건") states the intent directly
+ELIG_TITLE_PAT = re.compile(r"참[가여]\s*(?:자격|대상|요건)|참[가여]자\s*규정|지원\s*자격")
 # Dacon m_times field → announcement section key
 DACON_MTIME_SECTION = {
     "description": "description",
@@ -2630,6 +2644,8 @@ class CompetitionHub:
                 and not is_generic_ambiguous_title
             ):
                 eligibility_clause = self._extract_eligibility_clause(comp)
+                if eligibility_clause and not self._clause_relevant(txt, eligibility_clause["text"]):
+                    eligibility_clause = None  # keyword hit but the question is not about this clause
                 if eligibility_clause and not eligibility_clause["changed_notice"] and not eligibility_clause["truncated"]:
                     if not any(a.get("section_key") == "eligibility" for a in ann_hits):
                         ann_hits.insert(
@@ -2859,6 +2875,17 @@ class CompetitionHub:
         return best_line[:max_chars]
 
     @staticmethod
+    def _clause_relevant(question: str, clause_text: str) -> bool:
+        """True when the question shares specific (non-generic) tokens with the eligibility clause."""
+        title = (question or "").split("\n", 1)[0]
+        if ELIG_TITLE_PAT.search(title) and not re.search(r"아닌|아니라", title):
+            return True
+        stop = ELIG_GENERIC_TOKENS | ELIG_FILLER_TOKENS
+        q = informative_tokens(question) - stop
+        c = informative_tokens(clause_text) - stop
+        return len(q & c) >= ELIG_CLAUSE_MIN_OVERLAP
+
+    @staticmethod
     def _extract_eligibility_clause(comp: dict[str, Any]) -> dict[str, Any] | None:
         """Pull the explicit 참가자격 block (header + bullet lines) and standalone eligibility/exclusion lines.
 
@@ -2973,6 +3000,7 @@ class CompetitionHub:
             past = cand[:420]
             break
         if not past:
+            # Tried: ann-only sentence drafts here (+0.5pt fact-match but 7 regressions, replaces intent templates) → dropped
             return ""
         lines = [f"같은 대회의 유사 문의에 안내드린 기준은 다음과 같습니다.\n{past}"]
         quotes: list[tuple[str, str]] = []
@@ -2982,7 +3010,57 @@ class CompetitionHub:
                 quotes.append((str(a.get("section") or "공고"), ex))
         if quotes:
             lines.append("관련 공고 근거:\n" + "\n".join(f'- [{sec}] "{ex}"' for sec, ex in quotes))
+        extra = self._extra_evidence_sentences(query_txt, ranked_intra, ann_hits, used=[past] + [q for _, q in quotes])
+        if extra:
+            lines.append("추가 참고 (다른 유사 답변·공고 문장):\n" + "\n".join(f"- {s}" for s in extra))
         return "\n\n".join(lines)
+
+    def _extra_evidence_sentences(
+        self,
+        query_txt: str,
+        ranked_intra: list[dict[str, Any]],
+        ann_hits: list[dict[str, Any]],
+        used: list[str],
+    ) -> list[str]:
+        """Sentence-level multi-evidence: facts are often spread over several hits, not one.
+
+        Pulls question-relevant sentences from the 2nd/3rd past answers and from every retrieved announcement
+        passage (not just the single best line), skipping anything already quoted. Draft-only; gates untouched.
+        """
+        q_toks = informative_tokens(query_txt)
+        if not q_toks:
+            return []
+        used_txt = "\n".join(used)
+        pool: list[tuple[int, int, str]] = []
+        sources: list[str] = []
+        for h in ranked_intra[1:DRAFT_EXTRA_PAST_ANSWERS + 1]:
+            if self._rank_of(h) < DRAFT_PAST_ANSWER_MIN_RANK:
+                break
+            cand = self._clean_reply_text(str(h.get("answer") or ""))
+            if cand and not PAST_ANSWER_NON_STANDALONE_PAT.search(cand[:60]):
+                sources.append(cand)
+        sources += [str(a.get("text") or "") for a in sorted(ann_hits, key=self._rank_of, reverse=True)[:3]]
+        order = 0
+        for src in sources:
+            for s in re.split(r"(?<=[.!?])\s+|\n+", src):
+                s = s.strip().lstrip("※•-*· ").strip()
+                if len(s) < 12 or s.startswith("[") or re.match(r"^[QA]\.\s", s) or s in used_txt:
+                    continue
+                hits = len(informative_tokens(s) & q_toks)
+                if hits >= DRAFT_EXTRA_MIN_HITS:
+                    pool.append((hits, -order, s[:200]))
+                order += 1
+        pool.sort(reverse=True)
+        out: list[str] = []
+        total = 0
+        for _, _, s in pool:
+            if any(s in o or o in s for o in out):
+                continue
+            if total + len(s) > DRAFT_EXTRA_MAX_CHARS or len(out) >= DRAFT_EXTRA_MAX_SENTENCES:
+                break
+            out.append(s)
+            total += len(s)
+        return out
 
     @staticmethod
     def _clean_topic_title(title: str) -> str:
@@ -3052,7 +3130,10 @@ class CompetitionHub:
         # Draft-only change — routing/gates (auto-answer eligibility) are untouched.
         # Eligibility questions: quote the announcement 참가자격 clause verbatim first (held or auto)
         if eligibility_clause and route != "A_B_공고기반_기답변":
-            past_body = self._evidence_first_body(txt, [], intra_hits)
+            # Keep the other announcement excerpts too (the clause used to crowd them out of the draft)
+            past_body = self._evidence_first_body(
+                txt, [a for a in ann_hits if a.get("section_key") != "eligibility"], intra_hits
+            )
             changed = (
                 "\n\n※ 공고에 참가 자격 관련 추가 안내(공지사항)가 있어 최신 공지 기준으로 확인이 필요합니다."
                 if eligibility_clause.get("changed_notice")
@@ -3060,10 +3141,11 @@ class CompetitionHub:
             )
             if eligibility_clause.get("truncated"):
                 changed += "\n\n※ 조항이 길어 일부만 발췌했습니다. 전체 참가 자격은 대회 공고 원문을 확인해 주세요."
+            # Same-competition past staff answer first (closest to how staff actually replied), clause after it
             return (
                 f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n"
-                f"공고에 명시된 참가 자격은 다음과 같습니다.\n{eligibility_clause['text']}{changed}"
-                + (f"\n\n{past_body}" if past_body else "")
+                + (f"{past_body}\n\n" if past_body else "")
+                + f"공고에 명시된 참가 자격은 다음과 같습니다.\n{eligibility_clause['text']}{changed}"
                 + "\n\n문의하신 경우가 위 기준에 해당하는지 확인해 안내드립니다.\n감사합니다."
             )
 
