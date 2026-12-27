@@ -8,6 +8,11 @@ from app import app
 
 
 def run_tests() -> None:
+    import os
+
+    # The functional suite fires many requests from one client IP; per-IP limits are tested in run_security_tests
+    os.environ.setdefault("RATE_LLM_PER_MIN", "1000000")
+    os.environ.setdefault("RATE_ALL_PER_MIN", "1000000")
     client = TestClient(app)
 
     r = client.get("/")
@@ -1105,7 +1110,90 @@ def run_tests() -> None:
     )
     client.post("/api/competitions/dacon:236771/reset")
 
+    run_security_tests()
+
     print(f"ALL TESTS PASSED ({len(comps)} competitions loaded, Dacon.io HITL loop, linter, conflict resolution, async AI + host policy verified).")
+
+
+def run_security_tests() -> None:
+    """Deployment hardening (security.py + participant redaction in app.py)."""
+    import os
+
+    saved = {k: os.environ.get(k) for k in ("HOST_ACCESS_TOKEN", "RENDER", "RATE_LLM_PER_MIN")}
+    try:
+        os.environ["HOST_ACCESS_TOKEN"] = "test-host-token-123"
+        os.environ.pop("RENDER", None)
+        c = TestClient(app)
+        cid = "dacon:236771"
+        h = {"X-Host-Token": "test-host-token-123"}
+        # Host API: 401 without / with a wrong token, OK with the right one
+        assert c.get("/api/agent/traces").status_code == 401
+        assert c.get("/api/agent/traces", headers={"X-Host-Token": "wrong"}).status_code == 401
+        assert c.get("/api/agent/traces", headers=h).status_code == 200
+        r = c.post(f"/api/competitions/{cid}/reset")
+        assert r.status_code == 401 and r.json().get("auth") == "host_token_required", r.text
+        assert c.post("/api/agent/config", json={"api_key": "x"}).status_code == 401
+        # Public pages / participant APIs stay open, with security headers
+        r = c.get("/")
+        assert r.status_code == 200 and r.headers.get("x-frame-options") == "DENY"
+        assert "frame-ancestors 'none'" in r.headers.get("content-security-policy", "")
+        assert r.headers.get("x-content-type-options") == "nosniff"
+        assert c.get("/llms.txt").status_code == 200
+        # Staff-only copilot drafts are stripped for participants, kept for 운영진
+        sub = c.post(f"/api/competitions/{cid}/questions", json={
+            "title": "제출 오류로 팀 병합 요청", "body": "제출 시 오류가 나고 팀 병합이 필요합니다",
+            "bot_reply_text": "가짜 공식 답변 주입", "author": "x" * 200,
+        })
+        assert sub.status_code == 200, sub.text
+        sj = sub.json()
+        assert "가짜 공식 답변 주입" not in sub.text, "participant must not inject the bot reply text"
+        assert "draft_reply" not in (sj["submitted"].get("analysis") or {}) or sj["submitted"].get("auto_answered")
+        assert not any("copilot" in p for p in sj["competition"]["posts"])
+        pub = c.get(f"/api/competitions/{cid}").json()
+        assert not any("copilot" in p for p in pub["posts"])
+        staff = c.get(f"/api/competitions/{cid}", headers=h).json()
+        assert any("copilot" in p for p in staff["posts"]), "운영진 must still see copilot drafts"
+        mine = next(p for p in staff["posts"] if p.get("title") == "제출 오류로 팀 병합 요청")
+        assert len(mine.get("author") or "") <= 40
+        # Redaction must not mutate shared hub state (drafts still there for 운영진 after a participant view)
+        assert mine.get("copilot", {}).get("draft_reply"), "stored draft must survive participant redaction"
+        # Early middleware responses keep security headers
+        r401 = c.get("/api/agent/traces")
+        assert "frame-ancestors 'none'" in r401.headers.get("content-security-policy", ""), r401.headers
+        # Public /architecture graph exposes trace stats + titles only (no bodies / staff replies / drafts)
+        g = c.get("/api/ontology/graph").json()["traces_stats"]
+        assert all(set(t) <= {"can_auto_answer", "decision_state", "blocking_gate", "comp_title", "latency_ms", "question_title"}
+                   for t in g.get("traces") or []), g
+        assert "traces" in c.get("/api/ontology/graph", headers=h).json()["traces_stats"]
+        # Oversized bodies → 413, both declared and streamed (chunked, no Content-Length)
+        big = b'{"title": "' + b"a" * 300_000 + b'"}'
+        assert c.post(f"/api/competitions/{cid}/preflight", content=big,
+                      headers={"content-type": "application/json"}).status_code == 413
+        assert c.post(f"/api/competitions/{cid}/preflight", content=iter([big[:200_000], big[200_000:]]),
+                      headers={"content-type": "application/json"}).status_code == 413
+        # Rate limit on participant LLM/analysis endpoints
+        os.environ["RATE_LLM_PER_MIN"] = "3"
+        c2 = TestClient(app)
+        codes = [c2.post(f"/api/competitions/{cid}/preflight", json={"title": f"제출 횟수 {i}"}).status_code for i in range(5)]
+        assert 429 in codes, codes
+        # Behind Render: a spoofed X-Forwarded-For prefix must not mint a fresh rate-limit identity
+        os.environ["RENDER"] = "true"
+        spoof = [c2.post(f"/api/competitions/{cid}/preflight", json={"title": "x"},
+                         headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}).status_code for i in range(5)]
+        assert 429 in spoof, spoof
+        os.environ.pop("RENDER")
+        # Fail-closed in production without a token
+        os.environ.pop("HOST_ACCESS_TOKEN")
+        os.environ["RENDER"] = "true"
+        assert c.get("/api/agent/traces").status_code == 503
+        assert "copilot" not in c.get(f"/api/competitions/{cid}").text
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    TestClient(app).post("/api/competitions/dacon:236771/reset")
 
 
 if __name__ == "__main__":

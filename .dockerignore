@@ -1,0 +1,13 @@
+.git
+.githooks
+.agents
+.env
+.env.*
+.pytest_cache
+__pycache__
+*.py[cod]
+logs
+orca-plugin
+기획서
+data/pipeline_traces.jsonl
+data/*.tmp

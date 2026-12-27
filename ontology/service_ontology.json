@@ -293,6 +293,22 @@
           "static/architecture.html"
         ],
         "test_refs": ["test_app.py:run_tests#19"]
+      },
+      {
+        "id": "CAP-22",
+        "title": "배포 보안 강화: 운영진 API 토큰 인증(배포 환경 fail-closed) · 참가자 응답의 운영진 전용 초안 제거 · IP별 요청 제한 · 본문 크기 제한 · 보안 헤더(CSP 등)",
+        "status": "implemented",
+        "phase": "Phase 3",
+        "code_refs": [
+          "security.py:SecurityMiddleware",
+          "security.py:host_authorized",
+          "app.py:_participant_view",
+          "app.py:_redact_analysis",
+          "app.py:_public_trace_summary",
+          "static/index.html",
+          "render.yaml"
+        ],
+        "test_refs": ["test_app.py:run_security_tests"]
       }
     ],
     "AIAgentComponent": [
@@ -407,6 +423,8 @@
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-19" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-20" },
     { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-21" },
+    { "from": "FEAT-03", "rel": "composed_of", "to": "CAP-22" },
+    { "from": "CAP-22", "rel": "documented_in", "to": "SEC-08" },
 
     { "from": "CAP-01", "rel": "documented_in", "to": "SEC-03" },
     { "from": "CAP-02", "rel": "documented_in", "to": "SEC-03" },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,37 @@ import uvicorn
 
 from agent_runtime import AgentRuntime
 from qa_engine import CompetitionHub, LOCKED_POLICY, lint_announcement
+from security import SecurityMiddleware, host_authorized
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 hub = CompetitionHub()
 agent_runtime = AgentRuntime()
+
+STAFF_ONLY_ANALYSIS_KEYS = ("draft_reply", "patch_suggestion")
+
+
+def _redact_analysis(an: Any) -> Any:
+    """Drop staff-only drafts from an analysis unless it is an auto-answer the participant would see anyway."""
+    if isinstance(an, dict) and not an.get("ai_answer_eligible"):
+        for k in STAFF_ONLY_ANALYSIS_KEYS:
+            an.pop(k, None)
+        ag = an.get("agent")
+        if isinstance(ag, dict) and not ag.get("can_auto_answer"):
+            ag["answer_text"] = an.get("handoff_message") or ""
+    return an
+
+
+def _participant_view(request: Request, obj: Any) -> Any:
+    """For non-운영진 requests, strip staff-only copilot drafts (incl. D1 precedent blocks) before responding."""
+    if host_authorized(request.headers) or not isinstance(obj, dict):
+        return obj
+    obj = deepcopy(obj)  # never mutate hub/trace state shared with 운영진 views
+    for p in obj.get("posts") or []:
+        if isinstance(p, dict):
+            p.pop("copilot", None)
+    return _redact_analysis(obj)
 
 
 async def index(request: Request) -> FileResponse | PlainTextResponse:
@@ -119,7 +145,7 @@ async def get_competition(request: Request) -> JSONResponse:
     comp = hub.get_competition(cid, global_lint_checks=glc)
     if not comp:
         return JSONResponse({"error": "Competition not found"}, status_code=404)
-    return JSONResponse(comp)
+    return JSONResponse(_participant_view(request, comp))
 
 
 async def run_lint(request: Request) -> JSONResponse:
@@ -184,7 +210,7 @@ async def preflight(request: Request) -> JSONResponse:
         handoff_message=pol.get("handoff_message"),
         custom_rules=pol.get("custom_rules"),
     )
-    return JSONResponse(_apply_policy_to_analysis(res, pol))
+    return JSONResponse(_participant_view(request, _apply_policy_to_analysis(res, pol)))
 
 
 async def _complete_async_ai_reply(
@@ -259,7 +285,8 @@ async def submit_question(request: Request) -> JSONResponse:
         if not pre["ai_answer_eligible"]:
             auto_answer = False
     async_ai = bool(payload.get("async_ai", False))
-    bot_reply_text = str(payload.get("bot_reply_text") or "").strip() or None
+    # Client-supplied bot reply text would be posted as the official AI bot answer → 운영진 only
+    bot_reply_text = (str(payload.get("bot_reply_text") or "").strip() or None) if host_authorized(request.headers) else None
     if not async_ai and bool(payload.get("use_agent_llm", False)) and not bot_reply_text and auto_answer:
         try:
             agent_res = await agent_runtime.run_participant_agent(
@@ -273,7 +300,7 @@ async def submit_question(request: Request) -> JSONResponse:
         cid,
         title=title,
         body=body,
-        author=str(payload.get("author") or "참가팀_데모"),
+        author=str(payload.get("author") or "참가팀_데모").strip()[:40] or "참가팀_데모",
         slots=slots,
         auto_answer=auto_answer,
         bot_reply_text=bot_reply_text,
@@ -314,7 +341,12 @@ async def submit_question(request: Request) -> JSONResponse:
                 post_id=res.get("post_id"),
             )
     glc = agent_runtime.policy.get("global_custom_lint_checks") or []
-    return JSONResponse({"submitted": res, "competition": hub.get_competition(cid, global_lint_checks=glc)}, background=bg)
+    if not host_authorized(request.headers) and isinstance(res, dict):
+        res = {**res, "analysis": _redact_analysis(deepcopy(res.get("analysis")))}
+    return JSONResponse(
+        {"submitted": res, "competition": _participant_view(request, hub.get_competition(cid, global_lint_checks=glc))},
+        background=bg,
+    )
 
 
 async def approve_triage(request: Request) -> JSONResponse:
@@ -395,7 +427,7 @@ async def agent_ask(request: Request) -> JSONResponse:
         )
     except KeyError as exc:
         return JSONResponse({"error": str(exc)}, status_code=404)
-    return JSONResponse(res)
+    return JSONResponse(_participant_view(request, res))
 
 
 async def agent_audit(request: Request) -> JSONResponse:
@@ -577,9 +609,22 @@ async def get_ontology_graph(request: Request) -> JSONResponse:
                 "embedder_model": hub.embedder.model or "lexical_tfidf",
                 "agent_status": await agent_runtime.get_status(),
             },
-            "traces_stats": agent_runtime.get_traces(limit=6, hub=hub),
+            "traces_stats": _public_trace_summary(request, agent_runtime.get_traces(limit=6, hub=hub)),
         }
     )
+
+
+PUBLIC_TRACE_FIELDS = ("can_auto_answer", "decision_state", "blocking_gate", "comp_title", "latency_ms", "question_title")
+
+
+def _public_trace_summary(request: Request, tr: dict[str, Any]) -> dict[str, Any]:
+    """Public /architecture view: aggregate stats + titles only (bodies, staff replies, drafts stay 운영진-only)."""
+    if host_authorized(request.headers):
+        return tr
+    return {
+        "stats": tr.get("stats") or {},
+        "traces": [{k: t.get(k) for k in PUBLIC_TRACE_FIELDS} for t in (tr.get("traces") or [])],
+    }
 
 
 async def promote_ontology_tacit(request: Request) -> JSONResponse:
@@ -721,6 +766,8 @@ routes = [
 ]
 
 app = Starlette(debug=False, routes=routes)
+# Host-token auth for 운영진 API, per-IP rate limits, body cap, security headers (see security.py)
+app.add_middleware(SecurityMiddleware)
 
 
 if __name__ == "__main__":

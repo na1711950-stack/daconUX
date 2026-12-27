@@ -2161,8 +2161,34 @@ let LAST_AGENT_RESULT = null;
 let pollTimer = null;
 const SEEN_NOTIF_IDS = new Set();
 
+// 운영진 API는 배포 환경에서 X-Host-Token이 필요합니다. 토큰은 이 탭(sessionStorage)에만 보관합니다.
+let HOST_TOKEN_PROMPT = null;
+function withHostToken(options) {
+  const tok = sessionStorage.getItem('hostToken');
+  if (!tok) return options;
+  const opts = { ...(options || {}) };
+  opts.headers = { ...(opts.headers || {}), 'X-Host-Token': tok };
+  return opts;
+}
+
 async function apiFetch(url, options) {
-  const response = await fetch(url, options);
+  let response = await fetch(url, withHostToken(options));
+  if (response.status === 401) {
+    const data = await response.clone().json().catch(() => ({}));
+    if (data.auth === 'host_token_required') {
+      // One prompt shared by concurrent 401s (several host panels load at once)
+      HOST_TOKEN_PROMPT = HOST_TOKEN_PROMPT || Promise.resolve().then(() => {
+        const t = window.prompt('운영진 기능입니다. 운영진 접근 토큰을 입력해 주세요.');
+        if (t && t.trim()) sessionStorage.setItem('hostToken', t.trim());
+        setTimeout(() => { HOST_TOKEN_PROMPT = null; }, 0);
+      });
+      await HOST_TOKEN_PROMPT;
+      if (sessionStorage.getItem('hostToken')) {
+        response = await fetch(url, withHostToken(options));
+        if (response.status === 401) sessionStorage.removeItem('hostToken');
+      }
+    }
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(data.error || `요청을 완료하지 못했습니다 (${response.status}). 다시 시도해 주세요.`);
