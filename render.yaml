@@ -2,6 +2,7 @@ services:
   - type: web
     name: dacon-qa-agent
     runtime: python
+    plan: free  # Render 무료 플랜 (미지정 시 유료 starter 기본값)
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/agent/status

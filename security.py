@@ -53,9 +53,10 @@ HOST_WRITE_ROUTES: list[tuple[str, re.Pattern[str]]] = [
         r"^/api/agent/traces/run-batch$",
         r"^/api/competitions/[^/]+/agent/triage-batch$",  # may auto-post answers
         r"^/api/ontology/context/promote-tacit$",
+        r"^/api/competitions/[^/]+/agent/triage-assist/[^/]+$",  # overwrites the post's staff draft/route
     )
 ]
-# 운영진 read-only views (queue drafts, traces, question pool, AI draft assist, lint/dry-run analysis).
+# 운영진 read-only views (queue drafts, traces, question pool, lint/dry-run analysis) — must not mutate shared state.
 # Open to everyone when HOST_VIEW_PUBLIC=1 (demo: anyone can browse the 운영진 page); otherwise token-only.
 HOST_VIEW_ROUTES: list[tuple[str, re.Pattern[str]]] = [
     ("POST", re.compile(p))
@@ -63,7 +64,6 @@ HOST_VIEW_ROUTES: list[tuple[str, re.Pattern[str]]] = [
         r"^/api/lint$",
         r"^/api/competitions/[^/]+/bot-settings/test$",
         r"^/api/competitions/[^/]+/agent/audit$",
-        r"^/api/competitions/[^/]+/agent/triage-assist/[^/]+$",
     )
 ] + [
     ("GET", re.compile(p))
