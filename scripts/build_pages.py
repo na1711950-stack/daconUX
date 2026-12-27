@@ -1,8 +1,10 @@
-"""Build a read-only GitHub Pages snapshot of the console (UI shell + public data, no server, no API keys).
+"""Build the GitHub Pages demo: static snapshot for instant paint + the real engine running in the browser (Pyodide).
 
-Every GET the UI makes is captured once through the real app (Starlette TestClient) and stored as a static file;
-a small fetch shim injected into the pages maps `/api/...` GETs onto those files and answers every POST with a
-"read-only demo" error. Personal fields (email / real names / phone) are stripped from every JSON payload.
+Every GET the UI makes is captured once through the real app (Starlette TestClient) and stored as a static file.
+`scripts/pages_shim.js` serves those files while the in-browser engine (`scripts/pages_engine.py` → engine.zip)
+boots, then routes every `/api/...` call — submit, analyse, draft, approve — through the same ASGI app inside
+Pyodide. No server and no API keys (the Gemini G5 check is skipped). Personal fields (email / real names / phone)
+are stripped from every payload and the engine's data.
 
 Competition IDs contain ':' (e.g. `dacon:236771`), which git on Windows refuses in paths (core.protectNTFS), so
 each ID is stored as `dacon__236771` (`_safe`) and the shim applies the same mapping. The snapshot is written
@@ -27,72 +29,8 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ("compliance", "coding_md", "preflight_prompt", "rules_pack")
 PII_KEYS = {"email", "firstName", "lastName", "phone", "phoneNumber", "realName"}
-READ_ONLY_MSG = "GitHub Pages 읽기 전용 데모입니다. 질문 제출·AI 분석·승인 같은 서버 기능은 동작하지 않아요."
+BANNER_MSG = "GitHub Pages 데모 · 저장된 화면을 먼저 보여 주고, 브라우저 안에서 실제 엔진을 불러오는 중이에요."
 
-SHIM = """<script>
-(function () {
-  var ROOT = location.pathname.replace(/[^\\/]*$/, '');
-  window.__pagesRoot = ROOT;
-  var realFetch = window.fetch.bind(window);
-  var POOL = null;
-  function safe(seg) { return encodeURIComponent(decodeURIComponent(seg).replace(/:/g, '__')); }
-  function mapPath(u) {
-    var p = u.pathname, q = u.searchParams, m;
-    if (p === '/api/competitions') return 'api/competitions/index.json';
-    if ((m = p.match(/^\\/(?:api\\/)?competitions\\/([^\\/]+)\\/llms?\\.md$/))) {
-      var t = q.get('template');
-      return 'api/competitions/' + safe(m[1]) + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
-    }
-    if ((m = p.match(/^\\/api\\/competitions\\/([^\\/]+)$/))) return 'api/competitions/' + safe(m[1]) + '/index.json';
-    if (p === '/api/agent/status') return 'api/agent/status.json';
-    if (p === '/api/agent/traces') return 'api/agent/traces.json';
-    if (p === '/api/ontology/graph') return 'api/ontology/graph.json';
-    if (p === '/api/ontology/context') {
-      var c = q.get('cid');
-      return 'api/ontology/context/' + (c ? safe(encodeURIComponent(c)) : 'index') + '.json';
-    }
-    if (/^\\/(llms?\\.(txt|md))$/.test(p)) return p.slice(1);
-    return null;
-  }
-  window.__pagesMap = function (url) {
-    var u = new URL(url, location.origin);
-    var mapped = mapPath(u);
-    return mapped ? ROOT + mapped : url;
-  };
-  function json(obj, status) {
-    return new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
-  }
-  async function pool(u) {
-    if (!POOL) POOL = await (await realFetch(ROOT + 'api/agent/question-pool.json')).json();
-    var q = u.searchParams, pf = q.get('platform') || 'all', route = q.get('route') || 'all';
-    var cid = q.get('comp_id') || '', needle = (q.get('q') || '').trim().toLowerCase();
-    var limit = parseInt(q.get('limit') || '200', 10) || 200;
-    var items = (POOL.items || []).filter(function (it) {
-      if (pf !== 'all' && it.platform !== pf) return false;
-      if (cid && it.comp_id !== cid) return false;
-      if (route !== 'all' && it.route !== route) return false;
-      if (needle) {
-        var hay = [it.comp_title, it.title, it.body, (it.concepts || []).join(' ')].join(' ').toLowerCase();
-        if (hay.indexOf(needle) < 0) return false;
-      }
-      return true;
-    });
-    return json(Object.assign({}, POOL, { items: items.slice(0, limit), filtered_total: items.length }));
-  }
-  window.fetch = function (input, init) {
-    if (typeof input !== 'string') return realFetch(input, init);
-    var u = new URL(input, location.origin);
-    if (u.origin !== location.origin || !/^\\/(api\\/|competitions\\/|llms?\\.)/.test(u.pathname)) return realFetch(input, init);
-    var method = ((init && init.method) || 'GET').toUpperCase();
-    if (method !== 'GET') return Promise.resolve(json({ error: READ_ONLY, read_only_demo: true }, 503));
-    if (u.pathname === '/api/agent/question-pool') return pool(u);
-    var mapped = mapPath(u);
-    if (!mapped) return Promise.resolve(json({ error: READ_ONLY, read_only_demo: true }, 404));
-    return realFetch(ROOT + mapped);
-  };
-  var READ_ONLY = __READ_ONLY__;
-})();
-</script>"""
 
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
@@ -122,11 +60,11 @@ def _rewrite_html(html: str) -> str:
     html = html.replace("const llmsUrl = '/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md';",
                         "const llmsUrl = window.__pagesMap('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/llms.md');")
     html = html.replace("window.location.href = url;", "window.location.href = window.__pagesMap ? window.__pagesMap(url) : url;")
-    shim = SHIM.replace("__READ_ONLY__", json.dumps(READ_ONLY_MSG, ensure_ascii=False))
+    shim = '<script src="pages-shim.js"></script>'
     banner = (
-        '<div role="note" style="position:sticky;top:0;z-index:9999;background:#fff7e0;color:#5b4300;'
+        '<div id="pagesEngineBanner" role="status" aria-live="polite" style="position:sticky;top:0;z-index:9999;background:#fff7e0;color:#5b4300;'
         'font:13px/1.5 system-ui,sans-serif;padding:6px 12px;text-align:center;border-bottom:1px solid #f0d58a;">'
-        f"{READ_ONLY_MSG}</div>"
+        f"{BANNER_MSG}</div>"
     )
     html = html.replace("<head>", "<head>\n" + shim, 1)
     return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + banner, html, count=1)
@@ -152,11 +90,18 @@ def build(base: str) -> dict[str, bytes]:
     os.environ["HOST_VIEW_PUBLIC"] = "1"
     os.environ["RATE_LLM_PER_MIN"] = os.environ["RATE_ALL_PER_MIN"] = "100000000"
     sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "scripts"))
     from starlette.testclient import TestClient
 
     import app as app_module
 
-    files: dict[str, bytes] = {".nojekyll": b""}
+    from pages_engine import engine_zip
+
+    files: dict[str, bytes] = {
+        ".nojekyll": b"",
+        "pages-shim.js": (ROOT / "scripts" / "pages_shim.js").read_bytes(),
+        "engine/engine.zip": engine_zip(ROOT, _scrub, _mask_emails),
+    }
     with TestClient(app_module.app) as c:
 
         def get(path: str) -> Any:
@@ -234,6 +179,7 @@ def main() -> None:
     ap.add_argument("--base-url", required=True, help="Pages URL, e.g. https://owner.github.io/repo")
     ap.add_argument("--branch", default="gh-pages")
     ap.add_argument("--dry-run", action="store_true", help="build and report sizes without committing")
+    ap.add_argument("--out", help="write the site to this directory for local preview instead of committing")
     args = ap.parse_args()
     base = args.base_url.rstrip("/")
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+(/[A-Za-z0-9._-]+)*", base):
@@ -241,9 +187,18 @@ def main() -> None:
     files = build(base)
     total = sum(len(v) for v in files.values())
     print(f"{len(files)} files, {total / 1e6:.1f} MB")
-    if not args.dry_run:
+    if args.out:  # local preview: python -m http.server -d <out>
+        out = Path(args.out).resolve()
+        for rel, data in files.items():
+            dest = (out / rel).resolve()
+            if out not in dest.parents:
+                raise SystemExit(f"unsafe path: {rel!r}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        print(f"wrote {out}")
+    if not args.dry_run and not args.out:
         head = _git("rev-parse", "--short", "HEAD")
-        print(commit(files, args.branch, f"pages: read-only snapshot of {head}"))
+        print(commit(files, args.branch, f"pages: demo snapshot + in-browser engine of {head}"))
 
 
 if __name__ == "__main__":
