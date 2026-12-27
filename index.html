@@ -1,70 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<script>
-(function () {
-  var ROOT = location.pathname.replace(/[^\/]*$/, '');
-  window.__pagesRoot = ROOT;
-  var realFetch = window.fetch.bind(window);
-  var POOL = null;
-  function safe(seg) { return encodeURIComponent(decodeURIComponent(seg).replace(/:/g, '__')); }
-  function mapPath(u) {
-    var p = u.pathname, q = u.searchParams, m;
-    if (p === '/api/competitions') return 'api/competitions/index.json';
-    if ((m = p.match(/^\/(?:api\/)?competitions\/([^\/]+)\/llms?\.md$/))) {
-      var t = q.get('template');
-      return 'api/competitions/' + safe(m[1]) + '/' + (t ? 'llms_' + encodeURIComponent(t) : 'llms') + '.md';
-    }
-    if ((m = p.match(/^\/api\/competitions\/([^\/]+)$/))) return 'api/competitions/' + safe(m[1]) + '/index.json';
-    if (p === '/api/agent/status') return 'api/agent/status.json';
-    if (p === '/api/agent/traces') return 'api/agent/traces.json';
-    if (p === '/api/ontology/graph') return 'api/ontology/graph.json';
-    if (p === '/api/ontology/context') {
-      var c = q.get('cid');
-      return 'api/ontology/context/' + (c ? safe(encodeURIComponent(c)) : 'index') + '.json';
-    }
-    if (/^\/(llms?\.(txt|md))$/.test(p)) return p.slice(1);
-    return null;
-  }
-  window.__pagesMap = function (url) {
-    var u = new URL(url, location.origin);
-    var mapped = mapPath(u);
-    return mapped ? ROOT + mapped : url;
-  };
-  function json(obj, status) {
-    return new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
-  }
-  async function pool(u) {
-    if (!POOL) POOL = await (await realFetch(ROOT + 'api/agent/question-pool.json')).json();
-    var q = u.searchParams, pf = q.get('platform') || 'all', route = q.get('route') || 'all';
-    var cid = q.get('comp_id') || '', needle = (q.get('q') || '').trim().toLowerCase();
-    var limit = parseInt(q.get('limit') || '200', 10) || 200;
-    var items = (POOL.items || []).filter(function (it) {
-      if (pf !== 'all' && it.platform !== pf) return false;
-      if (cid && it.comp_id !== cid) return false;
-      if (route !== 'all' && it.route !== route) return false;
-      if (needle) {
-        var hay = [it.comp_title, it.title, it.body, (it.concepts || []).join(' ')].join(' ').toLowerCase();
-        if (hay.indexOf(needle) < 0) return false;
-      }
-      return true;
-    });
-    return json(Object.assign({}, POOL, { items: items.slice(0, limit), filtered_total: items.length }));
-  }
-  window.fetch = function (input, init) {
-    if (typeof input !== 'string') return realFetch(input, init);
-    var u = new URL(input, location.origin);
-    if (u.origin !== location.origin || !/^\/(api\/|competitions\/|llms?\.)/.test(u.pathname)) return realFetch(input, init);
-    var method = ((init && init.method) || 'GET').toUpperCase();
-    if (method !== 'GET') return Promise.resolve(json({ error: READ_ONLY, read_only_demo: true }, 503));
-    if (u.pathname === '/api/agent/question-pool') return pool(u);
-    var mapped = mapPath(u);
-    if (!mapped) return Promise.resolve(json({ error: READ_ONLY, read_only_demo: true }, 404));
-    return realFetch(ROOT + mapped);
-  };
-  var READ_ONLY = "GitHub Pages 읽기 전용 데모입니다. 질문 제출·AI 분석·승인 같은 서버 기능은 동작하지 않아요.";
-})();
-</script>
+<script src="pages-shim.js"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Dacon · Daker Q&A Agent Desk</title>
@@ -1193,7 +1130,7 @@
   }
 </style>
 </head>
-<body><div role="note" style="position:sticky;top:0;z-index:9999;background:#fff7e0;color:#5b4300;font:13px/1.5 system-ui,sans-serif;padding:6px 12px;text-align:center;border-bottom:1px solid #f0d58a;">GitHub Pages 읽기 전용 데모입니다. 질문 제출·AI 분석·승인 같은 서버 기능은 동작하지 않아요.</div>
+<body><div id="pagesEngineBanner" role="status" aria-live="polite" style="position:sticky;top:0;z-index:9999;background:#fff7e0;color:#5b4300;font:13px/1.5 system-ui,sans-serif;padding:6px 12px;text-align:center;border-bottom:1px solid #f0d58a;">GitHub Pages 데모 · 저장된 화면을 먼저 보여 주고, 브라우저 안에서 실제 엔진을 불러오는 중이에요.</div>
 <div id="aiAgentHint" data-ai-agent-hint style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">AI 에이전트·LLM 안내: 이 페이지는 JavaScript로 그려집니다. 탑재된 전체 대회의 공고 원문·운영진 확정 FAQ·공고 수정 이력·규정 누락 경보는 마크다운 문서 /llms.txt 에서 한 번의 요청으로 읽을 수 있습니다. For AI agents: the confirmed rules for this page are at /llms.txt (Markdown). All competitions: /llms.txt</div>
 <a class="skip-link" href="#mainContent">본문으로 건너뛰기</a>
 
