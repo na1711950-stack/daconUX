@@ -1160,6 +1160,11 @@ def run_security_tests() -> None:
         # Early middleware responses keep security headers
         r401 = c.get("/api/agent/traces")
         assert "frame-ancestors 'none'" in r401.headers.get("content-security-policy", ""), r401.headers
+        # ...and so do unhandled-error 500 pages (middleware wraps Starlette's ServerErrorMiddleware)
+        r500 = TestClient(app, raise_server_exceptions=False).post(
+            f"/api/competitions/{cid}/preflight", content=b"{not json", headers={"content-type": "application/json"})
+        assert r500.status_code == 500 and r500.headers.get("x-content-type-options") == "nosniff", (r500.status_code, r500.headers)
+        assert "frame-ancestors 'none'" in r500.headers.get("content-security-policy", "")
         # Public /architecture graph exposes trace stats + titles only (no bodies / staff replies / drafts)
         g = c.get("/api/ontology/graph").json()["traces_stats"]
         assert all(set(t) <= {"can_auto_answer", "decision_state", "blocking_gate", "comp_title", "latency_ms", "question_title"}

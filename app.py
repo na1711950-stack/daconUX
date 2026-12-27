@@ -765,9 +765,10 @@ routes = [
     Route("/api/ontology/context/promote-tacit", promote_ontology_tacit, methods=["POST"]),
 ]
 
-app = Starlette(debug=False, routes=routes)
-# Host-token auth for 운영진 API, per-IP rate limits, body cap, security headers (see security.py)
-app.add_middleware(SecurityMiddleware)
+starlette_app = Starlette(debug=False, routes=routes)
+# Host-token auth for 운영진 API, per-IP rate limits, body cap, security headers (see security.py).
+# Wrapped OUTSIDE Starlette (not add_middleware) so even ServerErrorMiddleware's 500 pages get the headers.
+app = SecurityMiddleware(starlette_app)
 
 
 if __name__ == "__main__":

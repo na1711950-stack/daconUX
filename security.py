@@ -155,12 +155,9 @@ class SecurityMiddleware:
         path = scope.get("path", "")
         ip = self._client_ip(scope)
         prod = _production()
-        started = False
 
         async def send_with_headers(msg: dict[str, Any]) -> None:
-            nonlocal started
             if msg["type"] == "http.response.start":
-                started = True
                 h = list(msg.get("headers") or [])
                 h += [
                     (b"x-content-type-options", b"nosniff"),
@@ -199,24 +196,31 @@ class SecurityMiddleware:
             await self._json(send_with_headers, 413, too_large)
             return
 
-        received = 0
-
-        async def limited_receive() -> dict[str, Any]:
-            nonlocal received
+        # Buffer the (small, capped) body up front so a chunked / undeclared oversize body gets a clean 413
+        # before the app runs (raising mid-handler would surface as a 500 from Starlette's error middleware).
+        chunks: list[bytes] = []
+        size = 0
+        while True:
             msg = await receive()
-            if msg["type"] == "http.request":
-                received += len(msg.get("body", b""))
-                if received > MAX_BODY_BYTES:
-                    raise BodyTooLarge()
-            return msg
-
-        try:
-            await self.app(scope, limited_receive, send_with_headers)
-        except BodyTooLarge:
-            # Chunked / undeclared body over the cap → clean 413 instead of a 500
-            if not started:
+            if msg["type"] == "http.disconnect":
+                return
+            if msg["type"] != "http.request":
+                continue
+            size += len(msg.get("body", b""))
+            if size > MAX_BODY_BYTES:
                 await self._json(send_with_headers, 413, too_large)
+                return
+            chunks.append(msg.get("body", b""))
+            if not msg.get("more_body"):
+                break
+        body = b"".join(chunks)
+        replayed = False
 
+        async def replay_receive() -> dict[str, Any]:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
 
-class BodyTooLarge(Exception):
-    """Raised from the wrapped receive() when a streamed request body exceeds MAX_BODY_BYTES."""
+        await self.app(scope, replay_receive, send_with_headers)
