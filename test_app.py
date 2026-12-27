@@ -337,6 +337,20 @@ def run_tests() -> None:
     from unittest.mock import AsyncMock, patch
     from app import agent_runtime as app_agent_runtime, hub as app_hub
 
+    # Evidence-first held drafts: lead with informative same-comp past staff answer, skip non-standalone ones
+    ef_ann = [{"section": "규칙", "text": "외부 데이터는 사용할 수 없습니다.\nQ. 외부 데이터 질문", "rank_score": 0.4}]
+    ef_body = app_hub._evidence_first_body(
+        "외부 데이터 사용 가능한가요",
+        ef_ann,
+        [
+            {"answer": "네 맞습니다.", "rank_score": 0.9},
+            {"answer": "본 대회에서는 제공되는 train 데이터 외의 외부 데이터는 활용하실 수 없습니다.", "rank_score": 0.5},
+        ],
+    )
+    assert ef_body.startswith("같은 대회의 유사 문의") and "train 데이터 외의" in ef_body and "네 맞습니다" not in ef_body
+    assert '"Q. ' not in ef_body, "FAQ question lines must not be quoted as announcement evidence"
+    assert app_hub._evidence_first_body("q", ef_ann, [{"answer": "본 대회에서는 외부 데이터 활용이 불가합니다 참고 바랍니다", "rank_score": 0.1}]) == "", \
+        "Past answers below DRAFT_PAST_ANSWER_MIN_RANK must fall back to intent templates"
     with patch.object(
         app_agent_runtime,
         "verify_entailment",

@@ -154,10 +154,10 @@
       },
       {
         "id": "CAP-09",
-        "title": "운영진 대기열 코파일럿 (타대회 선례 비교 · AI 초안 다듬기 · 일괄 트리아지)",
+        "title": "운영진 대기열 코파일럿 (타대회 선례 비교 · AI 초안 다듬기 · 근거 우선 보류 초안 · 일괄 트리아지)",
         "status": "implemented",
         "phase": "Phase 2",
-        "code_refs": ["agent_runtime.py:AgentRuntime.run_host_triage_assist", "agent_runtime.py:AgentRuntime.run_host_batch_triage"],
+        "code_refs": ["agent_runtime.py:AgentRuntime.run_host_triage_assist", "agent_runtime.py:AgentRuntime.run_host_batch_triage", "qa_engine.py:CompetitionHub._evidence_first_body"],
         "test_refs": ["test_app.py:run_tests#7"]
       },
       {

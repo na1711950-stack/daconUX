@@ -177,6 +177,10 @@ ACTION_D1_PAT = re.compile(
 CONTRADICTION_C_PAT = re.compile(
     r"다르게|답변이\s*달라|모순|상충|불일치|재질의|명확하지|헷갈|모호|안내와\s*다르|규정과\s*다르|공고에는|명시되어\s*있지|언급이\s*없|(?:공고|안내|규정|일정|명세|패키지).{0,15}(?:오타|누락|잘못\s*기재)|탈락한거\s*맞|소속.*권리|비독점|규약.{0,65}적용되나요|공통\s*규정"
 )
+# Draft-only (not a gate): min rank_score for a same-comp past staff answer to lead a held-question draft.
+# Tuned on held traces vs. real staff replies (analyze_holds.py); does not affect auto-answer eligibility.
+DRAFT_PAST_ANSWER_MIN_RANK = 0.30
+PAST_ANSWER_NON_STANDALONE_PAT = re.compile(r"^(?:네|예|아니요)[,.\s]|메일로\s*(?:답변\s*)?회신|회신드렸|위\s*답변|앞서\s*말씀|해당\s*건은\s*확인")
 # High-risk personal/exception topics that must NEVER be auto-answered by announcement similarity alone
 HIGH_RISK_HUMAN_PAT = re.compile(r"외국인|미성년자|졸업\s*유예|대리\s*수상|저작권|재발송|메일\s*수신")
 # Generic boilerplate titles with minimal body that risk false cross-post matching (validated on OOD Hold-out 50)
@@ -2784,6 +2788,45 @@ class CompetitionHub:
         return best_line[:max_chars]
 
     @staticmethod
+    def _rank_of(hit: dict[str, Any]) -> float:
+        return float(hit.get("rank_score", hit.get("score", 0.0)) or 0.0)
+
+    def _evidence_first_body(
+        self,
+        query_txt: str,
+        ann_hits: list[dict[str, Any]],
+        intra_hits: list[dict[str, Any]],
+    ) -> str:
+        """Draft body led by the best-ranked same-competition past staff answer, then announcement excerpts.
+
+        Returns "" when no past answer clears DRAFT_PAST_ANSWER_MIN_RANK (caller falls back to intent templates).
+        Validated offline on held traces vs. real staff replies (analyze_holds.py).
+        """
+        ranked_intra = sorted((h for h in intra_hits if str(h.get("answer") or "").strip()), key=self._rank_of, reverse=True)
+        past = ""
+        for h in ranked_intra:
+            if self._rank_of(h) < DRAFT_PAST_ANSWER_MIN_RANK:
+                break
+            cand = self._clean_reply_text(str(h["answer"]))
+            cand = re.sub(r"^(?:문의\s*주신|문의하신)\s*내용에\s*(?:대한\s*)?답변(?:드립니다|입니다)[.:]?\s*", "", cand).strip()
+            # Skip context-dependent replies ("네 맞습니다", "메일로 회신드렸습니다") that make no sense out of their thread
+            if len(informative_tokens(cand)) < 4 or PAST_ANSWER_NON_STANDALONE_PAT.search(cand[:60]):
+                continue
+            past = cand[:420]
+            break
+        if not past:
+            return ""
+        lines = [f"같은 대회의 유사 문의에 안내드린 기준은 다음과 같습니다.\n{past}"]
+        quotes: list[tuple[str, str]] = []
+        for a in sorted(ann_hits, key=self._rank_of, reverse=True)[:2]:
+            ex = self._best_matching_excerpt(query_txt, str(a.get("text") or ""), max_chars=200)
+            if ex and not re.match(r"^[QA]\.\s", ex) and ex not in past and all(ex != q for _, q in quotes):
+                quotes.append((str(a.get("section") or "공고"), ex))
+        if quotes:
+            lines.append("관련 공고 근거:\n" + "\n".join(f'- [{sec}] "{ex}"' for sec, ex in quotes))
+        return "\n\n".join(lines)
+
+    @staticmethod
     def _clean_topic_title(title: str) -> str:
         t = re.sub(r"^(?:\[[^\]]+\]\s*)+", "", (title or "").strip()).strip()
         t = re.sub(r"\s*(?:관련하여\s*)?(?:질문|문의)\s*(?:드립니다|합니다|건)?[.?!\s]*$", "", t).strip()
@@ -2844,6 +2887,14 @@ class CompetitionHub:
             if route in ("D2b_공고누락_보편규칙", "C_공고모순_누락")
             else "다른 참가자분들도 참고하실 수 있도록 자주 묻는 질문(FAQ)에도 함께 안내하겠습니다.\n감사합니다."
         )
+
+        # Evidence-first drafting for held (non-auto) routes: when a same-competition past staff answer
+        # ranks high enough, lead with it + rank-ordered announcement excerpts instead of keyword templates.
+        # Draft-only change — routing/gates (auto-answer eligibility) are untouched.
+        if route != "A_B_공고기반_기답변":
+            evidence_body = self._evidence_first_body(txt, ann_hits, intra_hits)
+            if evidence_body:
+                return f"안녕하세요, 데이콘입니다.\n'{short_q}'에 대해 안내드립니다.\n\n{evidence_body}\n\n{closing}"
 
         # Specific domain intents take precedence over weak generic RAG matches
         if re.search(r"미취업|졸업|자퇴|중퇴|휴학|재학|참가\s*자격", txt):
