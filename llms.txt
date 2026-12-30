@@ -9,8 +9,8 @@
 - 정책 잠금 지문: `dacon-triage-v1-20261225` (`sha256:58ef711e4563`)
 
 ## 주요 엔드포인트
-- [아키텍처 · 온톨로지 해설](/architecture): 실행 파이프라인 및 이중 온톨로지
-- [온톨로지 라이브 그래프 JSON](https://na1711950-stack.github.io/daconUX/api/ontology/graph): 도메인 23개념·10대 암묵지·거버넌스 노드
+- [아키텍처 · 온톨로지 해설](https://na1711950-stack.github.io/daconUX/architecture.html): 실행 파이프라인 및 이중 온톨로지
+- [온톨로지 라이브 그래프 JSON](https://na1711950-stack.github.io/daconUX/api/ontology/graph.json): 도메인 23개념·10대 암묵지·거버넌스 노드
 - [질문 사전 점검 API](https://na1711950-stack.github.io/daconUX/api/competitions/{cid}/preflight): POST `{title, body}` → 중복 근거·게이트(G1~G5)·D1 필수 슬롯 반환
 
 ## 탑재된 대회별 실시간 Living Rules (`llms.md`, 총 84개)
