@@ -1637,21 +1637,21 @@
             <div id="stageCard2" class="panel" style="border-top:3px solid var(--warn);">
               <div class="panel-hdr">
                 <div>
-                  <span class="badge b-warn">Stage 2</span>
-                  <h3 class="panel-title" style="margin-top:4px;">결정적 안전 가드 (G1 ~ G4)</h3>
-                  <p class="panel-sub">고위험·공고누락·금칙 주제를 LLM 호출 전 즉시 차단합니다.</p>
+                  <span class="badge b-warn">거르기 1~4단계</span>
+                  <h3 class="panel-title" style="margin-top:4px;">순서대로 거르는 안전 규칙 (1~4단계)</h3>
+                  <p class="panel-sub">AI를 부르기 전에 모순/오류(1) → 금칙/고위험(2) → 공고 누락(3) → 근거 부족(4) 순서로 먼저 걸러냅니다.</p>
                 </div>
               </div>
               <div class="locked-guard-box">
-                <span class="lg-title">🔒 시스템 불변 가드 (잠김 · triage_policy_v1.json)</span>
-                <span>• G1 차단: 제출 오류·시스템 장애·개별 계정 조치·공고 모순 제보</span>
-                <span>• G3/G4 차단: Domain Context RuleGap 누락 및 어휘 임계값 미달</span>
+                <span class="lg-title">🔒 기본 고정 규칙 (triage_policy_v1.json)</span>
+                <span>• 1단계 차단: 제출 오류·시스템 장애·개별 계정 조치·공고 모순 제보</span>
+                <span>• 3~4단계 차단: 공고에 빠진 주제(공고 누락) 또는 근거 문구 부족</span>
               </div>
               <label class="card" style="padding:8px 10px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
                 <input type="checkbox" id="polBlockHighRisk" checked style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
                 <div>
-                  <strong style="font-size:12px;">G2 고위험 예외·유권해석(외부데이터·증강·자격) 자동 차단</strong>
-                  <div style="font-size:11px;color:var(--muted);">기존 대회 분석에서 오답률이 높았던 39.1% 영역을 운영진에 넘깁니다.</div>
+                  <strong style="font-size:12px;">2단계 · 고위험 예외·유권해석(외부데이터·증강·자격) 자동 차단</strong>
+                  <div style="font-size:11px;color:var(--muted);">기존 대회 분석에서 AI 오답 위험이 컸던 39.1% 영역은 사람에게 넘깁니다.</div>
                 </div>
               </label>
               <div class="meta-grid-2x2">
@@ -1665,14 +1665,14 @@
                 </label>
               </div>
               <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-                G4 근거 통과 기준 (신뢰도 모드)
+                4단계 · 근거 통과 기준 (신뢰도 모드)
                 <select id="polConfidence">
                   <option value="balanced">보통 (공고나 기답변에 근거가 있을 때)</option>
                   <option value="strict">까다롭게 (내용이 거의 일치하거나 확정 FAQ일 때만)</option>
                 </select>
               </label>
               <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
-                전체 대회 공통 금칙 단어 (쉼표로 구분)
+                전체 대회 공통 금칙 단어 (2단계에서 차단 · 쉼표로 구분)
                 <input id="polBlockedKeywords" type="text" placeholder="모든 대회에서 공통으로 차단할 단어 (선택)" />
               </label>
               <input type="hidden" id="polIsolateNoise" value="1" />
@@ -1682,21 +1682,21 @@
             <div id="stageCard3" class="panel" style="border-top:3px solid #7c3aed;">
               <div class="panel-hdr">
                 <div>
-                  <span class="badge b-info" style="background:#f3e8ff;color:#6d28d9;">Stage 3</span>
-                  <h3 class="panel-title" style="margin-top:4px;">G5 이진 LLM 함의 검증 · AI 엔진</h3>
-                  <p class="panel-sub">검색된 공고 문장이 질문에 직접 답하는지 LLM이 최종 재검증합니다.</p>
+                  <span class="badge b-info" style="background:#f3e8ff;color:#6d28d9;">거르기 5단계</span>
+                  <h3 class="panel-title" style="margin-top:4px;">5단계 · AI 문장 최종 확인 · AI 엔진</h3>
+                  <p class="panel-sub">1~4단계를 통과해도 찾은 공고 문장이 질문 조건에 직접 답하는지 AI가 한 번 더 확인합니다.</p>
                 </div>
               </div>
               <div class="locked-guard-box">
-                <span class="lg-title">🔒 시스템 불변 가드 (잠김)</span>
-                <span>• "근거에 명시되지 않았으면 YES 판정 금지" 이진 함의 프롬프트 고정</span>
-                <span>• OOD Blind 50건 검증: 안전율 60.0% → 92.5% (McNemar p=0.0075)</span>
+                <span class="lg-title">🔒 기본 고정 규칙 (잠김)</span>
+                <span>• 공고 문장에 질문 조건이 직접 적혀 있지 않으면 자동답변 금지</span>
+                <span>• 신규 19개 대회(50건) 검증: 5단계 적용 시 안전율 60.0% → 92.5%</span>
               </div>
               <label class="card" style="padding:8px 10px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
                 <input type="checkbox" id="polEntailmentGate" checked style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
                 <div>
-                  <strong style="font-size:12px;">G5 공고 문장 함의 한 번 더 따져보기 (권장 ON)</strong>
-                  <div style="font-size:11px;color:var(--muted);">공고에 직접 근거가 없으면 자동답변을 멈추고 운영진에게 이관합니다.</div>
+                  <strong style="font-size:12px;">5단계 · AI로 공고 문장 한 번 더 따져보기 (권장 ON)</strong>
+                  <div style="font-size:11px;color:var(--muted);">공고에 직접 근거가 없으면 자동답변을 멈추고 운영진에게 넘깁니다.</div>
                 </div>
               </label>
               <div class="meta-grid-2x2">
@@ -1819,8 +1819,8 @@
       <div class="panel" style="gap:10px;">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">답변 파이프라인 실시간 시각화 · 실행 기록</h2>
-            <p class="panel-sub">질문이 들어와 Stage 0(bge-m3·TF-IDF·온톨로지) → Stage 1a(G1~G4) → Stage 1b(G5 함의) → Stage 2(답변/보류)를 거치는 전 과정을 시각화하고 기록합니다.</p>
+            <h2 class="panel-title">답변 거르기 순서 · 실행 기록</h2>
+            <p class="panel-sub">질문이 들어오면 ① 관련 공고·기존 답변 찾기 → ② 1~4단계 안전 점검(모순·금칙·누락·근거) → ③ 5단계 AI 문장 재확인 → ④ 자동답변 또는 운영진 이관 순서로 처리되는 전 과정을 한눈에 봅니다.</p>
           </div>
           <div class="pills-row" id="traceStatsBar"></div>
         </div>
@@ -1869,10 +1869,10 @@
                   <span id="traceSimPostBadge" class="badge b-muted hidden">원본 Q&amp;A 연결됨</span>
                 </div>
                 <div class="pills-row">
-                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('하루에 결과 파일 몇 번까지 업로드 가능해요?', '제출 횟수 제한을 알고 싶습니다.')">패러프레이즈</button>
-                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('최종 선택 외 제출물 Private 점수 확인 가능한가요?', '최종 선택하지 않은 제출물의 사후 Private 점수도 공개되나요?')">공고누락(G3)</button>
-                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('외국인 유학생도 단독 참가 및 상금 수령 가능한가요?', '')">고위험(G2)</button>
-                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('공고에는 1일 5회인데 시스템은 10회로 다르게 되어 있습니다', '')">모순(G1)</button>
+                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('하루에 결과 파일 몇 번까지 업로드 가능해요?', '제출 횟수 제한을 알고 싶습니다.')">같은 뜻 다른 말</button>
+                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('최종 선택 외 제출물 Private 점수 확인 가능한가요?', '최종 선택하지 않은 제출물의 사후 Private 점수도 공개되나요?')">공고 누락(3단계)</button>
+                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('외국인 유학생도 단독 참가 및 상금 수령 가능한가요?', '')">고위험 예외(2단계)</button>
+                  <button type="button" class="btn btn-sm" onclick="fillTracePreset('공고에는 1일 5회인데 시스템은 10회로 다르게 되어 있습니다', '')">모순 제보(1단계)</button>
                 </div>
               </div>
               <input id="traceSimTitle" type="text" placeholder="위 실제 질문 목록에서 클릭하거나 직접 질문 제목을 입력하세요" style="width:100%;" />
@@ -1880,7 +1880,7 @@
               <div class="row">
                 <label class="trace-sim-label" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;">
                   <input type="checkbox" id="traceSimAllowLlm" checked style="width:15px;height:15px;min-height:auto;flex:0 0 auto;" />
-                  G5 LLM 함의 검증 포함 (원본 Q&amp;A 테스트 시 자기자신 답변 자동 제외)
+                  5단계 AI 문장 최종 확인 포함 (원본 Q&amp;A 테스트 시 자기자신 답변 자동 제외)
                 </label>
                 <button type="button" id="btnRunTraceSim" class="btn btn-primary btn-sm" onclick="runTraceSimulation()">파이프라인 실행 · 시각화</button>
               </div>
@@ -1909,14 +1909,14 @@
               <option value="blocked">운영진 보류 · 차단 건</option>
               <option value="with_staff">실제 운영진 답변 있는 건</option>
               <option value="auto_with_staff">AI 자동답변 ↔ 실제 운영진 답변 비교</option>
-              <option value="llm">LLM 실제 호출 건 (G5 검증·답변 생성)</option>
-              <option value="grounded">LLM 미사용 건 (규칙·근거 인용만)</option>
-              <option value="g5_error">G5 LLM 검증 오류 → 안전 차단</option>
-              <option value="G1">G1 차단 (모순·개별조치)</option>
-              <option value="G2">G2 차단 (금칙·고위험·모호)</option>
-              <option value="G3">G3 차단 (RuleGap·공고누락)</option>
-              <option value="G4">G4 차단 (근거 유사도 미달)</option>
-              <option value="G5">G5 차단 (LLM 함의 부결)</option>
+              <option value="llm">AI 실제 호출 건 (5단계 확인·초안 생성)</option>
+              <option value="grounded">AI 미사용 건 (규칙·공고 인용만)</option>
+              <option value="g5_error">5단계 AI 확인 오류 → 안전 보류</option>
+              <option value="G1">1단계 차단 (모순·계정/오류)</option>
+              <option value="G2">2단계 차단 (금칙·고위험 예외)</option>
+              <option value="G3">3단계 차단 (공고 누락·해석 필요)</option>
+              <option value="G4">4단계 차단 (확실한 근거 부족)</option>
+              <option value="G5">5단계 차단 (AI 최종 확인 보류)</option>
             </select>
             <input id="traceSearch" type="text" placeholder="기록 검색(대회·제목·개념·운영진 답변)" oninput="renderTraceList()" style="flex:1 1 140px;" />
           </div>
@@ -2215,6 +2215,65 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
+const HUMAN_GATE_INFO = {
+  G1: {
+    step: '1단계',
+    title: '1단계 · 모순/오류 확인',
+    short: '1. 모순·오류',
+    checks: '공고 수치 충돌이나 계정·제출 오류처럼 사람이 바로 봐야 하는지 확인합니다.',
+    blocked: '1단계(모순·오류 확인)에서 걸러져 운영진에게 바로 넘겼습니다.',
+  },
+  G2: {
+    step: '2단계',
+    title: '2단계 · 금칙/고위험 확인',
+    short: '2. 금칙·고위험',
+    checks: '금칙 주제나 외국인·미성년·저작권 등 운영진 예외 판단이 필요한지 봅니다.',
+    blocked: '2단계(금칙·고위험 확인)에서 걸러져 운영진 검토로 넘겼습니다.',
+  },
+  G3: {
+    step: '3단계',
+    title: '3단계 · 공고 누락 확인',
+    short: '3. 공고 누락',
+    checks: '공고에 아예 빠져 있는 기준이거나 새 유권해석이 필요한지 살핍니다.',
+    blocked: '3단계(공고 누락 확인)에서 공고 빈틈이 발견돼 운영진 검토로 넘겼습니다.',
+  },
+  G4: {
+    step: '4단계',
+    title: '4단계 · 근거 충분성 확인',
+    short: '4. 근거 충분',
+    checks: '공고 원문이나 기존 공식 답변에 충분히 뚜렷한 근거가 있는지 따집니다.',
+    blocked: '4단계(근거 충분성 확인)에서 확실한 공고 근거가 부족해 운영진 검토로 넘겼습니다.',
+  },
+  G5: {
+    step: '5단계',
+    title: '5단계 · AI 문장 최종 확인',
+    short: '5. AI 최종확인',
+    checks: '찾은 공고 문장이 질문 조건을 직접 허용·설명하는지 AI가 한 번 더 확인합니다.',
+    blocked: '5단계(AI 문장 최종 확인)에서 공고가 직접 허용한 내용이 아니어서 안전하게 보류했습니다.',
+  },
+};
+
+function humanGateMeta(gid) {
+  return HUMAN_GATE_INFO[gid] || { step: gid || '', title: gid || '', short: gid || '', checks: '', blocked: '' };
+}
+
+function buildHumanGateFlowText(gates, blockingGate, isAuto) {
+  const ordered = ['G1', 'G2', 'G3', 'G4', 'G5'];
+  const byId = Object.fromEntries((gates || []).map(g => [g.gate_id, g]));
+  const trail = ordered.map(id => {
+    const g = byId[id];
+    const m = humanGateMeta(id);
+    const st = g?.status || 'skipped';
+    const stateTxt = st === 'pass' ? '통과' : (st === 'fail' ? '여기서 걸림' : (st === 'pending' ? '확인 대기' : '생략'));
+    return `${m.short}(${stateTxt})`;
+  }).join(' → ');
+  const mBlock = blockingGate ? humanGateMeta(blockingGate) : null;
+  const headline = isAuto
+    ? '1~5단계를 모두 통과해 공고·FAQ 근거 기반 자동답변 대상으로 분류됐습니다.'
+    : (mBlock?.blocked || '확실한 공고 근거가 부족해 운영진 확인으로 넘겼습니다.');
+  return { headline, trail };
+}
+
 function safeEvalDisplay(meta) {
   const std = String(meta?.evaluationStandard || '').trim();
   const sub = String(meta?.submissionType || '').trim();
@@ -2431,24 +2490,24 @@ function renderInheritedStageSummary() {
   const gKwCnt = (pol.blocked_keywords || []).length;
   box.innerHTML = `
     <div class="stage-mini" style="border-left-color:var(--primary);">
-      <strong style="color:var(--primary);">Stage 1 · 근거 탐색</strong>
+      <strong style="color:var(--primary);">준비 · 관련 공고 찾기</strong>
       <span>자료: ${esc(activeSrcs)}</span>
-      <span style="color:var(--muted);">🔒 댓글 격리 · bge-m3 랭킹 분리</span>
+      <span style="color:var(--muted);">🔒 참가자 댓글 제외 · 유사표현 검색</span>
     </div>
     <div class="stage-mini" style="border-left-color:var(--warn);">
-      <strong style="color:var(--warn);">Stage 2 · 안전 가드 (G1~G4)</strong>
-      <span>${pol.block_high_risk_auto !== false ? '고위험 차단 ON' : '고위험 완화'} · ${pol.confidence_mode === 'strict' ? '엄격' : '보통'}</span>
+      <strong style="color:var(--warn);">1~4단계 · 순서대로 안전 거르기</strong>
+      <span>${pol.block_high_risk_auto !== false ? '고위험 차단 ON' : '고위험 완화'} · ${pol.confidence_mode === 'strict' ? '근거 기준 까다롭게' : '근거 기준 보통'}</span>
       <span style="color:var(--muted);">공통규칙 ${gRuleCnt}건 · 금칙어 ${gKwCnt}건</span>
     </div>
     <div class="stage-mini" style="border-left-color:#7c3aed;">
-      <strong style="color:#6d28d9;">Stage 3 · G5 LLM 함의</strong>
-      <span>G5 게이트: <b>${pol.entailment_gate_enabled !== false ? 'ON (92.5%)' : 'OFF'}</b></span>
+      <strong style="color:#6d28d9;">5단계 · AI 문장 최종 확인</strong>
+      <span>AI 재확인: <b>${pol.entailment_gate_enabled !== false ? '켜짐 (안전율 92.5%)' : '꺼짐'}</b></span>
       <span style="color:var(--muted);">${esc(AGENT_STATUS.active_provider)} · ${esc(AGENT_STATUS.active_model)}</span>
     </div>
     <div class="stage-mini" style="border-left-color:var(--ok);">
-      <strong style="color:var(--ok);">Stage 4 · 답변 · 환류</strong>
+      <strong style="color:var(--ok);">결과 · 답변 및 공고·FAQ 축적</strong>
       <span>자동답변 ${pol.auto_answer_enabled !== false ? '기본 ON' : '기본 OFF'} · ${pol.reply_tone === 'concise' ? '간결' : '친절'}</span>
-      <span style="color:var(--muted);">🔒 Evidence ID · Context DB 학습</span>
+      <span style="color:var(--muted);">🔒 근거번호 기록 · 운영 지식 축적</span>
     </div>
   `;
 }
@@ -3847,18 +3906,24 @@ function renderExplainCard(analysis) {
 
   const statusIcon = { pass: '✓', fail: '✕', pending: '◐', skipped: '·' };
   const gates = analysis.decision_gates || [];
-  const gatePills = gates.map(g => {
-    const st = g.status || 'skipped';
-    const ico = statusIcon[st] || '·';
-    const tip = `${g.gate_id} ${g.name}: ${g.reason || ''}${g.counter_evidence ? ' | 반증: ' + g.counter_evidence : ''}${g.evidence_id ? ' [' + g.evidence_id + ']' : ''}`;
-    return `<span class="gate-pill g-${esc(st)}" title="${esc(tip)}">${ico} ${esc(g.gate_id)} ${esc(g.name)}</span>`;
-  }).join('');
-
   const blocking = gates.find(g => g.gate_id === analysis.blocking_gate) || gates.find(g => g.status === 'fail');
   const g4 = gates.find(g => g.gate_id === 'G4');
   const primaryGate = blocking || g4 || gates[gates.length - 1];
+  const flowSummary = buildHumanGateFlowText(gates, blocking?.gate_id || analysis.blocking_gate, isAuto);
+
+  const gatePills = gates.map((g, idx) => {
+    const st = g.status || 'skipped';
+    const ico = statusIcon[st] || '·';
+    const meta = humanGateMeta(g.gate_id);
+    const stLabel = st === 'pass' ? '통과' : (st === 'fail' ? '여기서 걸림' : (st === 'pending' ? '확인 대기' : '생략'));
+    const tip = `${meta.title} (${stLabel}): ${meta.checks}${g.reason ? ' | 사유: ' + g.reason : ''}${g.counter_evidence ? ' | 참고: ' + g.counter_evidence : ''}`;
+    const arrow = idx > 0 ? '<span style="color:var(--muted);font-size:11px;align-self:center;">→</span>' : '';
+    return `${arrow}<span class="gate-pill g-${esc(st)}" title="${esc(tip)}">${ico} ${esc(meta.short)}</span>`;
+  }).join('');
+
+  const pmMeta = primaryGate ? humanGateMeta(primaryGate.gate_id) : null;
   const reasonLine = primaryGate
-    ? `<b>${esc(primaryGate.gate_id)} ${blocking ? '차단 사유' : '판정 근거'}:</b> ${esc(primaryGate.reason || '')}${primaryGate.counter_evidence ? `<div style="margin-top:3px;font-size:11.5px;color:var(--muted);">반증/참고: ${esc(primaryGate.counter_evidence)}</div>` : ''}`
+    ? `<b>${esc(pmMeta.title)} ${blocking ? '차단 이유' : '통과 근거'}:</b> ${esc(primaryGate.reason || '')}${primaryGate.counter_evidence ? `<div style="margin-top:3px;font-size:11.5px;color:var(--muted);">참고 확인: ${esc(primaryGate.counter_evidence)}</div>` : ''}`
     : '';
 
   const dc = analysis.domain_context || {};
@@ -3868,24 +3933,24 @@ function renderExplainCard(analysis) {
     const isRes = (dc.resolved_rules || []).some(r => r.concept_id === con);
     const isExp = (dc.explicit_rules || []).some(r => r.concept_id === con);
     const cls = isGap ? 'b-err' : (isRes ? 'b-ok' : (isExp ? 'b-info' : 'b-muted'));
-    const tag = isGap ? '누락(RuleGap)' : (isRes ? '승인확정' : (isExp ? '공고명시' : '개념'));
+    const tag = isGap ? '공고 누락' : (isRes ? '승인 확정' : (isExp ? '공고 명시' : '관련 주제'));
     chips.push(`<span class="badge ${cls}">${esc(con)} · ${tag}</span>`);
   });
   const topTacit = (dc.tacit_hints || [])[0];
   const tacitLine = topTacit
-    ? `<div style="font-size:11.5px;color:var(--ink-2);padding:5px 8px;border-radius:var(--radius-sm);background:var(--warn-bg);border:1px solid rgba(217,119,6,0.22);"><b>참고 암묵지 (${esc(topTacit.id)}):</b> ${esc(topTacit.title)} — ${esc(topTacit.rule_statement)}</div>`
+    ? `<div style="font-size:11.5px;color:var(--ink-2);padding:5px 8px;border-radius:var(--radius-sm);background:var(--warn-bg);border:1px solid rgba(217,119,6,0.22);"><b>운영 참고 기준 (${esc(topTacit.id)}):</b> ${esc(topTacit.title)} — ${esc(topTacit.rule_statement)}</div>`
     : '';
 
   const topAnn = (analysis.ann_hits || [])[0];
   const topIntra = (analysis.intra_hits || [])[0];
   const scoreHints = [];
   if (topAnn) {
-    const semPart = topAnn.semantic_score ? ` (의미 ${Math.round(topAnn.semantic_score * 100)}%)` : '';
-    scoreHints.push(`최고 공고 어휘 ${Math.round(topAnn.score * 100)}%${semPart}`);
+    const semPart = topAnn.semantic_score ? ` (말뜻 유사도 ${Math.round(topAnn.semantic_score * 100)}%)` : '';
+    scoreHints.push(`공고 단어 일치 ${Math.round(topAnn.score * 100)}%${semPart}`);
   }
   if (topIntra) {
-    const semPart = topIntra.semantic_score ? ` (의미 ${Math.round(topIntra.semantic_score * 100)}%)` : '';
-    scoreHints.push(`기답변 어휘 ${Math.round(topIntra.score * 100)}%${semPart}`);
+    const semPart = topIntra.semantic_score ? ` (말뜻 유사도 ${Math.round(topIntra.semantic_score * 100)}%)` : '';
+    scoreHints.push(`기존 답변 일치 ${Math.round(topIntra.score * 100)}%${semPart}`);
   }
   const prov = analysis.policy_provenance || {};
   const provText = prov.policy_id ? `${prov.policy_id} · #${prov.policy_sha256_short || ''}` : '';
@@ -3893,9 +3958,10 @@ function renderExplainCard(analysis) {
   card.className = `card explain-card ${accent}`;
   card.innerHTML = `
     <div class="row">
-      <strong style="font-size:12.5px;color:var(--ink);">AI 판단 근거 · 온톨로지 · 5단계 게이트</strong>
+      <strong style="font-size:12.5px;color:var(--ink);">AI가 거른 순서와 걸러진 이유 (1→5단계)</strong>
       <div class="pills-row">${retBadge}${stateBadge}</div>
     </div>
+    <div style="font-size:12px;font-weight:700;color:${blocking ? 'var(--err)' : 'var(--ok)'};">${blocking ? '✕' : '✓'} ${esc(flowSummary.headline)}</div>
     <div class="gate-strip">${gatePills}</div>
     ${reasonLine ? `<div class="explain-reason">${reasonLine}</div>` : ''}
     ${chips.length ? `<div class="pills-row">${chips.join('')}</div>` : ''}
@@ -4325,7 +4391,7 @@ function renderTraceStats() {
   if (!bar) return;
   const s = TRACE_STATS || { total: 0, auto_answered: 0, auto_with_staff: 0, with_staff_total: 0, avg_auto_factual_overlap: null, escalated: 0, urgent_blocked: 0, hybrid_count: 0, avg_latency_ms: 0, gate_blocks: {} };
   const gb = s.gate_blocks || {};
-  const gateSummary = ['G1','G2','G3','G4','G5'].filter(k => gb[k] > 0).map(k => `${k}:${gb[k]}`).join(' · ');
+  const gateSummary = ['G1','G2','G3','G4','G5'].filter(k => gb[k] > 0).map(k => `${humanGateMeta(k).step}:${gb[k]}`).join(' · ');
   const overlap = s.avg_auto_factual_overlap != null && Number.isFinite(Number(s.avg_auto_factual_overlap))
     ? `${Math.round(Number(s.avg_auto_factual_overlap) * 100)}%`
     : '-';
@@ -4336,9 +4402,9 @@ function renderTraceStats() {
     `<span class="badge b-muted tabular">자동↔운영진 사실일치 ${overlap}</span>`,
     `<span class="badge b-warn tabular">검토보류 ${s.escalated}</span>`,
     s.urgent_blocked ? `<span class="badge b-err tabular">긴급차단 ${s.urgent_blocked}</span>` : '',
-    gateSummary ? `<span class="badge b-muted tabular">게이트 차단 ${esc(gateSummary)}</span>` : '',
-    `<span class="badge b-info tabular">LLM 실제 호출 ${s.llm_count || 0}/${s.total}</span>`,
-    s.g5_error_count ? `<span class="badge b-err tabular">G5 검증 오류 차단 ${s.g5_error_count}</span>` : '',
+    gateSummary ? `<span class="badge b-muted tabular">단계별 걸림 ${esc(gateSummary)}</span>` : '',
+    `<span class="badge b-info tabular">AI 실제 호출 ${s.llm_count || 0}/${s.total}</span>`,
+    s.g5_error_count ? `<span class="badge b-err tabular">5단계 AI 오류 보류 ${s.g5_error_count}</span>` : '',
     `<span class="badge b-muted tabular">평균 ${s.avg_latency_ms}ms · 하이브리드 ${s.hybrid_count}/${s.total}</span>`,
   ].join('');
 }
@@ -4402,11 +4468,12 @@ function renderTraceList() {
   listEl.innerHTML = moreBanner + visible.map(t => {
     const sel = t.trace_id === SELECTED_TRACE_ID ? 'selected' : '';
     const isAuto = t.can_auto_answer || t.decision_state === 'auto_answer';
+    const bgLabel = t.blocking_gate ? `${humanGateMeta(t.blocking_gate).short} 걸림` : '보류';
     const stBadge = isAuto
-      ? '<span class="badge b-ok">자동답변</span>'
+      ? '<span class="badge b-ok">1~5단계 통과 · 자동답변</span>'
       : (t.decision_state === 'urgent_block'
-        ? `<span class="badge b-err">긴급차단 ${esc(t.blocking_gate || '')}</span>`
-        : `<span class="badge b-warn">보류 ${esc(t.blocking_gate || '')}</span>`);
+        ? `<span class="badge b-err">긴급 · ${esc(bgLabel)}</span>`
+        : `<span class="badge b-warn">보류 · ${esc(bgLabel)}</span>`);
     const staffBadge = t.has_actual_staff_reply
       ? '<span class="badge b-info">실제답변 대조 가능</span>'
       : '';
@@ -4533,7 +4600,9 @@ function renderTraceVisual(tr) {
   document.getElementById('traceSelTitle').textContent = tr.question_title || '(제목 없음)';
   document.getElementById('traceSelBadges').innerHTML = [
     `<span class="badge ${isHyb ? 'b-info' : 'b-muted'}">${esc(formatRetrievalModeLabel(tr.retrieval_mode))}</span>`,
-    isAuto ? '<span class="badge b-ok">최종: 자동답변 통과</span>' : `<span class="badge ${tr.decision_state === 'urgent_block' ? 'b-err' : 'b-warn'}">최종: ${esc(tr.blocking_gate || '보류')} 차단</span>`,
+    isAuto
+      ? '<span class="badge b-ok">최종: 1~5단계 통과(자동답변)</span>'
+      : `<span class="badge ${tr.decision_state === 'urgent_block' ? 'b-err' : 'b-warn'}">최종: ${esc(tr.blocking_gate ? humanGateMeta(tr.blocking_gate).title + '에서 걸림' : '보류')}</span>`,
     `<span class="badge b-muted tabular">${tr.latency_ms}ms</span>`,
     tr.ann_version ? `<span class="badge b-info" title="최종 수정 ${esc(tr.ann_version.modified_at || '-')}">공고 ${esc(tr.ann_version.version || 'v1')}</span>` : '',
   ].join('');
@@ -4565,25 +4634,29 @@ function renderTraceVisual(tr) {
     const isRes = (dc.resolved_rules || []).some(r => r.concept_id === con);
     const isExp = (dc.explicit_rules || []).some(r => r.concept_id === con);
     const cls = isGap ? 'b-err' : (isRes ? 'b-ok' : (isExp ? 'b-info' : 'b-muted'));
-    const tag = isGap ? 'RuleGap 누락' : (isRes ? '승인 확정' : (isExp ? 'ExplicitRule' : '개념'));
+    const tag = isGap ? '공고 누락' : (isRes ? '승인 확정' : (isExp ? '공고 명시' : '관련 주제'));
     return `<span class="badge ${cls}">${esc(con)} · ${tag}</span>`;
   }).join('');
 
-  // Stage 1a: G1~G4 Non-Compensatory Gate Chain
+  // Sequential 5-step human-readable filtering explanation
   const gates = tr.decision_gates || [];
   const g14 = gates.filter(g => ['G1','G2','G3','G4'].includes(g.gate_id));
   const g5 = gates.find(g => g.gate_id === 'G5');
-  const stIcon = { pass: '✓ 통과', fail: '✕ 차단', pending: '◐ 대기', skipped: '· 생략' };
+  const stIcon = { pass: '✓ 통과', fail: '✕ 여기서 걸러짐', pending: '◐ 확인 대기', skipped: '· 앞 단계에서 멈춰 생략' };
   const g14Failed = g14.some(g => g.status === 'fail');
-  const g14Html = g14.map(g => `
+  const flowSummary = buildHumanGateFlowText(gates, tr.blocking_gate, isAuto);
+  const g14Html = g14.map(g => {
+    const meta = humanGateMeta(g.gate_id);
+    return `
     <div class="gate-node g-${esc(g.status || 'skipped')}">
-      <div class="row"><strong>${esc(g.gate_id)}</strong><span>${stIcon[g.status] || '·'}</span></div>
-      <div style="font-weight:600;color:var(--ink);">${esc(g.name)}</div>
-      <div style="font-size:11px;color:var(--ink-2);">${esc(g.reason || '')}</div>
-      ${g.counter_evidence ? `<div style="font-size:10.5px;color:var(--err);">반증: ${esc(g.counter_evidence)}</div>` : ''}
+      <div class="row"><strong>${esc(meta.title)}</strong><span>${stIcon[g.status] || '·'}</span></div>
+      <div style="font-size:11px;color:var(--muted);">${esc(meta.checks)}</div>
+      <div style="font-size:11.5px;color:var(--ink-2);font-weight:600;">${esc(g.reason || '')}</div>
+      ${g.counter_evidence ? `<div style="font-size:10.5px;color:var(--err);">참고: ${esc(g.counter_evidence)}</div>` : ''}
       ${g.evidence_id ? `<div style="font-size:10px;color:var(--muted);font-family:monospace;">${esc(g.evidence_id)}</div>` : ''}
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   // Stage 1b: G5 Binary LLM Entailment
   const g5St = g5?.status || 'skipped';
@@ -4661,45 +4734,57 @@ function renderTraceVisual(tr) {
 
   document.getElementById('traceVisualStage').innerHTML = `
     ${fullBodyHtml}
+    <div class="pipe-stage ${isAuto ? 'st-pass' : (tr.decision_state === 'urgent_block' ? 'st-fail' : 'st-warn')}">
+      <div class="row">
+        <strong style="font-size:13px;">한눈에 보는 거르기 결과 · 어느 단계에서 걸러졌나?</strong>
+        <span class="badge ${isAuto ? 'b-ok' : 'b-err'}">${isAuto ? '1~5단계 모두 통과' : esc(tr.blocking_gate ? humanGateMeta(tr.blocking_gate).title + ' 걸림' : '운영진 이관')}</span>
+      </div>
+      <div style="font-size:12.5px;font-weight:700;color:${isAuto ? 'var(--ok)' : 'var(--err)'};">${esc(flowSummary.headline)}</div>
+      <div style="font-size:11.5px;color:var(--ink-2);"><b>진행 순서:</b> ${esc(flowSummary.trail)}</div>
+    </div>
+
+    <div class="pipe-arrow"><span>↓ 아래는 단계별 상세 근거</span></div>
+
     <div class="pipe-stage st-info">
       <div class="row">
-        <strong style="font-size:13px;">STAGE 0 · 하이브리드 근거 검색 (랭킹↔게이트 분리) &amp; 온톨로지 조회</strong>
+        <strong style="font-size:13px;">준비 · 관련 공고 및 기존 공식 답변 찾기</strong>
         <span class="badge ${isHyb ? 'b-info' : 'b-muted'}">${esc(formatRetrievalModeLabel(tr.retrieval_mode))}</span>
       </div>
-      <div style="font-size:11.5px;color:var(--muted);">파란 막대(어휘)는 안전 게이트 판정에, 보라 막대(bge-m3 의미)는 패러프레이즈 근거 순위 끌어올리기에 분리 사용됩니다.</div>
+      <div style="font-size:11.5px;color:var(--muted);">단어가 직접 겹치는 정도(파란 막대)로 안전 통과 여부를 따지고, 말뜻 유사도(보라 막대)로 표현이 다른 질문도 찾아냅니다.</div>
       ${dcChips ? `<div class="pills-row">${dcChips}</div>` : ''}
       <div style="display:flex;flex-direction:column;gap:6px;">${hitsHtml}</div>
     </div>
 
-    <div class="pipe-arrow"><span>↓ 어휘 기준 + Context DB 전달</span></div>
+    <div class="pipe-arrow"><span>↓ 찾은 근거를 갖고 1→2→3→4단계 순서대로 안전 점검</span></div>
 
     <div class="pipe-stage ${g14Failed ? 'st-fail' : 'st-pass'}">
       <div class="row">
-        <strong style="font-size:13px;">STAGE 1a · 4단계 비보상형 결정적 게이트 (G1 → G2 → G3 → G4)</strong>
-        <span class="badge ${g14Failed ? 'b-err' : 'b-ok'}">${g14Failed ? esc(tr.blocking_gate) + '에서 차단' : 'G1~G4 전부 통과'}</span>
+        <strong style="font-size:13px;">1~4단계 안전 점검 (1.모순/오류 → 2.금칙/고위험 → 3.공고누락 → 4.근거충분)</strong>
+        <span class="badge ${g14Failed ? 'b-err' : 'b-ok'}">${g14Failed ? esc(humanGateMeta(tr.blocking_gate).title) + '에서 걸러짐' : '1~4단계 모두 통과'}</span>
       </div>
       <div class="gate-chain">${g14Html}</div>
     </div>
 
-    <div class="pipe-arrow"><span>↓ ${g14Failed ? '선행 게이트 차단 → G5 생략' : 'G1~G4 통과 후보만 LLM 함의 검증'}</span></div>
+    <div class="pipe-arrow"><span>↓ ${g14Failed ? '앞 단계에서 이미 걸러져 5단계 AI 확인은 건너뜀' : '1~4단계를 모두 통과해 5단계 AI 문장 최종 확인 진행'}</span></div>
 
     <div class="pipe-stage ${g5Class}">
       <div class="row">
-        <strong style="font-size:13px;">STAGE 1b · G5 이진 LLM 함의 검증 (Entailment Gate)</strong>
+        <strong style="font-size:13px;">5단계 · AI 문장 최종 확인 (찾은 공고 문장이 질문 조건에 직접 답하는지 재검증)</strong>
         <span class="badge ${g5St === 'pass' ? 'b-ok' : (g5St === 'fail' ? 'b-err' : 'b-muted')}">${esc(stIcon[g5St] || g5St)}</span>
       </div>
-      <div style="font-size:12px;color:var(--ink-2);">${esc(g5?.reason || '검증 생략')}</div>
-      ${g5?.counter_evidence ? `<div style="font-size:11.5px;color:var(--err);">반증: ${esc(g5.counter_evidence)}</div>` : ''}
+      <div style="font-size:11.5px;color:var(--muted);">${esc(humanGateMeta('G5').checks)}</div>
+      <div style="font-size:12px;color:var(--ink-2);">${esc(g5?.reason || '앞 단계에서 걸러져 검증 생략')}</div>
+      ${g5?.counter_evidence ? `<div style="font-size:11.5px;color:var(--err);">보류 이유: ${esc(g5.counter_evidence)}</div>` : ''}
       ${(tr.entailment && tr.entailment.outcome && tr.entailment.outcome !== 'not_run')
-        ? `<div class="pills-row"><span class="badge ${tr.entailment.outcome === 'error' ? 'b-err' : 'b-info'}">실제 LLM 호출 · ${esc(tr.entailment.provider || '')} · ${esc(tr.entailment.model || '')}</span><span class="badge b-muted tabular">${Number(tr.entailment.latency_ms) || 0}ms · ${Number(tr.entailment.attempts) || 0}회 시도</span>${tr.entailment.fallback_from ? `<span class="badge b-warn">${esc(tr.entailment.fallback_from)} 실패 → Ollama 대체</span>` : ''}</div>`
+        ? `<div class="pills-row"><span class="badge ${tr.entailment.outcome === 'error' ? 'b-err' : 'b-info'}">실제 AI 호출 · ${esc(tr.entailment.provider || '')} · ${esc(tr.entailment.model || '')}</span><span class="badge b-muted tabular">${Number(tr.entailment.latency_ms) || 0}ms · ${Number(tr.entailment.attempts) || 0}회 시도</span>${tr.entailment.fallback_from ? `<span class="badge b-warn">${esc(tr.entailment.fallback_from)} 실패 → Ollama 대체</span>` : ''}</div>`
         : ''}
     </div>
 
-    <div class="pipe-arrow"><span>↓ 최종 의사결정 · 응답 생성</span></div>
+    <div class="pipe-arrow"><span>↓ 최종 처리 결정 · 답변 초안 생성</span></div>
 
     <div class="pipe-stage ${actClass}">
       <div class="row">
-        <strong style="font-size:13px;">STAGE 2 · 최종 액션 &amp; 생성 결과 (${esc(tr.route_label || tr.route)})</strong>
+        <strong style="font-size:13px;">최종 결과 · ${esc(tr.route_label || tr.route)}</strong>
         <span class="badge ${isAuto ? 'b-ok' : 'b-warn'}">${esc(tr.provider)} · ${esc(tr.model)}</span>
       </div>
       <div style="font-size:12px;color:var(--ink-2);"><b>저장 정책:</b> ${esc(tr.storage_policy?.label || '-')} — ${esc(tr.storage_policy?.reason || '')}</div>
@@ -5003,9 +5088,10 @@ async function runPreflight() {
   if (pfHint) {
     const isHyb = String(res.retrieval_mode || '').startsWith('hybrid_');
     const bgGate = (res.decision_gates || []).find(g => g.gate_id === res.blocking_gate);
+    const bgMeta = bgGate ? humanGateMeta(bgGate.gate_id) : null;
     const summaryTxt = res.ai_answer_eligible
-      ? 'G1~G4 안전 게이트 통과 · 공고·기답변 근거로 자동답변 가능'
-      : (bgGate ? `${bgGate.gate_id} 보류: ${bgGate.reason}` : '운영진 확인 필요');
+      ? '1~4단계 안전 점검 통과 · 공고·기답변 근거로 자동답변 가능'
+      : (bgGate ? `${bgMeta.title}에서 걸림: ${bgGate.reason}` : '운영진 확인 필요');
     const dcConcepts = (res.domain_context?.concepts || []).slice(0, 2);
     pfHint.setAttribute('role', 'status');
     pfHint.setAttribute('aria-live', 'polite');
@@ -5013,7 +5099,7 @@ async function runPreflight() {
     pfHint.setAttribute('data-missing-slots', reqSlotKeys.join(','));
     pfHint.classList.remove('hidden');
     pfHint.innerHTML = `
-      <span><b>판정 요약:</b> ${esc(summaryTxt)}${dcConcepts.length ? ` <span style="color:var(--muted);">(${esc(dcConcepts.join(', '))})</span>` : ''}</span>
+      <span><b>확인 결과:</b> ${esc(summaryTxt)}${dcConcepts.length ? ` <span style="color:var(--muted);">(${esc(dcConcepts.join(', '))})</span>` : ''}</span>
       <span class="badge ${isHyb ? 'b-info' : 'b-muted'}">${esc(formatRetrievalModeLabel(res.retrieval_mode))}</span>
     `;
   }
