@@ -250,6 +250,26 @@
   .stage-card.s-purple { border-left-color: var(--purple); }
   .stage-card.s-green { border-left-color: var(--ok); }
   .stage-card.s-amber { border-left-color: var(--warn); }
+  .stage-subgrid-2x2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    margin-top: 2px;
+  }
+  .stage-mini-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--ink-2);
+  }
+  .stage-mini-box b { font-size: 12px; color: var(--ink); }
   .stage-arrow {
     display: flex;
     align-items: center;
@@ -287,7 +307,7 @@
   }
   .slider-row {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr) 52px;
+    grid-template-columns: 132px minmax(0, 1fr) 64px;
     align-items: center;
     gap: 8px;
     font-size: 12px;
@@ -296,13 +316,14 @@
   input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
   .meter-row {
     display: grid;
-    grid-template-columns: 112px minmax(0, 1fr) 48px;
+    grid-template-columns: 126px minmax(0, 1fr) 118px;
     align-items: center;
     gap: 8px;
     font-size: 12px;
     font-weight: 600;
   }
-  .track { height: 9px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+  .track { position: relative; height: 9px; border-radius: 999px; background: #e2e8f0; overflow: visible; }
+  .track-thresh { position: absolute; top: -3px; bottom: -3px; left: 28%; width: 2px; background: var(--err); z-index: 2; border-radius: 1px; }
   .fill-blue { height: 100%; background: var(--primary); border-radius: 999px; transition: width .12s; }
   .fill-purple { height: 100%; background: var(--purple); border-radius: 999px; transition: width .12s; }
   .fill-green { height: 100%; background: var(--ok); border-radius: 999px; transition: width .12s; }
@@ -394,9 +415,10 @@
     .container { padding: 12px 10px calc(28px + env(safe-area-inset-bottom)); gap: 12px; }
     .panel { padding: 13px 12px; }
     .grid-3, .grid-cards { grid-template-columns: 1fr; }
-    .slider-row { grid-template-columns: 1fr 48px; }
+    .slider-row { grid-template-columns: 1fr 56px; }
     .slider-row span:first-child { grid-column: 1 / -1; }
-    .meter-row { grid-template-columns: 88px minmax(0, 1fr) 40px; font-size: 11px; }
+    .meter-row { grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 11.5px; }
+    .meter-row .track { grid-column: 1 / -1; order: 3; }
     input[type="text"], select { font-size: 16px; width: 100%; }
   }
 </style>
@@ -467,10 +489,15 @@
 
           <button type="button" class="stage-card s-red" data-stage="s1a" onclick="selectStage('s1a', this)">
             <div class="row">
-              <strong>1~4단계 · 순서대로 안전 거르기 (모순 → 금칙 → 누락 → 근거)</strong>
+              <strong>1~4단계 · 순서대로 안전 거르기 (1 → 2 → 3 → 4)</strong>
               <span class="badge b-err">한 단계라도 걸리면 즉시 보류</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);"><b>1단계</b> 모순·계정 오류 → <b>2단계</b> 금칙·고위험 예외·짧고 모호한 질문 → <b>3단계</b> 공고에 기준 누락 → <b>4단계</b> 공고·기존 답변과 근거 충분성(28%·36% 기준)을 차례로 검사합니다.</div>
+            <div class="stage-subgrid-2x2">
+              <div class="stage-mini-box"><b>1단계 · 모순/오류</b><span>공고 수치 충돌이나 계정·제출 오류는 바로 운영진 전달</span></div>
+              <div class="stage-mini-box"><b>2단계 · 금칙/고위험</b><span>금칙어·외국인/미성년·저작권 예외·짧고 모호한 질문 차단</span></div>
+              <div class="stage-mini-box"><b>3단계 · 공고 누락</b><span>공고에 빠진 기준이거나 새 유권해석이 필요하면 보류</span></div>
+              <div class="stage-mini-box"><b>4단계 · 근거 충분성</b><span>공고(28점)·기답변(36점) 단어 겹침 기준 이상만 통과</span></div>
+            </div>
           </button>
 
           <div class="stage-arrow"><span>↓ 1~4단계를 전부 통과한 질문만 5단계로 이동</span></div>
@@ -519,38 +546,43 @@
           <div class="panel-hdr">
             <div>
               <h3 class="panel-title">체험해 보기: 왜 "뜻이 비슷해도" 함부로 답하지 않나요?</h3>
-              <p class="panel-sub">슬라이더를 움직여 공고와 "단어만 다른 같은 질문" vs "비슷해 보이지만 위험한 예외 질문"의 차이를 확인해 보세요.</p>
+              <p class="panel-sub">두 점수는 "정확도 확률(%)"이 아니라 <b>100점 만점 유사도 점수</b>입니다. 아래 3가지 버튼이나 막대를 움직여 보세요.</p>
             </div>
             <div class="pills">
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(8, 62)">단어 다른 같은 질문</button>
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(12, 85)">위험한 예외 함정</button>
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(34, 74)">공고에 딱 적힌 질문</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(8, 62)">① 표현만 다른 질문</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(12, 85)">② 위험한 예외 함정</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(34, 74)">③ 공고에 딱 적힌 질문</button>
             </div>
           </div>
 
           <div class="sim-box">
+            <div style="font-size:11.5px;color:var(--ink-2);line-height:1.45;">
+              • <b>단어 겹침 점수</b>: 질문과 공고 문장에 똑같은 핵심 단어가 얼마나 겹치는지 (<b>28점 이상</b>이어야 자동답변 안전 통과)<br/>
+              • <b>말뜻 비슷함 점수</b>: 단어가 달라도 AI가 같은 주제의 질문인지 매긴 점수 (참고자료를 찾아 띄울 때만 사용)
+            </div>
             <div class="slider-row">
-              <span>공고와 같은 단어 겹침</span>
+              <span>① 단어 겹침 점수</span>
               <input type="range" id="slLex" min="0" max="100" value="12" oninput="updateFormulaSim()" />
-              <span id="valLex" class="tabular">12%</span>
+              <span id="valLex" class="tabular">12점</span>
             </div>
             <div class="slider-row">
-              <span>문장 말뜻 비슷함 (AI)</span>
+              <span>② 말뜻 비슷함 점수</span>
               <input type="range" id="slCos" min="30" max="95" value="85" oninput="updateFormulaSim()" />
-              <span id="valCos" class="tabular">0.85</span>
+              <span id="valCos" class="tabular">85점</span>
             </div>
-            <div style="border-top:1px dashed var(--border-strong);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
+            <div style="border-top:1px dashed var(--border-strong);padding-top:8px;display:flex;flex-direction:column;gap:7px;">
               <div class="meter-row">
-                <span>참고자료 추천 점수</span>
+                <span>참고자료 화면 띄우기</span>
                 <div class="track"><div id="barRank" class="fill-purple" style="width:50%;"></div></div>
                 <span id="txtRank" class="tabular">-</span>
               </div>
               <div class="meter-row">
-                <span>자동답변 안전 기준</span>
-                <div class="track"><div id="barGate" class="fill-blue" style="width:12%;"></div></div>
+                <span>AI 자동답변 통과 기준</span>
+                <div class="track" title="빨간 선(28점)을 넘어야 AI 자동답변 후보가 됩니다"><div class="track-thresh"></div><div id="barGate" class="fill-blue" style="width:12%;"></div></div>
                 <span id="txtGate" class="tabular">-</span>
               </div>
             </div>
+            <div id="simExample" style="font-size:12px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 10px;"></div>
             <div id="simVerdict" class="quote" style="margin:0;"></div>
           </div>
         </div>
@@ -910,10 +942,12 @@ function setSimPreset(lexPct, cosPct) {
 }
 
 function updateFormulaSim() {
-  const lex = Number(document.getElementById('slLex').value) / 100;
-  const cos = Number(document.getElementById('slCos').value) / 100;
-  document.getElementById('valLex').textContent = Math.round(lex * 100) + '%';
-  document.getElementById('valCos').textContent = cos.toFixed(2);
+  const lexPct = Number(document.getElementById('slLex').value);
+  const cosPct = Number(document.getElementById('slCos').value);
+  const lex = lexPct / 100;
+  const cos = cosPct / 100;
+  document.getElementById('valLex').textContent = `${lexPct}점`;
+  document.getElementById('valCos').textContent = `${cosPct}점`;
 
   const semCal = Math.max(0, Math.min(1, (cos - 0.45) / 0.40));
   const rank = Math.max(lex, 0.45 * lex + 0.55 * semCal);
@@ -922,19 +956,27 @@ function updateFormulaSim() {
   const gatePct = Math.round(gate * 100);
 
   document.getElementById('barRank').style.width = rankPct + '%';
-  document.getElementById('txtRank').textContent = rankPct + '%';
+  document.getElementById('txtRank').textContent = rankPct >= 18 ? `화면에 표시 (${rankPct}점)` : `숨김 (${rankPct}점)`;
   document.getElementById('barGate').style.width = gatePct + '%';
-  document.getElementById('txtGate').textContent = gatePct + '%';
+  document.getElementById('txtGate').textContent = gatePct >= 28 ? `통과 (${gatePct}/28점)` : `보류 (${gatePct}/28점)`;
 
+  const exEl = document.getElementById('simExample');
+  let exHtml = '';
   let msg = '';
   if (gate >= 0.28) {
-    msg = `✓ 참고자료 점수(${rankPct}%)와 단어 일치 기준(${gatePct}% ≥ 28%)을 모두 통과했습니다. 이어서 5단계 AI 문장 최종 확인으로 넘어가 공고가 직접 답하는지 한 번 더 확인합니다.`;
+    exHtml = `<b>비슷한 실제 사례:</b> 공고 <i>"팀 최대 인원 4명"</i> ↔ 질문 <i>"팀원은 최대 몇 명까지 구성 가능한가요?"</i>`;
+    msg = `✓ 공고 속 핵심 단어가 기준(28점) 이상 겹쳐(<b>${gatePct}점</b>) 근거가 뚜렷합니다. 이어서 <b>5단계 AI 문장 확인</b>에서 공고가 이 질문 조건을 직접 허용/설명하는지 마지막으로 확인한 뒤 안내합니다.`;
   } else if (rank >= 0.18) {
-    msg = `🛡 안전 분리 작동! AI가 문장 뜻을 이해해 관련 공고는 참고자료(${rankPct}%)로 잘 찾아오지만, 실제 단어 일치가 28% 미만(${gatePct}%)이라 자동답변은 멈추고(4단계 차단) 운영진에게 초안만 전달합니다.`;
+    exHtml = cosPct >= 75
+      ? `<b>비슷한 실제 사례 (위험한 예외 함정):</b> 공고 <i>"사전학습 모델 사용 가능"</i> ↔ 질문 <i>"그럼 OpenAI 외부 API 호출해도 되나요?"</i>`
+      : `<b>비슷한 실제 사례 (표현만 다른 질문):</b> 공고 <i>"1일 최대 제출 5회"</i> ↔ 질문 <i>"하루에 결과 파일 몇 번까지 올리나요?"</i>`;
+    msg = `🛡 안전 분리 작동! 단어가 달라 겹침은 낮지만(<b>${gatePct}점 &lt; 기준 28점</b>) AI가 말뜻(<b>${cosPct}점</b>)을 이해해 <b>관련 공고는 화면에 잘 띄워줍니다</b>. 다만 AI가 혼자 오답을 내지 않도록 <b>자동답변은 4단계에서 멈추고 운영진에게 초안만 넘깁니다.</b>`;
   } else {
-    msg = `✕ 단어 일치(${gatePct}%)와 말뜻 비슷함(${cos.toFixed(2)})이 모두 낮아 공고에 없는 새 질문으로 보고 운영진 검토 큐로 보냅니다.`;
+    exHtml = `<b>비슷한 실제 사례 (공고에 없는 새 질문):</b> <i>"발표 자료에 폰트는 무엇을 써야 하나요?"</i> (공고에 관련 문장 없음)`;
+    msg = `✕ 단어 겹침(<b>${gatePct}점</b>)과 말뜻 비슷함(<b>${cosPct}점</b>)이 모두 낮아 공고에 관련 조항이 없는 새 질문으로 판단해 운영진 검토 큐로 보냅니다.`;
   }
-  document.getElementById('simVerdict').textContent = msg;
+  if (exEl) exEl.innerHTML = exHtml;
+  document.getElementById('simVerdict').innerHTML = msg;
 }
 
 function renderLiveTelemetry() {
