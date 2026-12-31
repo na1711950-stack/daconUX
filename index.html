@@ -2267,9 +2267,12 @@ function buildHumanGateFlowText(gates, blockingGate, isAuto) {
     const stateTxt = st === 'pass' ? '통과' : (st === 'fail' ? '여기서 걸림' : (st === 'pending' ? '확인 대기' : '생략'));
     return `${m.short}(${stateTxt})`;
   }).join(' → ');
+  const g5Status = byId.G5?.status || 'skipped';
   const mBlock = blockingGate ? humanGateMeta(blockingGate) : null;
   const headline = isAuto
-    ? '1~5단계를 모두 통과해 공고·FAQ 근거 기반 자동답변 대상으로 분류됐습니다.'
+    ? (g5Status === 'pass'
+      ? '1~5단계를 모두 통과해 공고·FAQ 근거 기반 자동답변 대상으로 분류됐습니다.'
+      : '1~4단계 안전 점검을 통과해 공고·FAQ 근거로 자동답변이 가능합니다.')
     : (mBlock?.blocked || '확실한 공고 근거가 부족해 운영진 확인으로 넘겼습니다.');
   return { headline, trail };
 }
@@ -3893,6 +3896,7 @@ function renderExplainCard(analysis) {
   }
 
   const state = analysis.decision_state || (analysis.ai_answer_eligible ? 'auto_answer' : 'escalate_review');
+  const isAuto = state === 'auto_answer';
   const accent = state === 'auto_answer' ? 'l-ok' : (state === 'urgent_block' ? 'l-err' : 'l-warn');
   const stateBadge = state === 'auto_answer'
     ? '<span class="badge b-ok">자동답변 가능</span>'
@@ -4469,8 +4473,9 @@ function renderTraceList() {
     const sel = t.trace_id === SELECTED_TRACE_ID ? 'selected' : '';
     const isAuto = t.can_auto_answer || t.decision_state === 'auto_answer';
     const bgLabel = t.blocking_gate ? `${humanGateMeta(t.blocking_gate).short} 걸림` : '보류';
+    const g5Passed = (t.decision_gates || []).some(g => g.gate_id === 'G5' && g.status === 'pass');
     const stBadge = isAuto
-      ? '<span class="badge b-ok">1~5단계 통과 · 자동답변</span>'
+      ? `<span class="badge b-ok">${g5Passed ? '1~5단계' : '1~4단계'} 통과 · 자동답변</span>`
       : (t.decision_state === 'urgent_block'
         ? `<span class="badge b-err">긴급 · ${esc(bgLabel)}</span>`
         : `<span class="badge b-warn">보류 · ${esc(bgLabel)}</span>`);
@@ -4601,7 +4606,7 @@ function renderTraceVisual(tr) {
   document.getElementById('traceSelBadges').innerHTML = [
     `<span class="badge ${isHyb ? 'b-info' : 'b-muted'}">${esc(formatRetrievalModeLabel(tr.retrieval_mode))}</span>`,
     isAuto
-      ? '<span class="badge b-ok">최종: 1~5단계 통과(자동답변)</span>'
+      ? `<span class="badge b-ok">최종: ${((tr.decision_gates || []).some(g => g.gate_id === 'G5' && g.status === 'pass') ? '1~5단계' : '1~4단계')} 통과(자동답변)</span>`
       : `<span class="badge ${tr.decision_state === 'urgent_block' ? 'b-err' : 'b-warn'}">최종: ${esc(tr.blocking_gate ? humanGateMeta(tr.blocking_gate).title + '에서 걸림' : '보류')}</span>`,
     `<span class="badge b-muted tabular">${tr.latency_ms}ms</span>`,
     tr.ann_version ? `<span class="badge b-info" title="최종 수정 ${esc(tr.ann_version.modified_at || '-')}">공고 ${esc(tr.ann_version.version || 'v1')}</span>` : '',
@@ -4737,7 +4742,7 @@ function renderTraceVisual(tr) {
     <div class="pipe-stage ${isAuto ? 'st-pass' : (tr.decision_state === 'urgent_block' ? 'st-fail' : 'st-warn')}">
       <div class="row">
         <strong style="font-size:13px;">한눈에 보는 거르기 결과 · 어느 단계에서 걸러졌나?</strong>
-        <span class="badge ${isAuto ? 'b-ok' : 'b-err'}">${isAuto ? '1~5단계 모두 통과' : esc(tr.blocking_gate ? humanGateMeta(tr.blocking_gate).title + ' 걸림' : '운영진 이관')}</span>
+        <span class="badge ${isAuto ? 'b-ok' : 'b-err'}">${isAuto ? ((g5St === 'pass') ? '1~5단계 모두 통과' : '1~4단계 통과') : esc(tr.blocking_gate ? humanGateMeta(tr.blocking_gate).title + ' 걸림' : '운영진 이관')}</span>
       </div>
       <div style="font-size:12.5px;font-weight:700;color:${isAuto ? 'var(--ok)' : 'var(--err)'};">${esc(flowSummary.headline)}</div>
       <div style="font-size:11.5px;color:var(--ink-2);"><b>진행 순서:</b> ${esc(flowSummary.trail)}</div>
