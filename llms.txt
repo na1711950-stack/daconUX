@@ -1,4 +1,4 @@
-# DACON · DAKER Q&A Agent Desk (Living Contest Rules)
+# Living DACON (DACON · DAKER Living Contest Rules)
 
 > 데이콘(dacon.io) 및 데이커(daker.ai) 대회의 최신 공고 원문, 운영진 확정 실시간 FAQ, 공고 사후 수정 이력, 그리고 공고 누락(RuleGap) 경보를 AI 에이전트가 1번의 HTTP 요청으로 읽을 수 있도록 제공하는 Living Rules 인덱스입니다.
 
