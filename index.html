@@ -1157,7 +1157,7 @@
       </select>
       <div class="context-actions">
         <button type="button" id="agentStatusBtn" class="btn btn-sm agent-pill host-only" onclick="openAgentConfig()" title="전체 대회에 공통 적용되는 AI 모델·기본 정책 설정"><span class="status-dot" id="agentDot"></span><span id="agentLabel">공통 AI 설정</span></button>
-        <a id="btnArchPage" class="btn btn-sm" href="architecture.html" title="에이전트 실행 원리 및 이중 온톨로지 전용 페이지">온톨로지 · 원리 ↗</a>
+        <a id="btnArchPage" class="btn btn-sm" href="architecture.html" title="AI가 질문을 거르는 순서와 대회 규칙 23가지를 쉽게 풀어 설명합니다">AI 작동 원리 · 규칙 사전 ↗</a>
         <button type="button" id="btnNewComp" class="btn btn-soft btn-sm host-only" onclick="openNewCompDialog()">+ 새 공고</button>
         <a id="compSourceLink" class="btn btn-sm" href="#" target="_blank" rel="noopener">원본 공고 ↗</a>
         <button type="button" id="btnResetComp" class="btn btn-sm host-only" onclick="resetCurrent()" title="데모 수정사항 초기화">초기화</button>
@@ -1384,7 +1384,7 @@
         <!-- Living Context DB Evolution Card (HITL Approval -> RuleGap to ExplicitRule -> Cross-Comp Tacit Promotion) -->
         <details class="fold-box" id="hostContextDbCard">
           <summary>
-            <span>Living Context DB · 운영진 승인 자동 학습</span>
+            <span>운영 지식 자동 학습 (공고 누락 → 공식 규칙 자동 등록)</span>
             <span class="pills-row" id="contextDbBadges"></span>
           </summary>
           <div class="fold-body" id="contextDbBody">
@@ -1399,7 +1399,7 @@
       <div id="settingsScopeBar" class="scope-bar">
         <div class="persona-switch" id="settingsScopeSwitch" role="tablist" aria-label="규칙 적용 범위">
           <button type="button" id="btnScopeComp" class="persona-btn active" role="tab" aria-pressed="true" onclick="switchSettingsScope('comp')">이 대회 맞춤 설정</button>
-          <button type="button" id="btnScopeGlobal" class="persona-btn" role="tab" aria-pressed="false" onclick="switchSettingsScope('global')">전체 공통 기본 규칙 (Stage 1~4)</button>
+          <button type="button" id="btnScopeGlobal" class="persona-btn" role="tab" aria-pressed="false" onclick="switchSettingsScope('global')">전체 대회 공통 규칙 (1~5단계)</button>
         </div>
         <div class="pills-row">
           <span class="badge b-muted" id="compCustomStateBadge">공통 기본값 사용 중</span>
@@ -1413,8 +1413,8 @@
         <div class="panel" style="gap:10px;padding:13px 15px;">
           <div class="row">
             <div>
-              <strong style="font-size:13px;color:var(--ink);">현재 상속 중인 공통 기본 규칙 (Stage 1~4)</strong>
-              <div style="font-size:11.5px;color:var(--muted);">이 대회 맞춤에서 비워 둔 항목은 아래 공통 규칙을 그대로 따릅니다. (🔒 잠금 가드는 모든 대회에 항상 적용)</div>
+              <strong style="font-size:13px;color:var(--ink);">현재 이어받아 적용 중인 전체 공통 규칙</strong>
+              <div style="font-size:11.5px;color:var(--muted);">이 대회 맞춤에서 비워 둔 항목은 아래 공통 규칙을 그대로 따릅니다. (🔒 기본 안전 규칙은 모든 대회에 항상 적용)</div>
             </div>
             <button type="button" id="btnJumpGlobalScope" class="btn btn-soft btn-sm" onclick="switchSettingsScope('global')">공통 기본 규칙 수정 →</button>
           </div>
@@ -1607,15 +1607,15 @@
             <div id="stageCard1" class="panel" style="border-top:3px solid var(--primary);">
               <div class="panel-hdr">
                 <div>
-                  <span class="badge b-info">Stage 1</span>
-                  <h3 class="panel-title" style="margin-top:4px;">근거 탐색 · 컨텍스트 조회</h3>
-                  <p class="panel-sub">질문이 들어오면 어떤 공식 자료를 검색할지 결정합니다.</p>
+                  <span class="badge b-info">준비 단계</span>
+                  <h3 class="panel-title" style="margin-top:4px;">관련 공고 · 기존 답변 찾기</h3>
+                  <p class="panel-sub">질문이 들어오면 어떤 공식 자료에서 근거를 찾을지 정합니다.</p>
                 </div>
               </div>
               <div class="locked-guard-box">
-                <span class="lg-title">🔒 시스템 불변 가드 (잠김)</span>
-                <span>• 비공식 참가자 댓글 원천 격리 (공식 공고·운영진 답변만 인용)</span>
-                <span>• bge-m3 의미 점수는 근거 순위(Ranking) 전용 · 안전 임계값과 분리</span>
+                <span class="lg-title">🔒 기본 고정 규칙 (변경 불가)</span>
+                <span>• 일반 참가자 추측 댓글은 참고 대상에서 제외 (공식 공고·운영진 답변만 사용)</span>
+                <span>• 표현이 다른 질문도 뜻으로 먼저 찾아내되, 단어 일치가 부족하면 자동답변은 멈춤</span>
               </div>
               <div style="font-size:12px;font-weight:700;color:var(--ink-2);">전체 대회 기본 참고 자료 범위</div>
               <div class="meta-grid-2x2">
@@ -1726,15 +1726,15 @@
             <div id="stageCard4" class="panel" style="border-top:3px solid var(--ok);">
               <div class="panel-hdr">
                 <div>
-                  <span class="badge b-ok">Stage 4</span>
-                  <h3 class="panel-title" style="margin-top:4px;">답변 생성 · 안내 문구 · 지식 환류</h3>
-                  <p class="panel-sub">통과 시 답변 형식과 보류 시 운영진 전환·FAQ 환류 정책을 정합니다.</p>
+                  <span class="badge b-ok">마무리 단계</span>
+                  <h3 class="panel-title" style="margin-top:4px;">답변 작성 · 안내 문구 · 자동 학습</h3>
+                  <p class="panel-sub">통과 시 답변 말투와 보류 시 운영진 전환·FAQ 반영 기준을 정합니다.</p>
                 </div>
               </div>
               <div class="locked-guard-box">
-                <span class="lg-title">🔒 시스템 불변 가드 (잠김)</span>
-                <span>• 모든 실행 기록에 Evidence ID · Policy SHA-256 · 5단계 게이트 이력 자동 기록</span>
-                <span>• 운영진 승인 시 Living Context DB(RuleGap → ExplicitRule) 자동 진화</span>
+                <span class="lg-title">🔒 기본 고정 규칙 (변경 불가)</span>
+                <span>• 모든 실행 기록에 검증 번호·적용 규칙 버전·1~5단계 통과 여부를 자동 기록</span>
+                <span>• 운영진이 답변을 승인하면 공고 누락 항목이 공식 규칙으로 자동 등록됨</span>
               </div>
               <div class="meta-grid-2x2">
                 <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;">
@@ -1827,12 +1827,12 @@
 
         <details class="fold-box" id="traceCorpusFold" open>
           <summary>
-            <span>전 대회 실제 질문 모음 · 온톨로지 검증 시뮬레이터</span>
+            <span>전 대회 실제 질문 모음 · AI 판단 테스트</span>
             <span id="poolCountBadge" class="badge b-info tabular">질문 풀 불러오는 중…</span>
           </summary>
           <div class="fold-body" id="traceCorpusBox" style="gap:10px;">
             <div class="row">
-              <div style="font-size:11.5px;color:var(--muted);">전체 대회의 실제 참가자 질문(제목 + 전체 본문 + 실제 운영진 답변)을 한곳에서 검색·실행해 온톨로지와 게이트 오판을 점검합니다.</div>
+              <div style="font-size:11.5px;color:var(--muted);">전체 대회의 실제 참가자 질문(제목 + 전체 본문 + 실제 운영진 답변)을 찾아 실행해 보고, 23개 규칙 주제와 1~5단계 안전 점검이 정확한지 확인합니다.</div>
               <div class="pills-row">
                 <button type="button" id="btnRunPoolBatch" class="btn btn-soft btn-sm" onclick="runPoolBatchSimulation()">필터 상위 20건 실행</button>
                 <button type="button" id="btnRunAllCorpus" class="btn btn-primary btn-sm" onclick="runAllCorpusScan()">전 대회 전체(687건) 일괄 스캔</button>
@@ -1849,14 +1849,14 @@
                 <option value="">전체 대회 (84개 통합)</option>
               </select>
               <select id="poolRoute" aria-label="질문 풀 유형" onchange="loadQuestionPool()">
-                <option value="all">전체 유형</option>
-                <option value="A_B_공고기반_기답변">A/B 공고·기답변</option>
-                <option value="D2a_유권해석_상황안내">D2-a 유권해석</option>
-                <option value="D2b_공고누락_보편규칙">D2-b 공고누락</option>
-                <option value="D1_운영진직접개입">D1 개별·시스템</option>
-                <option value="C_공고모순_누락">C 공고모순</option>
+                <option value="all">전체 문의 유형</option>
+                <option value="A_B_공고기반_기답변">공고·기존 답변으로 해결 가능</option>
+                <option value="D2a_유권해석_상황안내">개별 상황·운영진 해석 필요</option>
+                <option value="D2b_공고누락_보편규칙">공고에 빠진 기준 (누락 보완)</option>
+                <option value="D1_운영진직접개입">계정·제출 오류 (직접 처리)</option>
+                <option value="C_공고모순_누락">공고 모순·오류 제보</option>
               </select>
-              <input id="poolSearch" type="text" placeholder="제목·본문·개념(CON-...) 검색" oninput="schedulePoolSearch()" />
+              <input id="poolSearch" type="text" placeholder="제목·본문·규칙 주제(예: 외부 데이터, 제출 횟수) 검색" oninput="schedulePoolSearch()" />
             </div>
 
             <div id="tracePoolList" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;padding-right:2px;"></div>
@@ -2275,6 +2275,37 @@ function buildHumanGateFlowText(gates, blockingGate, isAuto) {
       : '1~4단계 안전 점검을 통과해 공고·FAQ 근거로 자동답변이 가능합니다.')
     : (mBlock?.blocked || '확실한 공고 근거가 부족해 운영진 확인으로 넘겼습니다.');
   return { headline, trail };
+}
+
+const CONCEPT_LABELS = {
+  'CON-TEAM-SIZE': '팀 최대 인원 및 구성',
+  'CON-TEAM-MERGE': '팀 병합·잠금·제출횟수 합산',
+  'CON-ELIGIBILITY': '참가 자격·재학·졸업·예외 신분',
+  'CON-DAILY-SUBMIT': '1일 최대 제출 횟수 및 마감 일정',
+  'CON-PDF-PAGE-SCOPE': '기획서/보고서 분량 계산(표지·목차·부록)',
+  'CON-DOC-FORMAT-FLEX': '기획서/보고서 양식·목차 수정 허용 기준',
+  'CON-DEMO-HOSTING': '데모 URL·호스팅·설치형·제출 교체',
+  'CON-CODE-REPRO': '2차 코드 검증·사전학습 가중치 재현 범위',
+  'CON-TEST-LEAKAGE': '평가(Test) 데이터 학습·누수 금지',
+  'CON-EXTERNAL-DATA': '외부 데이터·AI Hub·라이선스 허용 여부',
+  'CON-SYNTHETIC-LLM': 'LLM 데이터 증강·가상 데이터·상용 API',
+  'CON-PRIVATE-UNSELECTED': '최종 선택 외 제출물 Private 점수 공개',
+  'CON-EVAL-METRIC': 'Public/Private 평가 비율·산식',
+  'CON-ELO-BLIND': '상호평가(ELO)·최소 투표·블라인드',
+  'CON-IP-PORTFOLIO': '저작권·지식재산권·포트폴리오 공개 범위',
+  'CON-CERT-PRIZE': '수료증·참가확인서·상금·동시수상',
+  'CON-OPS-ERROR': '채점 오류·업로드 장애·인증 메일',
+  'CON-RULE-CONFLICT': '공고·UI·공통규정 충돌 및 자료 누락',
+  'CON-RUNTIME-ENV': '실행 환경·GPU·패키지·Docker·반출',
+  'CON-STAGE-FINALS': '예선·본선·2차 평가·최종 선택 기한',
+  'CON-DATA-SCHEMA': '제공 데이터 구조·컬럼·라벨·사용 범위',
+  'CON-AGENT-API': 'AI 에이전트·모델·외부 API 활용 기준',
+  'CON-PROPOSAL-SUBMIT': '기획서·제안서·보고서·코드 제출 일반',
+};
+
+function formatConceptName(cid, namesMap) {
+  if (namesMap && namesMap[cid]) return namesMap[cid];
+  return CONCEPT_LABELS[cid] || cid;
 }
 
 function safeEvalDisplay(meta) {
@@ -3937,12 +3968,17 @@ function renderExplainCard(analysis) {
     const isRes = (dc.resolved_rules || []).some(r => r.concept_id === con);
     const isExp = (dc.explicit_rules || []).some(r => r.concept_id === con);
     const cls = isGap ? 'b-err' : (isRes ? 'b-ok' : (isExp ? 'b-info' : 'b-muted'));
-    const tag = isGap ? '공고 누락' : (isRes ? '승인 확정' : (isExp ? '공고 명시' : '관련 주제'));
-    chips.push(`<span class="badge ${cls}">${esc(con)} · ${tag}</span>`);
+    const tag = isGap ? '공고에 빠진 기준' : (isRes ? '운영진 확정' : (isExp ? '공고에 명시됨' : '관련 주제'));
+    const cName = formatConceptName(con, dc.concept_names);
+    const cTip = isGap
+      ? `이 질문의 주제(${cName})에 관한 명확한 기준이 현재 공고에서 찾지 못해 운영진 확인이 필요합니다.`
+      : (isRes ? `운영진이 이미 답변해 이 대회의 확정 기준으로 등록된 주제(${cName})입니다.`
+        : (isExp ? `현재 공고 본문에 관련 기준이 명시되어 있는 주제(${cName})입니다.` : `질문과 연결된 운영 주제(${cName})입니다.`));
+    chips.push(`<span class="badge ${cls}" title="${esc(cTip)}">${esc(cName)} · ${tag}</span>`);
   });
   const topTacit = (dc.tacit_hints || [])[0];
   const tacitLine = topTacit
-    ? `<div style="font-size:11.5px;color:var(--ink-2);padding:5px 8px;border-radius:var(--radius-sm);background:var(--warn-bg);border:1px solid rgba(217,119,6,0.22);"><b>운영 참고 기준 (${esc(topTacit.id)}):</b> ${esc(topTacit.title)} — ${esc(topTacit.rule_statement)}</div>`
+    ? `<div style="font-size:11.5px;color:var(--ink-2);padding:6px 9px;border-radius:var(--radius-sm);background:var(--warn-bg);border:1px solid rgba(217,119,6,0.22);"><b>참고 운영 노하우:</b> ${esc(topTacit.title)} — ${esc(topTacit.rule_statement)}</div>`
     : '';
 
   const topAnn = (analysis.ann_hits || [])[0];
@@ -4011,9 +4047,11 @@ async function approveSelectedTriage() {
   refreshContextDbPanel();
   let toastMsg = applyPatch ? '답변이 등록되었고 공고 문구와 FAQ가 함께 업데이트되었습니다.' : '운영진 답변이 등록되었습니다.';
   if (evo?.promoted_gaps?.length) {
-    toastMsg += ` (Context DB: 누락 ${evo.promoted_gaps.join(', ')} → 명시규칙 자동 승격)`;
+    const promotedNames = evo.promoted_gaps.map(id => formatConceptName(id)).join(', ');
+    toastMsg += ` (공고 누락 '${promotedNames}' 항목이 이 대회 공식 규칙으로 자동 등록됨)`;
   } else if (evo?.ready_tacit_candidates?.length) {
-    toastMsg += ` (암묵지 승격 후보 감지: ${evo.ready_tacit_candidates.join(', ')})`;
+    const candNames = evo.ready_tacit_candidates.map(id => formatConceptName(id)).join(', ');
+    toastMsg += ` (전 대회 공통 노하우 후보 감지: ${candNames})`;
   }
   showToast(toastMsg);
 }
@@ -4026,29 +4064,46 @@ async function refreshContextDbPanel() {
     const resp = await apiFetch(`/api/ontology/context?cid=${encodeURIComponent(CURRENT.id)}`);
     const st = await resp.json();
     const c = st.counts || {};
-    const compRulesCnt = (st.competition_explicit_rules || []).length;
-    const compGapsCnt = (st.competition_rule_gaps || []).length;
+    const cNames = st.concept_names || {};
+    const compRules = st.competition_explicit_rules || [];
+    const compGaps = st.competition_rule_gaps || [];
     badgeEl.innerHTML = [
-      `<span class="badge b-ok">이 대회 규칙 ${compRulesCnt}</span>`,
-      `<span class="badge ${compGapsCnt ? 'b-warn' : 'b-muted'}">누락 갭 ${compGapsCnt}</span>`,
-      `<span class="badge b-info">암묵지 ${c.tacit_rules || 0}</span>`,
-      c.ready_candidates ? `<span class="badge b-err">승격 후보 ${c.ready_candidates}</span>` : '',
+      `<span class="badge b-ok">공고 공식 규칙 ${compRules.length}</span>`,
+      `<span class="badge ${compGaps.length ? 'b-warn' : 'b-muted'}">공고에 빠진 기준 ${compGaps.length}</span>`,
+      `<span class="badge b-info">공통 노하우 ${c.tacit_rules || 0}</span>`,
+      c.ready_candidates ? `<span class="badge b-err">공통 후보 ${c.ready_candidates}</span>` : '',
     ].join('');
 
-    const parts = [];
+    const parts = [
+      `<div style="font-size:11.5px;color:var(--ink-2);padding:7px 9px;border-radius:var(--radius-sm);background:var(--primary-soft);border:1px solid rgba(59,124,222,0.18);">
+        <b>이 기능은 무엇인가요?</b> 질문에서 자주 나오는 23개 핵심 주제를 바탕으로, 이 대회 공고에 <b>명확히 적혀 있는 규칙</b>과 <b>빠져 있어서 AI가 자동답변을 멈춰야 하는 기준</b>을 자동으로 정리합니다. 운영진이 답변을 확정하면 빠졌던 기준이 공식 규칙으로 자동 승격됩니다.
+      </div>`,
+    ];
+    if (compGaps.length) {
+      parts.push(`<div style="display:flex;flex-direction:column;gap:4px;">
+        <strong style="font-size:12px;color:var(--err);">이 대회 공고에 빠져 있는 기준 (${compGaps.length}건 · 질문 들어오면 운영진에게 넘김)</strong>
+        <div class="pills-row">${compGaps.slice(0, 6).map(g => `<span class="badge b-err" title="${esc(g.reason)}">${esc(g.concept_name || formatConceptName(g.concept_id, cNames))}</span>`).join('')}</div>
+      </div>`);
+    }
+    if (compRules.length) {
+      parts.push(`<div style="display:flex;flex-direction:column;gap:4px;">
+        <strong style="font-size:12px;color:var(--ok);">이 대회 공고에서 확인된 공식 규칙 (${compRules.length}건)</strong>
+        <div class="pills-row">${compRules.slice(0, 8).map(r => `<span class="badge b-ok" title="${esc(r.excerpt)}">${esc(r.concept_name || formatConceptName(r.concept_id, cNames))}</span>`).join('')}</div>
+      </div>`);
+    }
     const cands = st.tacit_candidates || [];
     if (cands.length) {
       parts.push(`<div style="display:flex;flex-direction:column;gap:6px;">
-        <strong style="font-size:12px;">교차 대회 암묵지 승격 후보 (${cands.length}건)</strong>
+        <strong style="font-size:12px;">여러 대회에 공통으로 쓸 운영 노하우 후보 (${cands.length}건)</strong>
         ${cands.slice(0, 4).map(item => `
           <div class="card ${item.status === 'ready_for_promotion' ? 'l-warn' : (item.status === 'promoted' ? 'l-ok' : '')}" style="padding:9px 11px;">
             <div class="row">
-              <strong style="font-size:12px;">${esc(item.concept_name)} (${esc(item.concept_id)})</strong>
-              <span class="badge ${item.status === 'ready_for_promotion' ? 'b-warn' : (item.status === 'promoted' ? 'b-ok' : 'b-muted')}">${item.status === 'ready_for_promotion' ? `승격 준비됨 · ${item.competition_count}개 대회` : (item.status === 'promoted' ? '승격 완료' : `수집 중 · ${item.competition_count}/2개 대회`)}</span>
+              <strong style="font-size:12px;">${esc(item.concept_name || formatConceptName(item.concept_id, cNames))}</strong>
+              <span class="badge ${item.status === 'ready_for_promotion' ? 'b-warn' : (item.status === 'promoted' ? 'b-ok' : 'b-muted')}">${item.status === 'ready_for_promotion' ? `등록 가능 · ${item.competition_count}개 대회 반복` : (item.status === 'promoted' ? '공통 등록됨' : `수집 중 · ${item.competition_count}/2개 대회`)}</span>
             </div>
             <div style="font-size:11.5px;color:var(--ink-2);">${esc(item.proposed_statement)}</div>
             ${item.status !== 'promoted' ? `<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:4px;">
-              <button type="button" class="btn btn-soft btn-sm" onclick="promoteTacitRule('${esc(item.concept_id)}')">전 대회 암묵지로 승격</button>
+              <button type="button" class="btn btn-soft btn-sm" onclick="promoteTacitRule('${esc(item.concept_id)}')">전 대회 공통 노하우로 등록</button>
             </div>` : ''}
           </div>
         `).join('')}
@@ -4058,27 +4113,27 @@ async function refreshContextDbPanel() {
     const logs = st.evolution_log || [];
     if (logs.length) {
       parts.push(`<div style="display:flex;flex-direction:column;gap:5px;">
-        <strong style="font-size:12px;">최근 Context DB 자동 진화 기록 (${logs.length}건)</strong>
+        <strong style="font-size:12px;">최근 운영 지식 자동 업데이트 기록 (${logs.length}건)</strong>
         ${logs.slice(0, 5).map(ev => {
           const tags = [];
-          if (ev.promoted_gaps?.length) tags.push(`RuleGap→명시규칙: ${ev.promoted_gaps.join(', ')}`);
-          if (ev.updated_rules?.length) tags.push(`규칙 갱신: ${ev.updated_rules.join(', ')}`);
-          if (ev.promoted_tacit_id) tags.push(`암묵지 승격: ${ev.promoted_tacit_id}`);
+          if (ev.promoted_gaps?.length) tags.push(`공고 누락→공식 규칙 등록: ${ev.promoted_gaps.map(id => formatConceptName(id, cNames)).join(', ')}`);
+          if (ev.updated_rules?.length) tags.push(`규칙 갱신: ${ev.updated_rules.map(id => formatConceptName(id, cNames)).join(', ')}`);
+          if (ev.promoted_tacit_id) tags.push(`전 대회 공통 노하우 등록`);
           return `<div class="card" style="padding:7px 10px;font-size:11.5px;">
             <div class="row"><b>${esc(ev.comp_title)}</b><span style="color:var(--muted);">${esc(ev.time)}</span></div>
-            <div style="color:var(--ink-2);">${esc(tags.join(' · ') || '운영진 검수 기록 적재')}</div>
+            <div style="color:var(--ink-2);">${esc(tags.join(' · ') || '운영진 답변 검수 기록 저장됨')}</div>
           </div>`;
         }).join('')}
       </div>`);
     } else {
-      parts.push(`<div style="font-size:12px;color:var(--muted);">운영진이 답변을 등록(FAQ 또는 공고 반영)하면 해당 개념의 <b>RuleGap → ExplicitRule 자동 승격</b>과 <b>2개 이상 대회 교차 암묵지 후보</b>가 여기에 실시간 누적됩니다.</div>`);
+      parts.push(`<div style="font-size:12px;color:var(--muted);">운영진이 답변을 등록(FAQ 또는 공고 반영)하면 해당 주제의 <b>공고 누락 → 공식 규칙 자동 등록</b>과 <b>2개 이상 대회에서 반복된 공통 노하우 후보</b>가 여기에 실시간으로 쌓입니다.</div>`);
     }
     bodyEl.innerHTML = parts.join('');
     if (c.ready_candidates > 0) {
       document.getElementById('hostContextDbCard').open = true;
     }
   } catch (e) {
-    bodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">Context DB 상태를 불러오지 못했습니다.</div>`;
+    bodyEl.innerHTML = `<div style="font-size:12px;color:var(--muted);">운영 지식 자동 학습 상태를 불러오지 못했습니다.</div>`;
   }
 }
 
@@ -4091,7 +4146,7 @@ async function promoteTacitRule(conceptId) {
     });
     const data = await resp.json();
     await refreshContextDbPanel();
-    showToast(`전 대회 암묵지(${data.promoted.id})로 승격되었습니다.`);
+    showToast(`'${formatConceptName(conceptId)}' 기준이 전 대회 공통 운영 노하우로 등록되었습니다.`);
   } catch (err) {
     reportError(err);
   }
@@ -4146,8 +4201,8 @@ async function loadQuestionPool() {
 
     listEl.innerHTML = QUESTION_POOL.slice(0, 80).map((item, idx) => {
       const hasStaff = Boolean(item.staff_reply);
-      const gaps = (item.rule_gap_ids || []).slice(0, 2).map(g => `<span class="badge b-err">${esc(g)} 누락</span>`).join('');
-      const cons = (item.concepts || []).filter(c => !(item.rule_gap_ids || []).includes(c)).slice(0, 2).map(c => `<span class="badge b-muted">${esc(c)}</span>`).join('');
+      const gaps = (item.rule_gap_ids || []).slice(0, 2).map(g => `<span class="badge b-err">${esc(formatConceptName(g, item.concept_names))} · 공고 누락</span>`).join('');
+      const cons = (item.concepts || []).filter(c => !(item.rule_gap_ids || []).includes(c)).slice(0, 2).map(c => `<span class="badge b-muted">${esc(formatConceptName(c, item.concept_names))}</span>`).join('');
       const bodyPrev = item.body ? (item.body.length > 110 ? item.body.slice(0, 110) + '…' : item.body) : '(본문 없음)';
       return `
         <div class="card" style="padding:8px 10px;gap:4px;background:var(--surface);">
@@ -4639,8 +4694,9 @@ function renderTraceVisual(tr) {
     const isRes = (dc.resolved_rules || []).some(r => r.concept_id === con);
     const isExp = (dc.explicit_rules || []).some(r => r.concept_id === con);
     const cls = isGap ? 'b-err' : (isRes ? 'b-ok' : (isExp ? 'b-info' : 'b-muted'));
-    const tag = isGap ? '공고 누락' : (isRes ? '승인 확정' : (isExp ? '공고 명시' : '관련 주제'));
-    return `<span class="badge ${cls}">${esc(con)} · ${tag}</span>`;
+    const tag = isGap ? '공고에 빠진 기준' : (isRes ? '운영진 확정' : (isExp ? '공고에 명시됨' : '관련 주제'));
+    const cName = formatConceptName(con, dc.concept_names);
+    return `<span class="badge ${cls}">${esc(cName)} · ${tag}</span>`;
   }).join('');
 
   // Sequential 5-step human-readable filtering explanation
@@ -4680,7 +4736,7 @@ function renderTraceVisual(tr) {
         <strong style="font-size:12.5px;">입력 질문 원문 전체 (${(tr.question_body || '').length}자)</strong>
         <div class="pills-row">
           <button type="button" class="btn btn-sm" onclick="jumpToTraceTriage('${esc(tr.comp_id)}', '${esc(tr.post_id || '')}')">해당 대회·트리아지 열기</button>
-          <button type="button" class="btn btn-soft btn-sm" onclick="jumpToTraceRules('${esc(tr.comp_id)}', '${esc((tr.question_title || '').replace(/'/g, ''))}')">온톨로지·규칙 수정</button>
+          <button type="button" class="btn btn-soft btn-sm" onclick="jumpToTraceRules('${esc(tr.comp_id)}', '${esc((tr.question_title || '').replace(/'/g, ''))}')">이 대회 규칙 수정</button>
         </div>
       </div>
       <div class="pre-body" style="max-height:220px;overflow-y:auto;background:var(--surface);padding:9px 11px;border-radius:var(--radius-sm);border:1px solid var(--border);">${esc(tr.question_body || '(본문 없음 — 제목만 입력됨)')}</div>
@@ -5097,7 +5153,7 @@ async function runPreflight() {
     const summaryTxt = res.ai_answer_eligible
       ? '1~4단계 안전 점검 통과 · 공고·기답변 근거로 자동답변 가능'
       : (bgGate ? `${bgMeta.title}에서 걸림: ${bgGate.reason}` : '운영진 확인 필요');
-    const dcConcepts = (res.domain_context?.concepts || []).slice(0, 2);
+    const dcConcepts = (res.domain_context?.concepts || []).slice(0, 2).map(id => formatConceptName(id, res.domain_context?.concept_names));
     pfHint.setAttribute('role', 'status');
     pfHint.setAttribute('aria-live', 'polite');
     pfHint.setAttribute('data-preflight-state', res.decision_state || (res.ai_answer_eligible ? 'auto_answer' : 'escalate_review'));

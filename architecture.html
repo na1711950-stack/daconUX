@@ -4,7 +4,7 @@
 <script src="pages-shim.js"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>에이전트 온톨로지 · 실행 원리 — Dacon · Daker Q&A Agent</title>
+<title>AI 작동 원리 · 규칙 사전 — Living DACON</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -406,9 +406,9 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <span class="brand-w">DACON</span>
-      <span class="brand-chip">DAKER</span>
-      <span class="brand-sub">에이전트 온톨로지 · 실행 원리</span>
+      <span class="brand-w">Living DACON</span>
+      <span class="brand-chip">DACON · DAKER</span>
+      <span class="brand-sub">AI 작동 원리 · 규칙 사전</span>
     </div>
     <div class="nav-actions">
       <a class="btn" href="./">← 서비스 콘솔</a>
@@ -420,24 +420,24 @@
 <section class="hero">
   <div class="hero-inner">
     <div>
-      <h1>에이전트 실행 원리 &amp; 이중 온톨로지 아키텍처</h1>
-      <p>질문이 들어와 <b>bge-m3 근거 랭킹 ↔ 어휘 안전 게이트 분리(Stage 0)</b>, <b>5단계 비보상형 게이트(G1~G5)</b>, <b>Living Context DB 자동 진화</b>를 거쳐 안전하게 답하거나 보류하는 전체 구조와 실시간 데이터를 한 페이지에서 탐색합니다.</p>
+      <h1>AI가 질문을 거르고 스스로 배우는 원리</h1>
+      <p>참가자 질문이 들어왔을 때 AI가 <b>① 관련 공고 찾기(말뜻+단어)</b> → <b>② 1~5단계 순서대로 안전 거르기</b> → <b>③ 확실할 때만 답하고, 애매하면 운영진에게 초안 넘기기</b> → <b>④ 운영진 승인 즉시 공고·규칙 자동 학습</b>까지 어떻게 작동하는지 비개발자도 이해할 수 있게 풀어 설명합니다.</p>
     </div>
     <div class="kpi-strip" id="heroKpis">
-      <div class="kpi-box"><div class="kpi-lbl">검색 엔진</div><div class="kpi-val" id="kpiEmbed">-</div><div class="kpi-sub">랭킹↔게이트 분리</div></div>
-      <div class="kpi-box"><div class="kpi-lbl">도메인 온톨로지</div><div class="kpi-val" id="kpiDomain">-</div><div class="kpi-sub" id="kpiDomainSub">불러오는 중…</div></div>
-      <div class="kpi-box"><div class="kpi-lbl">거버넌스 온톨로지</div><div class="kpi-val" id="kpiGov">-</div><div class="kpi-sub" id="kpiGovSub">기능 ⇔ 기획서</div></div>
-      <div class="kpi-box"><div class="kpi-lbl">OOD-50 안전율</div><div class="kpi-val">92.5%</div><div class="kpi-sub">오프라인 67.5% · p=0.0075</div></div>
-      <div class="kpi-box"><div class="kpi-lbl">누적 실행 기록</div><div class="kpi-val" id="kpiTraces">-</div><div class="kpi-sub" id="kpiPolicySub">잠긴 정책 지문</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">공고 검색 방식</div><div class="kpi-val" id="kpiEmbed">-</div><div class="kpi-sub">탐색 ↔ 안전 기준 분리</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">대회 규칙 지식</div><div class="kpi-val" id="kpiDomain">-</div><div class="kpi-sub" id="kpiDomainSub">불러오는 중…</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">기획서 ↔ 기능 연결</div><div class="kpi-val" id="kpiGov">-</div><div class="kpi-sub" id="kpiGovSub">기능 ⇔ 기획서</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">새 대회 안전율</div><div class="kpi-val">92.5%</div><div class="kpi-sub">미관측 19개 대회 검증</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">누적 실행 기록</div><div class="kpi-val" id="kpiTraces">-</div><div class="kpi-sub" id="kpiPolicySub">적용 규칙 버전</div></div>
     </div>
   </div>
 </section>
 
 <nav class="tabs-bar" role="tablist" aria-label="아키텍처 뷰 전환">
   <div class="tabs-inner">
-    <button type="button" class="tab-btn active" role="tab" onclick="switchPane('pipeline', this)">① 실행 원리 · 파이프라인</button>
-    <button type="button" class="tab-btn" role="tab" onclick="switchPane('domain', this)">② 에이전트 도메인 온톨로지</button>
-    <button type="button" class="tab-btn" role="tab" onclick="switchPane('gov', this)">③ 거버넌스 온톨로지 (기능⇔기획서)</button>
+    <button type="button" class="tab-btn active" role="tab" onclick="switchPane('pipeline', this)">① AI 답변 순서 · 안전 원리</button>
+    <button type="button" class="tab-btn" role="tab" onclick="switchPane('domain', this)">② 23개 대회 규칙 지식 사전</button>
+    <button type="button" class="tab-btn" role="tab" onclick="switchPane('gov', this)">③ 기능 ↔ 기획서 연결 지도</button>
   </div>
 </nav>
 
@@ -448,59 +448,59 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">5단계 답변 실행 파이프라인 (단계를 눌러 상세 확인)</h2>
-            <p class="panel-sub">선행 게이트가 차단하면 뒤쪽 유사도가 100%여도 절대 덮지 않는 비보상형(Non-Compensatory) 구조입니다.</p>
+            <h2 class="panel-title">AI가 답변하는 5단계 안전 순서 (눌러서 자세히 보기)</h2>
+            <p class="panel-sub">앞 단계에서 한 번이라도 걸리면 뒤쪽 점수가 아무리 높아도 자동답변을 멈추는 안전 우선 구조입니다.</p>
           </div>
-          <span class="badge b-info" id="policyFingerprintBadge">policy_v1</span>
+          <span class="badge b-info" id="policyFingerprintBadge">규칙 버전</span>
         </div>
 
         <div class="stage-list" id="stageList">
           <button type="button" class="stage-card s-blue active" data-stage="s0" onclick="selectStage('s0', this)">
             <div class="row">
-              <strong>STAGE 0 · 하이브리드 근거 탐색 &amp; Context DB 조회</strong>
-              <span class="badge b-purple">bge-m3 랭킹 ↔ 어휘 게이트 분리</span>
+              <strong>준비 · 관련 공고와 기존 공식 답변 찾기</strong>
+              <span class="badge b-purple">말뜻 탐색 ↔ 단어 기준 분리</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);">공고·FAQ·기답변 Top-3는 <code class="code-pill">bge-m3 + TF-IDF</code>로 찾아오고, 자동답변 게이트 점수(<code class="code-pill">score</code>)는 어휘 일치도만 유지 + 23개 도메인 개념·RuleGap·암묵지 동시 조회.</div>
+            <div style="font-size:12.5px;color:var(--ink-2);">질문과 표현이 달라도 말뜻이 비슷한 공고·기존 답변을 AI 의미 검색으로 먼저 찾아오지만, <b>"자동답변해도 될 만큼 확실한가"</b>는 공고 원문과 단어가 실제로 맞는지 따로 따집니다.</div>
           </button>
 
-          <div class="stage-arrow"><span>↓ 어휘 점수 + Domain Context DB 전달</span></div>
+          <div class="stage-arrow"><span>↓ 찾은 근거 + 23개 규칙 주제 상태 전달</span></div>
 
           <button type="button" class="stage-card s-red" data-stage="s1a" onclick="selectStage('s1a', this)">
             <div class="row">
-              <strong>STAGE 1a · 4단계 비보상형 결정적 게이트 (G1 → G2 → G3 → G4)</strong>
-              <span class="badge b-err">하나라도 실패 시 즉시 차단</span>
+              <strong>1~4단계 · 순서대로 안전 거르기 (모순 → 금칙 → 누락 → 근거)</strong>
+              <span class="badge b-err">한 단계라도 걸리면 즉시 보류</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);"><b>G1</b> 공고모순·개별조치 → <b>G2</b> 금칙어·고위험예외·모호제목 → <b>G3</b> 온톨로지 RuleGap·공고외 해석 → <b>G4</b> 잠긴 어휘 임계값(공고≥28% / 기답변≥36%).</div>
+            <div style="font-size:12.5px;color:var(--ink-2);"><b>1단계</b> 모순·계정 오류 → <b>2단계</b> 금칙·고위험 예외·짧고 모호한 질문 → <b>3단계</b> 공고에 기준 누락 → <b>4단계</b> 공고·기존 답변과 근거 충분성(28%·36% 기준)을 차례로 검사합니다.</div>
           </button>
 
-          <div class="stage-arrow"><span>↓ G1~G4 전부 통과한 A/B 후보만 진행</span></div>
+          <div class="stage-arrow"><span>↓ 1~4단계를 전부 통과한 질문만 5단계로 이동</span></div>
 
           <button type="button" class="stage-card s-purple" data-stage="s1b" onclick="selectStage('s1b', this)">
             <div class="row">
-              <strong>STAGE 1b · G5 이진 LLM 함의 검증 (Entailment Gate)</strong>
-              <span class="badge b-purple">OOD 안전율 60% → 92.5%</span>
+              <strong>5단계 · AI가 공고 문장을 한 번 더 따져보기</strong>
+              <span class="badge b-purple">새 대회 안전율 60% → 92.5%</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);">LLM에게 5-Way 분류를 맡기지 않고 오직 <b>"공고 원문이 질문 조건을 직접 명시하는가? (true/false)"</b>만 이진 판별해 미명시 예외를 최종 차단.</div>
+            <div style="font-size:12.5px;color:var(--ink-2);">1~4단계를 통과해도 AI에게 자유 분류를 맡기지 않고, 오직 <b>"공고 원문에 이 질문 조건이 추측 없이 직접 적혀 있나? (예/아니오)"</b> 딱 한 가지만 다시 물어 함정 질문을 막습니다.</div>
           </button>
 
-          <div class="stage-arrow"><span>↓ 최종 승인(Auto) vs 보류(Escalation)</span></div>
+          <div class="stage-arrow"><span>↓ 통과 시 자동 안내 / 보류 시 운영진 전달</span></div>
 
           <button type="button" class="stage-card s-green" data-stage="s2" onclick="selectStage('s2', this)">
             <div class="row">
-              <strong>STAGE 2 · 근거 한정 응답 생성 / 운영진 핸드오프</strong>
-              <span class="badge b-ok">무중단 grounded 폴백</span>
+              <strong>마무리 · 출처 포함 답변 또는 운영진 초안 전달</strong>
+              <span class="badge b-ok">답변 불가 시 원문 인용 전환</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);">통과 건은 출처 인용 AI 답변 자동 게시 · 보류 건은 3택 1 저장 정책(공고+FAQ / FAQ / 개별)과 초안·Patch Diff를 운영진 큐에 전달.</div>
+            <div style="font-size:12.5px;color:var(--ink-2);">통과한 질문은 공고 출처를 달아 즉시 안내하고, 걸러진 질문은 AI가 <b>답변 초안 + 공고 수정 제안 + 저장 위치 3종(공고+FAQ / FAQ만 / 개별처리)</b>을 묶어 운영진에게 넘깁니다.</div>
           </button>
 
-          <div class="stage-arrow"><span>↻ 운영진 1-Click 승인 시 Context DB 자동 진화</span></div>
+          <div class="stage-arrow"><span>↻ 운영진이 1번 클릭해 승인하면 자동 학습</span></div>
 
           <button type="button" class="stage-card s-amber" data-stage="loop" onclick="selectStage('loop', this)">
             <div class="row">
-              <strong>LIVING LOOP · 운영진 검수 → 온톨로지 자동 진화</strong>
-              <span class="badge b-warn">RuleGap → ExplicitRule · 암묵지 승격</span>
+              <strong>선순환 · 운영진 승인 즉시 공고·규칙 자동 학습</strong>
+              <span class="badge b-warn">공고 누락 → 공식 규칙 자동 승격</span>
             </div>
-            <div style="font-size:12.5px;color:var(--ink-2);">운영진이 답변을 승인하면 해당 대회의 <code class="code-pill">RuleGap</code>이 <code class="code-pill">ExplicitRule</code>로 승격되고, ≥2개 대회 누적 시 전 대회 공통 암묵지(<code class="code-pill">TacitKnowledge</code>) 후보로 자동 제안.</div>
+            <div style="font-size:12.5px;color:var(--ink-2);">운영진이 답변을 확정하면 빠졌던 기준(공고 누락)이 <b>공식 규칙</b>으로 자동 등록되고, 2개 이상 대회에서 같은 질문이 반복 확정되면 <b>전 대회 공통 운영 노하우</b> 후보로 추천됩니다.</div>
           </button>
         </div>
       </div>
@@ -508,8 +508,8 @@
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="panel" id="stageDetailPanel">
           <div class="panel-hdr">
-            <h3 class="panel-title" id="stageDetailTitle">STAGE 0 상세 원리</h3>
-            <span class="badge b-info" id="stageDetailBadge">근거 랭킹 ↔ 안전 게이트 분리</span>
+            <h3 class="panel-title" id="stageDetailTitle">자세한 작동 설명</h3>
+            <span class="badge b-info" id="stageDetailBadge">단계 선택</span>
           </div>
           <div id="stageDetailBody" style="display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--ink-2);"></div>
         </div>
@@ -518,35 +518,35 @@
         <div class="panel">
           <div class="panel-hdr">
             <div>
-              <h3 class="panel-title">체험: bge-m3 랭킹 ↔ 어휘 게이트 분리 공식</h3>
-              <p class="panel-sub">슬라이더를 움직여 "주제만 비슷한 예외 질문"이 왜 안전하게 막히는지 확인해 보세요.</p>
+              <h3 class="panel-title">체험해 보기: 왜 "뜻이 비슷해도" 함부로 답하지 않나요?</h3>
+              <p class="panel-sub">슬라이더를 움직여 공고와 "단어만 다른 같은 질문" vs "비슷해 보이지만 위험한 예외 질문"의 차이를 확인해 보세요.</p>
             </div>
             <div class="pills">
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(8, 62)">패러프레이즈 예</button>
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(12, 85)">예외 질문 함정</button>
-              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(34, 74)">명확한 공고 일치</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(8, 62)">단어 다른 같은 질문</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(12, 85)">위험한 예외 함정</button>
+              <button type="button" class="btn" style="min-height:30px;padding:4px 8px;font-size:11.5px;" onclick="setSimPreset(34, 74)">공고에 딱 적힌 질문</button>
             </div>
           </div>
 
           <div class="sim-box">
             <div class="slider-row">
-              <span>어휘 유사도 (TF-IDF)</span>
+              <span>공고와 같은 단어 겹침</span>
               <input type="range" id="slLex" min="0" max="100" value="12" oninput="updateFormulaSim()" />
               <span id="valLex" class="tabular">12%</span>
             </div>
             <div class="slider-row">
-              <span>bge-m3 코사인</span>
+              <span>문장 말뜻 비슷함 (AI)</span>
               <input type="range" id="slCos" min="30" max="95" value="85" oninput="updateFormulaSim()" />
               <span id="valCos" class="tabular">0.85</span>
             </div>
             <div style="border-top:1px dashed var(--border-strong);padding-top:8px;display:flex;flex-direction:column;gap:6px;">
               <div class="meter-row">
-                <span>근거 랭킹 (rank)</span>
+                <span>참고자료 추천 점수</span>
                 <div class="track"><div id="barRank" class="fill-purple" style="width:50%;"></div></div>
                 <span id="txtRank" class="tabular">-</span>
               </div>
               <div class="meter-row">
-                <span>안전 게이트 (score)</span>
+                <span>자동답변 안전 기준</span>
                 <div class="track"><div id="barGate" class="fill-blue" style="width:12%;"></div></div>
                 <span id="txtGate" class="tabular">-</span>
               </div>
@@ -562,8 +562,8 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h3 class="panel-title">실시간 누적 실행 기록 분포 (Live Trace Telemetry)</h3>
-            <p class="panel-sub">현재 서버에 누적된 실제 Q&amp;A 실행 기록의 게이트별 차단 통계입니다.</p>
+            <h3 class="panel-title">실제 질문 거르기 분포 (실시간 테스트 기록)</h3>
+            <p class="panel-sub">실제 데이콘·데이커 질문이 1~5단계 중 어디에서 걸러지고 얼마나 자동답변됐는지 보여줍니다.</p>
           </div>
           <a class="btn btn-soft" style="min-height:32px;" href="./?mode=host&tab=traces">전체 기록 탐색 →</a>
         </div>
@@ -574,20 +574,20 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h3 class="panel-title">왜 이 구조인가? — OOD-50 &amp; 패러프레이즈 통제 실험</h3>
-            <p class="panel-sub">미관측 19개 대회 Blind Hold-out 50건 및 한국어 패러프레이즈 실측 결과입니다.</p>
+            <h3 class="panel-title">왜 이렇게 설계했나요? — 실제 실험 비교 결과</h3>
+            <p class="panel-sub">AI가 한 번도 보지 못한 신규 19개 대회(50건)와 같은 뜻 다른 표현 질문으로 비교한 결과입니다.</p>
           </div>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>실험 구성</th><th>OOD 안전율</th><th>패러프레이즈 Top-1</th><th>결론</th></tr>
+              <tr><th>설계 방식</th><th>새 대회 안전율</th><th>다른 표현 찾기</th><th>결과 해석</th></tr>
             </thead>
             <tbody>
-              <tr><td>TF-IDF 단독 (Baseline)</td><td class="tabular">60.0%</td><td class="tabular">50.0% (3/6)</td><td>어휘가 다르면 근거 누락</td></tr>
-              <tr><td>bge-m3 나이브 게이트 합산</td><td class="tabular" style="color:var(--err);font-weight:700;">37.5% ↓</td><td class="tabular">83.3% (5/6)</td><td>주제 유사 예외 질문 대거 오답</td></tr>
-              <tr><td><b>bge-m3 랭킹↔게이트 분리 (오프라인)</b></td><td class="tabular" style="color:var(--ok);font-weight:700;">67.5% ↑</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>근거 탐색↑ · 안전율 무손실(리플레이 100%)</td></tr>
-              <tr><td><b>분리형 + G5 이진 LLM 함의 (온라인)</b></td><td class="tabular" style="color:var(--ok);font-weight:800;">92.5% (p=0.0075)</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>최종 채택 아키텍처</td></tr>
+              <tr><td>단어 일치만 사용 (기존 방식)</td><td class="tabular">60.0%</td><td class="tabular">50.0% (3/6)</td><td>단어만 달라도 관련 공고를 못 찾음</td></tr>
+              <tr><td>의미 검색 점수로 바로 자동답변</td><td class="tabular" style="color:var(--err);font-weight:700;">37.5% ↓</td><td class="tabular">83.3% (5/6)</td><td>비슷해 보이는 예외 질문에 함부로 오답</td></tr>
+              <tr><td><b>검색 추천 ↔ 안전 기준 분리 (오프라인)</b></td><td class="tabular" style="color:var(--ok);font-weight:700;">67.5% ↑</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>근거는 잘 찾고 오답률은 높이지 않음</td></tr>
+              <tr><td><b>분리 구조 + 5단계 AI 최종 확인 (최종)</b></td><td class="tabular" style="color:var(--ok);font-weight:800;">92.5% (p=0.0075)</td><td class="tabular" style="color:var(--ok);font-weight:700;">83.3% (5/6)</td><td>최종 채택 구조 (안전·정확도 동시 확보)</td></tr>
             </tbody>
           </table>
         </div>
@@ -600,14 +600,33 @@
     <div class="panel">
       <div class="panel-hdr">
         <div>
-          <h2 class="panel-title">에이전트 도메인 온톨로지 스키마 (Living Context DB)</h2>
-          <p class="panel-sub">교과서 추상 스키마가 아니라 실제 공고 296개·해커톤 25개·Q&amp;A 495건·운영진 수정 65건에서 역설계한 실행형 Context DB입니다.</p>
+          <h2 class="panel-title">23개 대회 규칙 지식 사전 (운영 지식이 쌓이는 구조)</h2>
+          <p class="panel-sub">실제 데이콘·데이커 공고 296개와 질문 687건, 운영진 수정 65건에서 자주 문제가 되던 <b>23개 핵심 규칙 주제</b>를 뽑아, 대회마다 무엇이 적혀 있고 무엇이 빠져 있는지 정리한 지도입니다.</p>
         </div>
         <div class="pills" id="domainSummaryPills"></div>
       </div>
 
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;">
+        <div class="item-card l-ok" style="padding:9px 11px;">
+          <strong style="font-size:12px;color:var(--ok);">① 공고 명시 규칙 (확인됨)</strong>
+          <div style="font-size:11.5px;color:var(--ink-2);">공고 본문이나 운영진 답변에 이미 분명히 적혀 있는 기준입니다.</div>
+        </div>
+        <div class="item-card l-err" style="padding:9px 11px;">
+          <strong style="font-size:12px;color:var(--err);">② 공고에 빠진 기준 (자동 보류)</strong>
+          <div style="font-size:11.5px;color:var(--ink-2);">참가자가 자주 묻지만 이 대회 공고엔 빠져 있어 3단계에서 자동답변을 막는 항목입니다.</div>
+        </div>
+        <div class="item-card l-warn" style="padding:9px 11px;">
+          <strong style="font-size:12px;color:#b45309;">③ 공통 운영 노하우 (10가지)</strong>
+          <div style="font-size:11.5px;color:var(--ink-2);">여러 대회 운영진이 공통으로 답한 실무 기준으로, 답변 초안을 쓸 때 참고합니다.</div>
+        </div>
+        <div class="item-card" style="padding:9px 11px;border-left:4px solid var(--primary);">
+          <strong style="font-size:12px;color:var(--primary);">④ 운영진 승인 → 자동 전환</strong>
+          <div style="font-size:11.5px;color:var(--ink-2);">운영진이 한 번 답변을 확정하면 ② 빠진 기준이 ① 명시 규칙으로 자동 바뀝니다.</div>
+        </div>
+      </div>
+
       <div class="schema-svg-wrap">
-        <svg viewBox="0 0 920 215" style="width:100%;min-width:640px;height:auto;display:block;" role="img" aria-label="도메인 온톨로지 엔티티 관계도">
+        <svg viewBox="0 0 920 215" style="width:100%;min-width:640px;height:auto;display:block;" role="img" aria-label="대회 규칙 지식 연결 구조도">
           <defs>
             <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
@@ -615,31 +634,31 @@
           </defs>
           <!-- Nodes -->
           <rect x="16" y="72" width="154" height="62" rx="10" fill="#eff6ff" stroke="#3b7cde" stroke-width="1.8" />
-          <text x="93" y="98" text-anchor="middle" font-size="13" font-weight="800" fill="#1e3a8a">Competition</text>
+          <text x="93" y="98" text-anchor="middle" font-size="13" font-weight="800" fill="#1e3a8a">개별 대회</text>
           <text x="93" y="118" text-anchor="middle" font-size="11" fill="#475569">실제 84개 대회</text>
 
           <rect x="16" y="6" width="154" height="44" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4" />
-          <text x="93" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">CompType (3종)</text>
+          <text x="93" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">대회 유형 (3종)</text>
 
           <rect x="260" y="14" width="190" height="58" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" />
-          <text x="355" y="39" text-anchor="middle" font-size="13" font-weight="800" fill="#065f46">ExplicitRule (명시규칙)</text>
+          <text x="355" y="39" text-anchor="middle" font-size="13" font-weight="800" fill="#065f46">공고 명시 규칙</text>
           <text x="355" y="57" text-anchor="middle" font-size="11" fill="#047857" id="svgExpCnt">973+건 (공고·승인 확정)</text>
 
           <rect x="260" y="138" width="190" height="58" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8" />
-          <text x="355" y="163" text-anchor="middle" font-size="13" font-weight="800" fill="#991b1b">RuleGap (공고 누락)</text>
-          <text x="355" y="181" text-anchor="middle" font-size="11" fill="#b91c1c" id="svgGapCnt">278건 (G3 자동 차단)</text>
+          <text x="355" y="163" text-anchor="middle" font-size="13" font-weight="800" fill="#991b1b">공고에 빠진 기준</text>
+          <text x="355" y="181" text-anchor="middle" font-size="11" fill="#b91c1c" id="svgGapCnt">3단계 자동 보류</text>
 
           <rect x="540" y="72" width="170" height="64" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
-          <text x="625" y="99" text-anchor="middle" font-size="13" font-weight="800" fill="#5b21b6">DomainConcept</text>
-          <text x="625" y="119" text-anchor="middle" font-size="11" fill="#6d28d9">23개 핵심 규정 개념</text>
+          <text x="625" y="99" text-anchor="middle" font-size="13" font-weight="800" fill="#5b21b6">핵심 규칙 주제</text>
+          <text x="625" y="119" text-anchor="middle" font-size="11" fill="#6d28d9">23개 공통 규정 카테고리</text>
 
           <rect x="756" y="14" width="150" height="62" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
-          <text x="831" y="40" text-anchor="middle" font-size="12.5" font-weight="800" fill="#92400e">TacitKnowledge</text>
-          <text x="831" y="58" text-anchor="middle" font-size="11" fill="#b45309">10대 운영 암묵지</text>
+          <text x="831" y="40" text-anchor="middle" font-size="12.5" font-weight="800" fill="#92400e">공통 운영 노하우</text>
+          <text x="831" y="58" text-anchor="middle" font-size="11" fill="#b45309">10가지 실무 기준</text>
 
           <rect x="756" y="136" width="150" height="62" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="4 3" />
-          <text x="831" y="161" text-anchor="middle" font-size="12" font-weight="800" fill="#166534">HITL Approval</text>
-          <text x="831" y="180" text-anchor="middle" font-size="10.5" fill="#15803d">Gap→Rule 자동승격</text>
+          <text x="831" y="161" text-anchor="middle" font-size="12" font-weight="800" fill="#166534">운영진 1-Click 승인</text>
+          <text x="831" y="180" text-anchor="middle" font-size="10.5" fill="#15803d">누락 → 명시 규칙 전환</text>
 
           <!-- Edges -->
           <line x1="93" y1="72" x2="93" y2="52" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)" />
@@ -649,8 +668,8 @@
           <line x1="450" y1="162" x2="538" y2="118" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr)" />
           <line x1="756" y1="46" x2="712" y2="90" stroke="#d97706" stroke-width="1.6" marker-end="url(#arr)" />
           <line x1="756" y1="167" x2="452" y2="167" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)" />
-          <text x="605" y="182" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">운영진 승인 시 RuleGap 해소 → ExplicitRule 승격</text>
-          <text x="355" y="108" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">상호 배타 (Mutually Exclusive)</text>
+          <text x="605" y="182" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">운영진 승인 시 공고 누락 해소 → 공식 규칙으로 전환</text>
+          <text x="355" y="108" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">서로 겹치지 않음 (명시됨 ↔ 빠짐)</text>
         </svg>
       </div>
     </div>
@@ -659,14 +678,14 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h3 class="panel-title">23개 도메인 개념 (DomainConcept) 탐색</h3>
-            <p class="panel-sub">개념을 클릭하면 명시규칙 · 공고 누락(RuleGap) · 실제 발췌 원문을 확인합니다.</p>
+            <h3 class="panel-title">23개 규칙 주제 탐색 (클릭하면 상세 보기)</h3>
+            <p class="panel-sub">주제를 누르면 어떤 대회 공고에 적혀 있고 어디에 빠져 있는지 실제 문장을 보여줍니다.</p>
           </div>
           <div class="pills">
-            <select id="dcCatFilter" onchange="renderDomainConcepts()" aria-label="카테고리 필터" style="min-height:34px;padding:4px 8px;">
-              <option value="all">전체 카테고리</option>
+            <select id="dcCatFilter" onchange="renderDomainConcepts()" aria-label="분야 필터" style="min-height:34px;padding:4px 8px;">
+              <option value="all">전체 분야</option>
             </select>
-            <input id="dcSearch" type="text" placeholder="개념 검색…" oninput="renderDomainConcepts()" style="min-height:34px;padding:4px 9px;width:150px;" />
+            <input id="dcSearch" type="text" placeholder="규칙 주제 검색 (예: 외부 데이터)" oninput="renderDomainConcepts()" style="min-height:34px;padding:4px 9px;width:180px;" />
           </div>
         </div>
         <div id="domainConceptGrid" class="grid-cards"></div>
@@ -675,17 +694,17 @@
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="panel" id="conceptInspector">
           <div class="panel-hdr">
-            <h3 class="panel-title" id="ciTitle">개념 상세 보기</h3>
+            <h3 class="panel-title" id="ciTitle">규칙 주제 상세 설명</h3>
             <span class="badge b-purple" id="ciId">-</span>
           </div>
-          <div id="ciBody" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-2);">좌측에서 개념 카드를 선택하세요.</div>
+          <div id="ciBody" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-2);">왼쪽에서 규칙 주제 카드를 눌러 보세요.</div>
         </div>
 
         <div class="panel">
           <div class="panel-hdr">
             <div>
-              <h3 class="panel-title">10대 운영 암묵지 (TacitKnowledge)</h3>
-              <p class="panel-sub">≥2개 대회 반복 검증 기준과 단일 대회 주의 사례를 구분 관리합니다.</p>
+              <h3 class="panel-title">실무에서 검증된 10가지 운영 노하우</h3>
+              <p class="panel-sub">2개 이상 대회에서 공통으로 확인된 기준과 대회마다 주최측 확인이 필요한 기준을 나누어 보여줍니다.</p>
             </div>
           </div>
           <div id="tacitList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -699,47 +718,47 @@
     <div class="panel">
       <div class="panel-hdr">
         <div>
-          <h2 class="panel-title">개발 거버넌스 온톨로지 (기능 ⇔ 기획서 양방향 추적)</h2>
-          <p class="panel-sub"><code class="code-pill">.githooks/pre-push</code> + <code class="code-pill">ontology/sync_check.py</code>가 푸시 시점에 코드·API·UI·KPI·기획서(`SEC-01~08`) 동기화를 자동 강제합니다.</p>
+          <h2 class="panel-title">기획서 ⇔ 실제 구현 기능 1:1 연결 지도</h2>
+          <p class="panel-sub">개발을 고쳤는데 기획서가 옛날 내용으로 남지 않도록, 기획서의 각 장과 실제 화면·서버 기능·테스트를 1:1로 묶어 두고 자동 검사하는 구조입니다.</p>
         </div>
         <div class="pills" id="govSummaryPills"></div>
       </div>
 
       <div class="row" style="gap:8px;">
-        <select id="govTypeFilter" onchange="renderGovNodes()" aria-label="노드 유형 필터">
-          <option value="all">전체 노드 유형</option>
-          <option value="ProposalSection">기획서 섹션 (SEC)</option>
-          <option value="Problem">문제 근거 (PROB)</option>
-          <option value="CoreFeature">핵심 기능 (FEAT)</option>
-          <option value="Capability">세부 역량 (CAP)</option>
-          <option value="AIAgentComponent">AI 컴포넌트 (AI)</option>
-          <option value="UISurface">UI 화면 (UI)</option>
-          <option value="APIEndpoint">API 라우트 (API)</option>
-          <option value="MetricGate">CI KPI 게이트 (KPI)</option>
+        <select id="govTypeFilter" onchange="renderGovNodes()" aria-label="항목 종류 필터">
+          <option value="all">전체 항목 종류</option>
+          <option value="ProposalSection">기획서 장 (1~8장)</option>
+          <option value="Problem">현장 문제 근거</option>
+          <option value="CoreFeature">핵심 기능</option>
+          <option value="Capability">세부 구현 기능</option>
+          <option value="AIAgentComponent">AI 판단 모듈</option>
+          <option value="UISurface">웹 화면 (UI)</option>
+          <option value="APIEndpoint">서버 기능 (API)</option>
+          <option value="MetricGate">품질 검증 기준</option>
         </select>
-        <input id="govSearch" type="text" placeholder="노드 ID·이름·코드 경로 검색 (예: CAP-20, SEC-04, bge-m3)" oninput="renderGovNodes()" style="flex:1 1 240px;" />
+        <input id="govSearch" type="text" placeholder="항목 이름·기능·기획서 장 검색 (예: 5단계, 봇 규칙, llms)" oninput="renderGovNodes()" style="flex:1 1 240px;" />
       </div>
 
       <div class="grid-2">
         <div id="govNodeList" style="display:flex;flex-direction:column;gap:7px;max-height:560px;overflow-y:auto;padding-right:2px;"></div>
         <div class="panel" style="box-shadow:none;border:1px solid var(--border);background:var(--surface-2);">
           <div class="panel-hdr" style="border-bottom-color:var(--border-strong);">
-            <h3 class="panel-title" id="govSelTitle">노드 영향도 (Impact Trace)</h3>
+            <h3 class="panel-title" id="govSelTitle">연결 관계 자세히 보기</h3>
             <span class="badge b-info" id="govSelType">-</span>
           </div>
-          <div id="govSelBody" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--ink-2);">좌측 노드를 클릭하면 연결된 상위/하위 관계(Edges)와 코드·테스트·기획서 섹션이 즉시 표시됩니다.</div>
+          <div id="govSelBody" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--ink-2);">왼쪽 항목을 클릭하면 이 항목이 기획서 어느 장과 어떤 화면·테스트에 연결되는지 보여줍니다.</div>
         </div>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-hdr">
-        <h3 class="panel-title">7대 CI 회귀 검증 게이트 (MetricGate)</h3>
-        <span class="badge b-ok">python eval_harness.py --gate</span>
+        <h3 class="panel-title">7가지 자동 검증 품질 기준</h3>
+        <span class="badge b-ok">자동 회귀 테스트 연동</span>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>ID</th><th>지표명</th><th>현재 실측</th><th>CI 통과 기준</th><th>본선 목표</th></tr></thead>
+          <thead><tr><th>코드</th><th>측정 항목</th><th>현재 실측</th><th>통과 최소 기준</th><th>최종 목표</th></tr></thead>
           <tbody id="kpiTableBody"></tbody>
         </table>
       </div>
@@ -771,59 +790,108 @@ function switchPane(name, btn) {
 
 const STAGE_DOCS = {
   s0: {
-    title: 'STAGE 0 · 하이브리드 근거 탐색 & Context DB 조회',
-    badge: 'bge-m3 랭킹 ↔ 어휘 게이트 분리',
+    title: '준비 단계 · 관련 공고와 기존 공식 답변을 안전하게 찾아오는 방법',
+    badge: '뜻으로 찾아오되 · 단어 일치는 엄격히 확인',
     html: `
-      <div><b>핵심 원리:</b> 한국어 패러프레이즈(예: <i>"하루에 결과 파일 몇 번 업로드?"</i> ↔ <i>"1일 최대 제출 5회"</i>)를 잡기 위해 로컬 <b>Ollama bge-m3</b>(1024차원)와 TF-IDF를 결합합니다.</div>
-      <div class="quote">• 근거 순위(rank_score) = max(lex, 0.45·lex + 0.55·clip((cos - 0.45)/0.40, 0, 1))
-• 안전 게이트(score)    = lex (잠긴 정책 임계값과 1:1 정합)
-• 디스크 캐시(SHA-1)    = data/bge_m3_cache.npz (웜 캐시 평균 8.79ms, Ollama 미가동 시 TF-IDF 무중단 폴백)</div>
-      <div><b>왜 분리했는가?</b> OOD-50 통제 실험에서 bge-m3 코사인 점수를 게이트에 그대로 넣자 주제만 비슷한 예외 질문(코사인 0.78~0.87)이 통과해 안전율이 <b>65% → 37.5%</b>로 추락했습니다. 랭킹과 게이트를 분리해 <b>패러프레이즈 Top-1 50%→83.3%</b>와 <b>오프라인 안전율 67.5%(리플레이 100%)</b>를 동시에 달성했습니다.</div>
+      <div><b>왜 두 가지 검색을 따로 쓰나요?</b> 예를 들어 참가자는 <i>"하루에 결과 파일 몇 번까지 올리나요?"</i>라고 묻고, 공고에는 <i>"1일 최대 제출 5회"</i>라고 적혀 있어 단어가 다릅니다. 그래서 AI 의미 검색으로 관련 공고와 기존 답변을 먼저 폭넓게 찾아옵니다.</div>
+      <div><b>하지만 "비슷해 보인다"는 이유만으로 바로 자동답변하지 않습니다.</b> 예전 실험에서 AI 의미 점수가 높다고 바로 답하게 했더니, 주제만 비슷한 예외 질문(예: <i>"사전학습 모델 말고 외부 API 써도 되나요?"</i>)까지 공고 규칙과 닮았다는 이유로 통과해 안전율이 <b>65% → 37.5%</b>로 떨어졌습니다.</div>
+      <div class="quote"><b>해결 방식 (역할 분리)</b>
+1) <b>근거 후보 추천</b>: 표현이 달라도 말뜻이 비슷하면 상위 3개 참고 자료로 먼저 뽑아 운영진·참가자 화면에 보여줍니다. (패러프레이즈 찾기 정확도 <b>50% → 83.3%</b>)
+2) <b>자동답변 안전 판정</b>: 실제로 답해도 될 만큼 근거가 뚜렷한지는 공고 원문과의 직접 단어 일치를 엄격히 따집니다.</div>
+      <div>이와 함께 질문이 <b>23개 핵심 규칙 주제</b> 중 어디에 속하는지, 현재 대회 공고에 그 규칙이 적혀 있는지 빠져 있는지도 동시에 조회합니다.</div>
     `,
   },
   s1a: {
-    title: 'STAGE 1a · 4단계 비보상형 결정적 게이트 (G1 → G2 → G3 → G4)',
-    badge: 'Non-Compensatory Hard Guard',
+    title: '1~4단계 · 순서대로 안전 거르기 (앞 단계에서 걸리면 뒤는 보지 않음)',
+    badge: '안전 우선 순차 차단 체인',
     html: `
-      <div><b>비보상형 원칙:</b> 종합 점수 평균이 아니라 <b>순차 차단 체인</b>입니다. 선행 게이트가 실패하면 뒤쪽 공고 유사도가 100%라도 자동답변을 차단하고 후행 게이트는 <code class="code-pill">skipped</code> 처리됩니다.</div>
-      <div class="quote">• G1 (긴급 차단): 공고 모순·오류 제보(C) 또는 개별 계정·제출오류·팀병합 조치(D1) → 즉시 운영진 전달
-• G2 (안전 가드): 운영진 금칙어 · 고위험 예외(외국인/미성년/저작권/재발송) · 짧은 모호 제목 차단
-• G3 (온톨로지 공백): Domain Context DB에 RuleGap이 있거나 공고 외 보편규칙·유권해석 패턴이면 차단
-• G4 (근거 임계값): 잠긴 정책(policy/triage_policy_v1.json) 기준 공고≥28% 또는 기답변≥36% 충족 여부</div>
-      <div>모든 게이트 결과에는 입력+정책 기반 결정적 <code class="code-pill">Evidence ID (EVD-G1~G5-*)</code>와 반대 근거(<code class="code-pill">counter_evidence</code>)가 부여됩니다.</div>
+      <div><b>핵심 원칙:</b> 뒤쪽 공고 문구 유사도가 100%처럼 보여도, 앞 단계 위험 신호가 하나라도 잡히면 <b>즉시 자동답변을 멈추고</b> 이후 단계는 건너뜁니다. 평균 점수로 위험을 덮지 않기 위해서입니다.</div>
+      <div class="quote">• <b>1단계 (모순·오류 확인)</b>: 공고 수치 충돌 제보(예: "본문 5회인데 시스템 10회")나 채점 오류·계정·팀병합 문의 → AI가 답할 수 없으므로 즉시 운영진에게 전달
+• <b>2단계 (금칙·고위험 확인)</b>: 운영진이 직접 보겠다고 막은 금칙 단어 · 외국인/미성년자/저작권/재발송 같은 예외 사안 · 본문이 너무 짧아 오답 위험이 큰 질문 차단
+• <b>3단계 (공고 누락 확인)</b>: 23개 규칙 주제 중 이 대회 공고에 기준이 아예 빠져 있거나, 공고 밖 상황 해석이 필요한 질문 차단
+• <b>4단계 (근거 충분성 확인)</b>: 공고 원문이나 기존 공식 답변과 직접 맞물리는 근거가 최소 기준(공고 28% 또는 기답변 36%)을 넘는지 최종 확인</div>
+      <div>모든 판단 결과에는 나중에 감사·추적할 수 있도록 고유 검증 번호와 반대 근거 메모가 함께 남습니다.</div>
     `,
   },
   s1b: {
-    title: 'STAGE 1b · G5 이진 LLM 함의 검증 (Binary Entailment Gate)',
-    badge: 'OOD 안전율 92.5% (McNemar p=0.0075)',
+    title: '5단계 · AI가 찾은 공고 문장을 한 번 더 따져보기',
+    badge: '새 대회 안전율 60.0% → 92.5%',
     html: `
-      <div><b>역할 제한의 이유:</b> 소형/로컬 8B LLM에게 5-Way 분류(D2a vs D2b vs C)를 맡기면 과잉 분류로 정확도가 떨어집니다. 대신 <b>G1~G4를 통과한 자동답변 후보</b>에 한해 LLM이 딱 한 가지만 판별합니다.</div>
-      <div class="quote">입력: [Context DB 명시규칙 + RuleGap 경보 + 공고 원문 Top-2 + 기답변 Top-2] + 참가자 질문
-질문: "제공된 근거에 질문의 핵심 조건에 대한 답이 추측 없이 직접 명시되어 있는가?"
-출력: {"entailed": true | false, "reason": "1문장 근거"}</div>
-      <div><b>검증 효과:</b> 미관측 19개 대회 OOD-50 Blind Hold-out에서 이진 함의 게이트 적용만으로 위험 오답을 <b>16/40 → 3/40</b>(안전율 <b>60.0% → 92.5%</b>, 이진 정확도 <b>52% → 76%</b>)으로 줄였습니다.</div>
+      <div><b>왜 5단계를 따로 두었나요?</b> 일반 AI에게 여러 카테고리 중 하나를 고르게 하면 그럴듯하게 추측하다가 실수합니다. 대신 앞선 1~4단계를 통과한 질문에 한해서만 AI에게 <b>딱 한 가지 예/아니오 질문</b>만 던집니다.</div>
+      <div class="quote"><b>AI에게 주는 정보</b>: [공고에 적힌 공식 규칙 + 공고 누락 경보 + 찾은 공고 문장 2개 + 기존 답변 2개] + 참가자 질문
+<b>AI에게 묻는 딱 1가지</b>: "가져온 공고 문장 안에 이 질문 조건을 추측 없이 직접 허용하거나 답하는 내용이 정말 적혀 있나요?"
+<b>결과</b>: 확실히 적혀 있을 때만 통과, 조금이라도 애매하거나 AI 서버 오류가 나면 즉시 운영진 확인으로 넘김</div>
+      <div><b>실제 검증 결과:</b> AI가 한 번도 보지 못한 신규 19개 대회(50건) 테스트에서 5단계 최종 확인만으로 위험 질문 오답을 <b>40건 중 16건 → 3건</b>(안전율 <b>60.0% → 92.5%</b>)으로 크게 줄였습니다.</div>
     `,
   },
   s2: {
-    title: 'STAGE 2 · 근거 한정 응답 생성 / 운영진 핸드오프',
-    badge: '3택 1 저장 정책 + 무중단 폴백',
+    title: '마무리 · 출처 포함 즉시 안내 또는 운영진 검토 초안 전달',
+    badge: '장애 시에도 안전하게 작동',
     html: `
-      <div><b>자동답변 통과(auto_answer):</b> 검증된 인용 근거(<code class="code-pill">EVD-CIT-*</code>) 범위 안에서만 답변을 합성하고(<code class="code-pill">temperature=0.2</code>), LLM 장애·타임아웃 시 결정적 <code class="code-pill">grounded</code> 답변으로 무중단 폴백합니다.</div>
-      <div><b>보류·차단(escalate_review / urgent_block):</b> AI가 절대 규정 결론을 지어내지 않고, 운영진이 1-Click으로 결정할 수 있게 <b>답변 초안 + 공고 Patch Diff + 3택 1 저장 기준</b>(① 공고+FAQ ② FAQ만 ③ 1회성 개별처리)을 함께 전달합니다.</div>
+      <div><b>1~5단계를 통과한 질문(자동답변):</b> 확인된 공고 조항과 공식 FAQ 출처만 인용해 답변을 생성합니다. 만약 외부 AI API가 일시 중단되거나 응답이 늦더라도, 공고 원문 인용 답변으로 안전하게 전환되어 서비스가 멈추지 않습니다.</div>
+      <div><b>단계 중 걸러진 질문(운영진 이관):</b> AI가 규정을 멋대로 추측하지 않고, 운영진이 1번 클릭으로 바로 처리할 수 있도록 <b>① 답변 초안 ② 공고 수정 문구 전후 비교(Diff) ③ 저장 위치 추천 3종(공고+FAQ 동시 반영 / FAQ에만 저장 / 이 사람에게만 개별 답변)</b>을 한 화면에 묶어 전달합니다.</div>
     `,
   },
   loop: {
-    title: 'LIVING LOOP · 운영진 승인 → Context DB 자동 진화',
-    badge: 'HITL Self-Evolving Ontology',
+    title: '선순환 · 운영진이 1번 승인하면 공고와 AI 지식이 함께 자랍니다',
+    badge: '쓸수록 똑똑해지는 규칙 구조',
     html: `
-      <div><b>정적 온톨로지의 한계 돌파:</b> 운영진이 트리아지 화면에서 <b>[답변 등록하기]</b>를 누르면 아래 5단계가 1-Click으로 동시 실행됩니다.</div>
-      <div class="quote">1) 게시글에 [운영진 공식 확정] 답변 게시 & 참가자 알림 발송
-2) 실시간 FAQ 카드 등록 + 선택 시 원공고 섹션에 Rule Patch 반영
-3) 해당 대회 TF-IDF & bge-m3 인덱스 즉시 재구축
-4) Living Context DB: 해당 (대회, 개념)의 RuleGap 자동 해제 → ExplicitRule로 승격
-5) 동일 개념이 ≥2개 대회에서 반복 확정되면 전 대회 공통 TacitKnowledge 승격 후보 자동 제안</div>
+      <div><b>왜 "Living(살아있는)" DACON 인가요?</b> 기존에는 운영진이 댓글로 답을 달아도 공고와 AI 검색 지식은 옛날 상태로 멈춰 있었습니다. 여기서는 운영진이 <b>[답변 등록하기]</b>를 누르는 순간 아래 5가지가 한 번에 일어납니다.</div>
+      <div class="quote">1) 질문 스레드에 [운영진 공식 확정] 답변 등록 & 질문자에게 알림 발송
+2) 상단 실시간 FAQ에 자동 추가 + 필요 시 공고 본문에 수정 문구 즉시 반영
+3) 이 대회의 검색 색인을 방금 반영된 공고 기준으로 즉시 다시 정리
+4) "공고에 빠진 기준" 상태를 자동으로 풀고, 이제부터는 "공고 공식 규칙"으로 승격
+5) 같은 주제가 2개 이상 대회에서 반복 확정되면 "전 대회 공통 운영 노하우" 후보로 자동 제안</div>
     `,
   },
+};
+
+const ARCH_CATEGORY_KO = {
+  'Team/Eligibility': '팀 구성 · 참가 자격',
+  'Submission/Format': '제출 횟수 · 서식 · 일정',
+  'Data/Model': '데이터 · 코드 · 외부 API',
+  'Evaluation/Scoring': '평가 · 점수 공개 · 심사',
+  'Rights/IP': '저작권 · 포트폴리오',
+  'Ops/Support': '오류 · 운영 지원',
+};
+
+const ARCH_ROUTE_KO = {
+  'A_B_공고기반_기답변': '공고에 있으면 AI 자동답변 가능',
+  'D2a_유권해석_상황안내': '공고에 빠지면 상황별 운영진 해석 필요',
+  'D2b_공고누락_보편규칙': '공고에 빠지면 보편 기준 보충 필요',
+  'D1_운영진직접개입': '계정·시스템 오류로 운영진 직접 처리',
+  'C_공고모순_누락': '공고 모순·오류 제보 (즉시 확인)',
+};
+
+const ARCH_POLARITY_KO = {
+  'allowed': '허용',
+  'prohibited': '금지·제한',
+  'conditional': '조건부 허용',
+  'specified': '기준 명시',
+};
+
+const ARCH_GOV_TYPE_KO = {
+  'ProposalSection': '기획서 장',
+  'Problem': '현장 문제',
+  'CoreFeature': '핵심 기능',
+  'Capability': '세부 기능',
+  'AIAgentComponent': 'AI 판단 모듈',
+  'UISurface': '웹 화면',
+  'APIEndpoint': '서버 기능',
+  'MetricGate': '검증 지표',
+};
+
+const ARCH_EDGE_KO = {
+  'motivated_by': '해결 대상 문제',
+  'supported_by': '구현 기능으로 연결',
+  'implemented_by': '세부 구현으로 연결',
+  'uses_component': '사용하는 AI 모듈',
+  'rendered_in': '표시되는 화면',
+  'exposes_api': '호출하는 서버 기능',
+  'verified_by': '검증하는 품질 지표',
+  'documented_in': '적혀 있는 기획서 장',
+  'contains': '포함 항목',
+  'addresses': '대응하는 문제',
 };
 
 function selectStage(key, btn) {
@@ -860,11 +928,11 @@ function updateFormulaSim() {
 
   let msg = '';
   if (gate >= 0.28) {
-    msg = `✓ 근거 순위(${rankPct}%)와 어휘 게이트(${gatePct}% ≥ 28%) 모두 충족 → G4 통과 후 G5 이진 LLM 함의 검증으로 전달됩니다.`;
+    msg = `✓ 참고자료 점수(${rankPct}%)와 단어 일치 기준(${gatePct}% ≥ 28%)을 모두 통과했습니다. 이어서 5단계 AI 문장 최종 확인으로 넘어가 공고가 직접 답하는지 한 번 더 확인합니다.`;
   } else if (rank >= 0.18) {
-    msg = `🛡 분리 보호 작동! bge-m3 덕분에 관련 공고는 상위 근거(${rankPct}%)로 즉시 펼쳐 보여주지만, 어휘 게이트(${gatePct}% < 28%) 미달로 자동답변은 차단(G4)되어 예외 오답을 원천 방지합니다.`;
+    msg = `🛡 안전 분리 작동! AI가 문장 뜻을 이해해 관련 공고는 참고자료(${rankPct}%)로 잘 찾아오지만, 실제 단어 일치가 28% 미만(${gatePct}%)이라 자동답변은 멈추고(4단계 차단) 운영진에게 초안만 전달합니다.`;
   } else {
-    msg = `✕ 어휘(${gatePct}%)·의미(${cos.toFixed(2)}) 모두 낮음 → 공고 무관/신규 질의로 판단해 운영진 검토 큐로 보류합니다.`;
+    msg = `✕ 단어 일치(${gatePct}%)와 말뜻 비슷함(${cos.toFixed(2)})이 모두 낮아 공고에 없는 새 질문으로 보고 운영진 검토 큐로 보냅니다.`;
   }
   document.getElementById('simVerdict').textContent = msg;
 }
@@ -875,11 +943,11 @@ function renderLiveTelemetry() {
   const gb = st.gate_blocks || {};
   const rows = [
     { lbl: '자동답변 통과', cnt: st.auto_answered || 0, cls: 'fill-green' },
-    { lbl: 'G1 모순·개별조치', cnt: gb.G1 || 0, cls: 'fill-red' },
-    { lbl: 'G2 금칙·고위험', cnt: gb.G2 || 0, cls: 'fill-red' },
-    { lbl: 'G3 RuleGap 누락', cnt: gb.G3 || 0, cls: 'fill-amber' },
-    { lbl: 'G4 유사도 미달', cnt: gb.G4 || 0, cls: 'fill-blue' },
-    { lbl: 'G5 LLM 함의 부결', cnt: gb.G5 || 0, cls: 'fill-purple' },
+    { lbl: '1단계 모순·오류', cnt: gb.G1 || 0, cls: 'fill-red' },
+    { lbl: '2단계 금칙·고위험', cnt: gb.G2 || 0, cls: 'fill-red' },
+    { lbl: '3단계 공고 누락', cnt: gb.G3 || 0, cls: 'fill-amber' },
+    { lbl: '4단계 근거 부족', cnt: gb.G4 || 0, cls: 'fill-blue' },
+    { lbl: '5단계 AI 최종 보류', cnt: gb.G5 || 0, cls: 'fill-purple' },
   ];
   document.getElementById('liveGateBars').innerHTML = rows.map(r => {
     const pct = total ? Math.round((r.cnt / total) * 100) : 0;
@@ -892,19 +960,20 @@ function renderLiveTelemetry() {
     `;
   }).join('');
 
+  const stepShort = { G1: '1단계 걸림', G2: '2단계 걸림', G3: '3단계 걸림', G4: '4단계 걸림', G5: '5단계 걸림' };
   const recent = GRAPH_DATA?.traces_stats?.traces || [];
   document.getElementById('recentTraceLinks').innerHTML = recent.length
-    ? `<strong style="font-size:12px;color:var(--ink-2);">최근 실행 트레이스 (클릭해 시뮬레이터에서 열기)</strong>` +
+    ? `<strong style="font-size:12px;color:var(--ink-2);">최근 실행 기록 (눌러서 단계별 결과 보기)</strong>` +
       recent.slice(0, 4).map(t => `
         <a class="item-card clickable" style="padding:7px 10px;gap:3px;" href="./?mode=host&tab=traces">
           <div class="row">
-            <span class="badge ${t.can_auto_answer ? 'b-ok' : (t.decision_state === 'urgent_block' ? 'b-err' : 'b-warn')}">${t.can_auto_answer ? '자동답변' : esc(t.blocking_gate || '보류')}</span>
+            <span class="badge ${t.can_auto_answer ? 'b-ok' : (t.decision_state === 'urgent_block' ? 'b-err' : 'b-warn')}">${t.can_auto_answer ? '자동답변' : esc(stepShort[t.blocking_gate] || '보류')}</span>
             <span style="font-size:11px;color:var(--muted);">${esc(t.comp_title)} · ${t.latency_ms}ms</span>
           </div>
           <div style="font-size:12px;font-weight:700;">${esc(t.question_title)}</div>
         </a>
       `).join('')
-    : '<div style="font-size:12px;color:var(--muted);">아직 기록된 실행 트레이스가 없습니다.</div>';
+    : '<div style="font-size:12px;color:var(--muted);">아직 기록된 실행 내역이 없습니다.</div>';
 }
 
 function renderDomainConcepts() {
@@ -914,27 +983,27 @@ function renderDomainConcepts() {
   const q = (document.getElementById('dcSearch').value || '').trim().toLowerCase();
   const list = (dom.concepts || []).filter(c => {
     if (cat !== 'all' && c.category !== cat) return false;
-    if (q && !`${c.id} ${c.name} ${c.category}`.toLowerCase().includes(q)) return false;
+    if (q && !`${c.id} ${c.name} ${c.category} ${ARCH_CATEGORY_KO[c.category] || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
   if (!SELECTED_CONCEPT_ID && list.length) SELECTED_CONCEPT_ID = list[0].id;
   document.getElementById('domainConceptGrid').innerHTML = list.map(c => {
     const sel = c.id === SELECTED_CONCEPT_ID ? 'selected' : '';
+    const catKo = ARCH_CATEGORY_KO[c.category] || c.category;
     return `
       <button type="button" class="item-card clickable ${c.gap_count > 0 ? 'l-err' : 'l-ok'} ${sel}" onclick="selectConcept('${esc(c.id)}')">
         <div class="row">
-          <span class="code-pill">${esc(c.id)}</span>
-          <span class="badge b-muted">${esc(c.category)}</span>
+          <span class="badge b-muted">${esc(catKo)}</span>
+          ${c.tacit_ids?.length ? `<span class="badge b-warn">노하우 ${c.tacit_ids.length}건</span>` : ''}
         </div>
         <strong style="font-size:13px;">${esc(c.name)}</strong>
         <div class="pills">
-          <span class="badge b-ok tabular">명시 ${c.explicit_count}</span>
-          <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'} tabular">누락 ${c.gap_count}</span>
-          ${c.tacit_ids?.length ? `<span class="badge b-warn">${esc(c.tacit_ids.join(', '))}</span>` : ''}
+          <span class="badge b-ok tabular">공고 명시 ${c.explicit_count}곳</span>
+          <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'} tabular">공고 누락 ${c.gap_count}곳</span>
         </div>
       </button>
     `;
-  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 개념이 없습니다.</div>';
+  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 규칙 주제가 없습니다.</div>';
 
   const cur = (dom.concepts || []).find(c => c.id === SELECTED_CONCEPT_ID);
   if (cur) renderConceptDetail(cur);
@@ -949,22 +1018,28 @@ function selectConcept(cid) {
 }
 
 function renderConceptDetail(c) {
+  const catKo = ARCH_CATEGORY_KO[c.category] || c.category;
+  const routeKo = ARCH_ROUTE_KO[c.default_gap_route] || c.default_gap_route;
   document.getElementById('ciTitle').textContent = c.name;
-  document.getElementById('ciId').textContent = `${c.id} · ${c.category}`;
+  document.getElementById('ciId').textContent = catKo;
   const parts = [
     `<div class="pills">
-      <span class="badge b-ok">명시규칙 ${c.explicit_count}개 대회</span>
-      <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'}">공고 누락(RuleGap) ${c.gap_count}개 대회</span>
-      <span class="badge b-info">기본 누락 라우팅: ${esc(c.default_gap_route)}</span>
+      <span class="badge b-ok">공고에 명시된 대회 ${c.explicit_count}곳</span>
+      <span class="badge ${c.gap_count ? 'b-err' : 'b-muted'}">공고에 빠진 대회 ${c.gap_count}곳</span>
+      <span class="badge b-info">${esc(routeKo)}</span>
+    </div>`,
+    `<div style="font-size:12px;color:var(--ink-2);padding:7px 9px;background:var(--surface-2);border-radius:6px;">
+      <b>처리 원리:</b> 참가자가 <b>"${esc(c.name)}"</b> 관련 질문을 올리면, 먼저 이 대회 공고에 해당 내용이 적혀 있는지(<b>명시 규칙</b>) 확인합니다. 만약 빠져 있는 대회라면 3단계에서 자동답변을 멈추고 운영진에게 넘겨 답변과 공고 보완을 받습니다.
     </div>`,
   ];
   if (c.sample_explicit?.length) {
-    parts.push(`<div><b>실제 공고 명시규칙 발췌</b></div>` + c.sample_explicit.map(r => `
-      <div class="quote"><b>[${esc(r.comp_id)} · ${esc(r.source_section)} · ${esc(r.polarity)}]</b>\n${esc(r.excerpt)}</div>
-    `).join(''));
+    parts.push(`<div><b>실제 대회 공고에 적혀 있던 예시</b></div>` + c.sample_explicit.map(r => {
+      const polKo = ARCH_POLARITY_KO[r.polarity] || r.polarity;
+      return `<div class="quote"><b>[${esc(r.comp_id)} · ${esc(r.source_section)} · ${esc(polKo)}]</b>\n${esc(r.excerpt)}</div>`;
+    }).join(''));
   }
   if (c.sample_gaps?.length) {
-    parts.push(`<div><b>공고 누락(RuleGap) 감지 사례</b></div>` + c.sample_gaps.map(g => `
+    parts.push(`<div><b>공고에 빠져 있어 3단계가 미리 막은 실제 사례</b></div>` + c.sample_gaps.map(g => `
       <div class="item-card l-err" style="padding:8px 10px;"><b>${esc(g.comp_id)}</b><div style="font-size:12px;">${esc(g.reason)}</div></div>
     `).join(''));
   }
@@ -975,14 +1050,19 @@ function renderTacitRules() {
   const tks = GRAPH_DATA?.domain?.tacit_knowledge || [];
   document.getElementById('tacitList').innerHTML = tks.map(tk => {
     const multi = (tk.competition_count || 1) >= 2 && tk.authority !== 'needs_host_confirmation_per_comp';
+    const authKo = multi
+      ? '여러 대회에서 반복 검증된 공통 운영 기준'
+      : '대회·주최측마다 조건이 달라 매번 확인 필요';
     return `
       <div class="item-card ${multi ? 'l-ok' : 'l-warn'}" style="padding:10px 12px;">
         <div class="row">
-          <strong style="font-size:12.5px;">${esc(tk.id)} · ${esc(tk.title)}</strong>
-          <span class="badge ${multi ? 'b-ok' : 'b-warn'}">${tk.competition_count}개 대회 · 증빙 ${tk.evidence_count}건</span>
+          <strong style="font-size:12.5px;">${esc(tk.title)}</strong>
+          <span class="badge ${multi ? 'b-ok' : 'b-warn'}">${tk.competition_count}개 대회 · 사례 ${tk.evidence_count}건</span>
         </div>
         <div style="font-size:12px;color:var(--ink-2);">${esc(tk.rule_statement)}</div>
-        <div class="pills"><span class="code-pill">${esc(tk.concept_id)}</span><span class="badge b-muted">${esc(tk.authority)}</span></div>
+        <div class="pills">
+          <span class="badge b-info">${esc(authKo)}</span>
+        </div>
       </div>
     `;
   }).join('');
@@ -1009,17 +1089,19 @@ function renderGovNodes() {
   document.getElementById('govNodeList').innerHTML = filtered.map(n => {
     const label = n.title || n.name || n.metric || `${n.method || ''} ${n.path || ''}`.trim();
     const sel = n.id === SELECTED_GOV_ID ? 'selected' : '';
-    const stTag = n.status ? `<span class="badge ${n.status === 'implemented' ? 'b-ok' : 'b-warn'}">${esc(n.status)}</span>` : '';
+    const stKo = n.status === 'implemented' ? '구현됨' : (n.status === 'planned' ? '향후 예정' : n.status);
+    const stTag = n.status ? `<span class="badge ${n.status === 'implemented' ? 'b-ok' : 'b-warn'}">${esc(stKo)}</span>` : '';
+    const typeKo = ARCH_GOV_TYPE_KO[n._type] || n._type;
     return `
       <button type="button" class="item-card clickable ${sel}" style="padding:9px 11px;gap:4px;" onclick="selectGovNode('${esc(n.id)}')">
         <div class="row">
-          <div class="pills"><span class="code-pill">${esc(n.id)}</span><span class="badge b-muted">${esc(n._type)}</span>${stTag}</div>
+          <div class="pills"><span class="badge b-muted">${esc(typeKo)}</span><span class="code-pill">${esc(n.id)}</span>${stTag}</div>
           ${n.phase ? `<span style="font-size:11px;color:var(--muted);">${esc(n.phase)}</span>` : ''}
         </div>
         <strong style="font-size:12.5px;">${esc(label)}</strong>
       </button>
     `;
-  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 노드가 없습니다.</div>';
+  }).join('') || '<div style="font-size:12px;color:var(--muted);">일치하는 항목이 없습니다.</div>';
 
   const cur = flat.find(n => n.id === SELECTED_GOV_ID);
   if (cur) renderGovDetail(cur, flat, svc.edges || []);
@@ -1034,32 +1116,34 @@ function renderGovDetail(node, allNodes, edges) {
   const byId = Object.fromEntries(allNodes.map(n => [n.id, n]));
   const outEdges = edges.filter(e => e.from === node.id);
   const inEdges = edges.filter(e => e.to === node.id);
-  document.getElementById('govSelTitle').textContent = `${node.id} · ${node.title || node.name || node.metric || node.path || ''}`;
-  document.getElementById('govSelType').textContent = node._type;
+  document.getElementById('govSelTitle').textContent = `${node.title || node.name || node.metric || node.path || node.id}`;
+  document.getElementById('govSelType').textContent = ARCH_GOV_TYPE_KO[node._type] || node._type;
 
   const meta = [];
-  if (node.code_refs?.length) meta.push(`<div><b>코드 심볼:</b> ${node.code_refs.map(r => `<span class="code-pill">${esc(r)}</span>`).join(' ')}</div>`);
-  if (node.code_ref) meta.push(`<div><b>코드 심볼:</b> <span class="code-pill">${esc(node.code_ref)}</span></div>`);
-  if (node.handler) meta.push(`<div><b>핸들러:</b> <span class="code-pill">${esc(node.handler)}</span> (${esc(node.method)} ${esc(node.path)})</div>`);
-  if (node.dom_ids?.length) meta.push(`<div><b>DOM IDs:</b> ${node.dom_ids.map(d => `<span class="code-pill">#${esc(d)}</span>`).join(' ')}</div>`);
-  if (node.test_refs?.length) meta.push(`<div><b>테스트 검증:</b> ${node.test_refs.map(t => `<span class="code-pill">${esc(t)}</span>`).join(' ')}</div>`);
+  if (node.code_refs?.length) meta.push(`<div><b>연결된 코드:</b> ${node.code_refs.map(r => `<span class="code-pill">${esc(r)}</span>`).join(' ')}</div>`);
+  if (node.code_ref) meta.push(`<div><b>연결된 코드:</b> <span class="code-pill">${esc(node.code_ref)}</span></div>`);
+  if (node.handler) meta.push(`<div><b>서버 처리:</b> <span class="code-pill">${esc(node.handler)}</span> (${esc(node.method)} ${esc(node.path)})</div>`);
+  if (node.dom_ids?.length) meta.push(`<div><b>화면 요소:</b> ${node.dom_ids.map(d => `<span class="code-pill">#${esc(d)}</span>`).join(' ')}</div>`);
+  if (node.test_refs?.length) meta.push(`<div><b>검증 테스트:</b> ${node.test_refs.map(t => `<span class="code-pill">${esc(t)}</span>`).join(' ')}</div>`);
 
   const renderEdgeChips = (list, dir) => list.length
     ? list.map(e => {
         const otherId = dir === 'out' ? e.to : e.from;
         const other = byId[otherId];
         const oLbl = other ? (other.title || other.name || other.metric || other.path || '') : '';
+        const oType = other ? (ARCH_GOV_TYPE_KO[other._type] || other._type) : '';
+        const relKo = ARCH_EDGE_KO[e.rel] || e.rel;
         return `<button type="button" class="item-card clickable" style="padding:7px 9px;gap:2px;" onclick="selectGovNode('${esc(otherId)}')">
-          <div class="row"><span class="code-pill">${esc(otherId)}</span><span class="badge b-info">${esc(e.rel)}</span></div>
+          <div class="row"><span class="badge b-muted">${esc(oType)} · ${esc(otherId)}</span><span class="badge b-info">${esc(relKo)}</span></div>
           <div style="font-size:11.5px;color:var(--ink-2);">${esc(oLbl)}</div>
         </button>`;
       }).join('')
-    : '<div style="font-size:12px;color:var(--muted);">연결 없음</div>';
+    : '<div style="font-size:12px;color:var(--muted);">연결된 항목 없음</div>';
 
   document.getElementById('govSelBody').innerHTML = `
     ${meta.join('')}
-    <div><b>하위 연결 (Outgoing · ${outEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(outEdges, 'out')}</div></div>
-    <div><b>상위 연결 (Incoming · ${inEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(inEdges, 'in')}</div></div>
+    <div><b>하위 구현 연결 (${outEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(outEdges, 'out')}</div></div>
+    <div><b>상위 기획·기능 연결 (${inEdges.length}건)</b><div style="display:flex;flex-direction:column;gap:5px;margin-top:5px;">${renderEdgeChips(inEdges, 'in')}</div></div>
   `;
 }
 
@@ -1067,7 +1151,7 @@ function renderKpiTable() {
   const kpis = GRAPH_DATA?.service?.nodes?.MetricGate || [];
   document.getElementById('kpiTableBody').innerHTML = kpis.map(k => {
     const cur = k.offline_current !== undefined
-      ? `온라인 ${(k.current * 100).toFixed(1)}% (오프라인 ${(k.offline_current * 100).toFixed(1)}%)`
+      ? `5단계 적용 ${(k.current * 100).toFixed(1)}% (규칙만 ${(k.offline_current * 100).toFixed(1)}%)`
       : `${(k.current * 100).toFixed(1)}%`;
     return `
       <tr>
@@ -1100,35 +1184,35 @@ async function init() {
   const pol = GRAPH_DATA.policy || {};
   const tr = GRAPH_DATA.traces_stats?.stats || {};
 
-  document.getElementById('kpiEmbed').textContent = rt.embedder_available ? (rt.embedder_model || 'bge-m3').split(':')[0] : 'TF-IDF';
-  document.getElementById('kpiDomain').textContent = `${dom.counts?.concepts || 23}개념 · ${dom.counts?.explicit_rules || 0}규칙`;
-  document.getElementById('kpiDomainSub').textContent = `누락 ${dom.counts?.rule_gaps || 0} · 암묵지 ${dom.counts?.tacit_rules || 0}`;
-  document.getElementById('kpiGov').textContent = `${svc.counts?.nodes || 0}노드 · ${svc.counts?.edges || 0}엣지`;
-  document.getElementById('kpiGovSub').textContent = `${svc.counts?.apis || 0} API · 8개 기획서 섹션`;
+  document.getElementById('kpiEmbed').textContent = rt.embedder_available ? '의미+단어 검색' : '단어 일치 검색';
+  document.getElementById('kpiDomain').textContent = `${dom.counts?.concepts || 23}주제 · ${dom.counts?.explicit_rules || 0}규칙`;
+  document.getElementById('kpiDomainSub').textContent = `공고 누락 ${dom.counts?.rule_gaps || 0} · 노하우 ${dom.counts?.tacit_rules || 0}`;
+  document.getElementById('kpiGov').textContent = `${svc.counts?.nodes || 0}항목 · ${svc.counts?.edges || 0}연결`;
+  document.getElementById('kpiGovSub').textContent = `8개 기획서 장 ↔ 기능 추적`;
   document.getElementById('kpiTraces').textContent = `${tr.total || 0}건`;
-  document.getElementById('kpiPolicySub').textContent = `${pol.policy_id || ''} #${pol.policy_sha256_short || ''}`;
-  document.getElementById('policyFingerprintBadge').textContent = `${pol.policy_id || 'policy'} · #${pol.policy_sha256_short || ''}`;
+  document.getElementById('kpiPolicySub').textContent = `규칙 버전 #${pol.policy_sha256_short || ''}`;
+  document.getElementById('policyFingerprintBadge').textContent = `잠긴 안전 기준 · #${pol.policy_sha256_short || ''}`;
 
   document.getElementById('svgExpCnt').textContent = `${dom.counts?.explicit_rules || 0}건 (공고·승인 확정)`;
-  document.getElementById('svgGapCnt').textContent = `${dom.counts?.rule_gaps || 0}건 (G3 자동 차단)`;
+  document.getElementById('svgGapCnt').textContent = `${dom.counts?.rule_gaps || 0}건 (3단계 자동 보류)`;
   document.getElementById('domainSummaryPills').innerHTML = `
-    <span class="badge b-purple">23 개념</span>
-    <span class="badge b-ok">명시규칙 ${dom.counts?.explicit_rules || 0}</span>
-    <span class="badge b-err">누락(RuleGap) ${dom.counts?.rule_gaps || 0}</span>
-    <span class="badge b-warn">암묵지 ${dom.counts?.tacit_rules || 0}</span>
-    <span class="badge b-info">사람 검수 ${dom.counts?.human_corrections || 0}</span>
+    <span class="badge b-purple">23개 규칙 주제</span>
+    <span class="badge b-ok">공고 명시 ${dom.counts?.explicit_rules || 0}</span>
+    <span class="badge b-err">공고 누락 ${dom.counts?.rule_gaps || 0}</span>
+    <span class="badge b-warn">공통 노하우 ${dom.counts?.tacit_rules || 0}</span>
+    <span class="badge b-info">사람 수정 사례 ${dom.counts?.human_corrections || 0}</span>
   `;
   document.getElementById('govSummaryPills').innerHTML = `
-    <span class="badge b-info">노드 ${svc.counts?.nodes || 0}</span>
-    <span class="badge b-ok">엣지 ${svc.counts?.edges || 0}</span>
-    <span class="badge b-purple">API ${svc.counts?.apis || 0}</span>
-    <span class="badge b-warn">푸시 훅 강제 동기화</span>
+    <span class="badge b-info">전체 항목 ${svc.counts?.nodes || 0}</span>
+    <span class="badge b-ok">연결 선 ${svc.counts?.edges || 0}</span>
+    <span class="badge b-purple">서버 기능 ${svc.counts?.apis || 0}</span>
+    <span class="badge b-warn">배포 전 자동 동기화 확인</span>
   `;
 
-  // Populate category filter
+  // Populate category filter with Korean labels while keeping raw category values
   const cats = [...new Set((dom.concepts || []).map(c => c.category))].sort();
   const catSel = document.getElementById('dcCatFilter');
-  catSel.innerHTML = '<option value="all">전체 카테고리</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  catSel.innerHTML = '<option value="all">전체 분야</option>' + cats.map(c => `<option value="${esc(c)}">${esc(ARCH_CATEGORY_KO[c] || c)}</option>`).join('');
 
   renderLiveTelemetry();
   renderDomainConcepts();
