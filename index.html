@@ -1186,8 +1186,8 @@
       <div class="panel">
         <div class="panel-hdr">
           <div>
-            <h2 class="panel-title">공고 모순 · 누락 검증</h2>
-            <p class="panel-sub">모순된 수치·규정 충돌과 빠진 필수 기준을 먼저 해결하세요.</p>
+            <h2 class="panel-title">오픈 전 공고 모순 · 누락 점검</h2>
+            <p class="panel-sub">대회를 열기 전에 설정·본문 모순과 빠진 기준을 미리 해결해, 불필요한 질의응답 횟수 자체를 줄입니다.</p>
           </div>
           <div class="pills-row">
             <select id="lintTypeSelect" onchange="onLintTypeChange()" title="대회 유형별 빈출 누락 체크리스트 전환" style="padding:4px 8px;border-radius:var(--radius-sm);border:1px solid var(--border);font-size:12px;font-weight:700;background:#fff;color:var(--ink);">
@@ -1270,18 +1270,21 @@
             공고기반 AI 자동답변
           </label>
         </div>
+        <div id="triageSplitSummary" class="pills-row" style="gap:6px;"></div>
         <select id="triageFilter" aria-label="문의 큐 필터" onchange="renderTriageList()" style="width:100%;">
-          <option value="needs_action">운영진 직접 답변 필요</option>
+          <option value="needs_human" selected>운영진 직접 답변 필요 (AI 보류)</option>
+          <option value="ai_ready">AI 바로 처리 가능 (공고·FAQ 근거)</option>
+          <option value="needs_action">미답변 전체 (직접 + AI 대기)</option>
           <option value="ai_answered">AI 봇 자동답변 완료</option>
           <option value="qa_all">순수 Q&amp;A 전체</option>
           <option value="noise">노이즈 격리 (팀모집·인터뷰·스팸)</option>
         </select>
         <div class="batch-bar">
           <div class="row">
-            <span style="font-size:12px;font-weight:700;color:var(--primary);">AI 트리아지 에이전트</span>
-            <button type="button" id="btnBatchTriage" class="btn btn-primary btn-sm" onclick="runBatchAiTriage()">대기 문의 일괄 분류·답변</button>
+            <span style="font-size:12px;font-weight:700;color:var(--primary);">AI 자동 분류 · 일괄 처리</span>
+            <button type="button" id="btnBatchTriage" class="btn btn-primary btn-sm" onclick="runBatchAiTriage()">AI 가능 문의 일괄 답변</button>
           </div>
-          <div id="batchTriageResult" style="font-size:11.5px;color:var(--ink-2);">공고로 답할 수 있는 문의는 AI가 자동 답변하고, 사람 확인 건은 FAQ/공고 기준과 초안을 준비합니다.</div>
+          <div id="batchTriageResult" style="font-size:11.5px;color:var(--ink-2);">공고로 답할 수 있는 문의는 AI가 바로 처리하고, 운영진에게는 직접 판단이 필요한 문의만 남깁니다.</div>
         </div>
         <div id="triageList" class="scroll-list"></div>
       </div>
@@ -3221,18 +3224,34 @@ function hydrateHostView() {
   renderApprovalHistoryPanel();
 }
 
+function isAiHandleablePost(p) {
+  if (!p || p.bucket !== 'qa') return false;
+  if (typeof p.copilot?.ai_answer_eligible === 'boolean') return p.copilot.ai_answer_eligible;
+  return p.route === 'A_B_공고기반_기답변';
+}
+
+function setTriageFilter(val) {
+  const sel = document.getElementById('triageFilter');
+  if (!sel) return;
+  sel.value = val;
+  renderTriageList();
+}
+
 function renderHostSummaryBadges() {
   const qas = CURRENT.posts.filter(p => p.bucket === 'qa');
-  const unans = qas.filter(p => p.status !== 'answered' && p.status !== 'ai_answered').length;
+  const pending = qas.filter(p => p.status !== 'answered' && p.status !== 'ai_answered');
+  const humanPending = pending.filter(p => !isAiHandleablePost(p)).length;
+  const aiPending = pending.filter(p => isAiHandleablePost(p)).length;
   const aiAns = qas.filter(p => p.status === 'ai_answered').length;
   const noise = CURRENT.posts.filter(p => p.bucket !== 'qa' && p.bucket !== 'notice').length;
   const postEdits = (CURRENT.post_launch_edits || []).length;
   document.getElementById('hostSummaryBadges').innerHTML = `
-    <span class="badge ${CURRENT.lint.error_count ? 'b-err' : 'b-ok'}">모순 ${CURRENT.lint.error_count} · 누락 ${CURRENT.lint.warning_count}</span>
+    <span class="badge ${CURRENT.lint.error_count ? 'b-err' : 'b-ok'}">사전 모순 ${CURRENT.lint.error_count} · 누락 ${CURRENT.lint.warning_count}</span>
     ${postEdits ? `<span class="badge b-warn">사후수정 ${postEdits}</span>` : ''}
-    ${aiAns ? `<span class="badge b-info">AI답변 ${aiAns}</span>` : ''}
-    <span class="badge ${unans ? 'b-warn' : 'b-ok'}">대기 ${unans}건</span>
-    <span class="badge b-muted">노이즈 ${noise}</span>
+    <span class="badge ${humanPending ? 'b-warn' : 'b-ok'}">직접 판단 ${humanPending}</span>
+    ${aiPending ? `<span class="badge b-info">AI 처리 가능 ${aiPending}</span>` : ''}
+    ${aiAns ? `<span class="badge b-ok">AI 완료 ${aiAns}</span>` : ''}
+    <span class="badge b-muted">잡담 격리 ${noise}</span>
   `;
 }
 
@@ -3608,10 +3627,10 @@ async function runBatchAiTriage() {
     hydrateUserView();
     const bd = res.breakdown || {};
     resBox.innerHTML = `처리 <b>${res.processed_count}건</b> (${res.latency_ms}ms) → <span class="badge b-info">AI 자동답변 ${res.auto_answered_count}건</span> <span class="badge b-warn">FAQ 후보 ${bd.d2a_faq || 0}건</span> <span class="badge b-err">공고+FAQ 수정 ${bd.d2b_c_ann_faq || 0}건</span> <span class="badge b-muted">개별처리 ${bd.d1_none || 0}건</span>`;
-    showToast(`AI 트리아지 완료: 자동답변 ${res.auto_answered_count}건, 운영진 초안 ${res.drafted_count}건 준비됨`);
+    showToast(`일괄 처리 완료: AI 자동답변 ${res.auto_answered_count}건, 운영진 직접 확인 ${res.drafted_count}건`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '대기 문의 일괄 분류·답변';
+    btn.textContent = 'AI 가능 문의 일괄 답변';
   }
 }
 
@@ -3656,25 +3675,40 @@ async function redraftSelectedWithAi() {
 
 /* ---------- HOST: TRIAGE ---------- */
 function routeBadgeHtml(route) {
-  if (route === 'A_B_공고기반_기답변') return '<span class="badge b-ok">A/B · 공고/기답변</span>';
-  if (route === 'D1_운영진직접개입') return '<span class="badge b-info">D1 · 개별/시스템</span>';
-  if (route === 'C_공고모순_누락') return '<span class="badge b-err">C · 공고모순</span>';
-  if (route === 'D2b_공고누락_보편규칙') return '<span class="badge b-err">D2-b · 공고보충</span>';
-  if (route === 'D2a_유권해석_상황안내') return '<span class="badge b-warn">D2-a · 유권해석</span>';
-  if (route === 'D2_공고외_정책판단') return '<span class="badge b-warn">D2 · 정책판단</span>';
+  if (route === 'A_B_공고기반_기답변') return '<span class="badge b-ok">AI 자동답변 가능</span>';
+  if (route === 'D1_운영진직접개입') return '<span class="badge b-info">직접 확인 · 개별/오류</span>';
+  if (route === 'C_공고모순_누락') return '<span class="badge b-err">긴급 확인 · 공고 모순</span>';
+  if (route === 'D2b_공고누락_보편규칙') return '<span class="badge b-err">직접 확인 · 공고 보충</span>';
+  if (route === 'D2a_유권해석_상황안내') return '<span class="badge b-warn">직접 확인 · 예외 해석</span>';
+  if (route === 'D2_공고외_정책판단') return '<span class="badge b-warn">직접 확인 · 정책 판단</span>';
   return `<span class="badge b-muted">${esc(route)}</span>`;
 }
 
 function renderTriageList() {
   if (!CURRENT) return;
+  const qasAll = CURRENT.posts.filter(p => p.bucket === 'qa');
+  const pendingAll = qasAll.filter(p => p.status !== 'answered' && p.status !== 'ai_answered');
+  const humanPendingCnt = pendingAll.filter(p => !isAiHandleablePost(p)).length;
+  const aiReadyCnt = pendingAll.filter(p => isAiHandleablePost(p)).length;
   const filter = document.getElementById('triageFilter').value;
+  const splitEl = document.getElementById('triageSplitSummary');
+  if (splitEl) {
+    splitEl.innerHTML = `
+      <button type="button" class="badge ${filter === 'needs_human' ? 'b-err' : 'b-warn'}" style="cursor:pointer;border:none;" onclick="setTriageFilter('needs_human')">직접 답변 필요 ${humanPendingCnt}건</button>
+      <button type="button" class="badge ${filter === 'ai_ready' ? 'b-ok' : 'b-info'}" style="cursor:pointer;border:none;" onclick="setTriageFilter('ai_ready')">AI 바로 처리 가능 ${aiReadyCnt}건</button>
+    `;
+  }
   let items = [];
-  if (filter === 'needs_action') {
-    items = CURRENT.posts.filter(p => p.bucket === 'qa' && p.status !== 'answered' && p.status !== 'ai_answered');
+  if (filter === 'needs_human') {
+    items = pendingAll.filter(p => !isAiHandleablePost(p));
+  } else if (filter === 'ai_ready') {
+    items = pendingAll.filter(p => isAiHandleablePost(p));
+  } else if (filter === 'needs_action') {
+    items = pendingAll;
   } else if (filter === 'ai_answered') {
-    items = CURRENT.posts.filter(p => p.bucket === 'qa' && p.status === 'ai_answered');
+    items = qasAll.filter(p => p.status === 'ai_answered');
   } else if (filter === 'qa_all') {
-    items = CURRENT.posts.filter(p => p.bucket === 'qa');
+    items = qasAll;
   } else {
     items = CURRENT.posts.filter(p => p.bucket !== 'qa' && p.bucket !== 'notice');
   }
@@ -4131,20 +4165,25 @@ function renderExplainCard(analysis, post = null) {
   const prov = analysis.policy_provenance || {};
   const provText = prov.policy_id ? `${prov.policy_id} · #${prov.policy_sha256_short || ''}` : '';
 
+  const topSummaryHeadline = isAuto
+    ? '공고·기존 답변에 근거가 있어 AI가 바로 답할 수 있습니다.'
+    : '운영진이 직접 판단해 답변해야 하는 문의입니다.';
+  const plainGateLabel = pmMeta ? String(pmMeta.title || '').replace(/^\d+단계\s*·\s*/, '') : '';
   card.className = `card explain-card ${accent}`;
   card.innerHTML = `
     <div class="row">
-      <strong style="font-size:12.5px;color:var(--ink);">핵심 판단 요약</strong>
+      <strong style="font-size:12.5px;color:var(--ink);">AI 판단 요약</strong>
       <div class="pills-row">${clarifBadge}${stateBadge}</div>
     </div>
-    <div style="font-size:12px;font-weight:700;color:${blocking ? 'var(--err)' : 'var(--ok)'};">${blocking ? '✕' : '✓'} ${esc(flowSummary.headline)}</div>
-    <div style="font-size:12px;color:var(--ink-2);">${primaryGate ? `<b>${esc(pmMeta.title)}:</b> ${esc(primaryGate.reason || '')}` : ''}</div>
+    <div style="font-size:12px;font-weight:700;color:${blocking ? 'var(--err)' : 'var(--ok)'};">${blocking ? '✕' : '✓'} ${esc(topSummaryHeadline)}</div>
+    <div style="font-size:12px;color:var(--ink-2);">${primaryGate ? `<b>${esc(plainGateLabel)}:</b> ${esc(primaryGate.reason || '')}` : ''}</div>
     <details class="fold-box" id="tdExplainDetails" style="margin-top:2px;">
       <summary>
-        <span>세부 판단 과정 보기 (1→5단계 · 단어/의미 점수 · 주제)</span>
+        <span>세부 AI 확인 근거 보기 (선택)</span>
         <span class="pills-row">${retBadge}</span>
       </summary>
       <div class="fold-body">
+        <div style="font-size:11.5px;color:var(--muted);">${esc(flowSummary.headline)}</div>
         <div class="gate-strip">${gatePills}</div>
         ${primaryGate?.counter_evidence ? `<div style="font-size:11.5px;color:var(--muted);">참고 확인: ${esc(primaryGate.counter_evidence)}</div>` : ''}
         ${chips.length ? `<div class="pills-row">${chips.join('')}</div>` : ''}
@@ -5656,7 +5695,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'onLintTypeChange', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'openTriageQueueMobile', 'selectTriagePost', 'onPatchSectionChange', 'toggleStorageFold', 'onTriageStorageChange', 'revertApprovalHistory', 'approveSelectedTriage', 'setPreflightCause', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'onLintTypeChange', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'setTriageFilter', 'openTriageQueueMobile', 'selectTriagePost', 'onPatchSectionChange', 'toggleStorageFold', 'onTriageStorageChange', 'revertApprovalHistory', 'approveSelectedTriage', 'setPreflightCause', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }
