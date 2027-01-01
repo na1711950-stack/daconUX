@@ -3226,7 +3226,15 @@ function hydrateHostView() {
 
 function isAiHandleablePost(p) {
   if (!p || p.bucket !== 'qa') return false;
-  if (typeof p.copilot?.ai_answer_eligible === 'boolean') return p.copilot.ai_answer_eligible;
+  const cop = p.copilot;
+  if (cop) {
+    const gates = cop.decision_gates || [];
+    const g5 = gates.find(g => g.gate_id === 'G5');
+    if (g5 && g5.status === 'fail') return false;
+    if (cop.blocking_gate) return false;
+    if (typeof cop.decision_state === 'string' && cop.decision_state !== 'auto_answer') return false;
+    return Boolean(cop.ai_answer_eligible);
+  }
   return p.route === 'A_B_공고기반_기답변';
 }
 
@@ -3658,12 +3666,16 @@ async function redraftSelectedWithAi() {
     });
     const analysis = await resp.json();
     const post = CURRENT.posts.find(x => x.id === pid);
-    if (post) post.copilot = analysis;
+    if (post) {
+      post.copilot = analysis;
+      if (analysis?.route) post.route = analysis.route;
+    }
     if (CURRENT?.id === cid && SELECTED_TRIAGE_ID === pid && post) {
       TRIAGE_DRAFT_DIRTY = false;
       TRIAGE_PATCH_DIRTY = false;
       TRIAGE_STORAGE_DIRTY = false;
       applyTriageAnalysisToUI(post, analysis, { overwriteDraft: true, overwritePatch: true });
+      syncTriageQueueWithPost(post);
     }
     const meta = analysis.ai_draft_meta || {};
     showToast(meta.used_llm ? `운영 AI 초안 생성 완료 (${meta.model}, ${meta.latency_ms}ms)` : '공고 근거 기반 초안이 갱신되었습니다.');
@@ -3825,6 +3837,17 @@ async function selectTriagePost(pid, userInitiated = false) {
   }
 }
 
+function syncTriageQueueWithPost(post) {
+  if (!post || !CURRENT) return;
+  renderHostSummaryBadges();
+  const sel = document.getElementById('triageFilter');
+  if (sel) {
+    if (sel.value === 'needs_human' && isAiHandleablePost(post)) sel.value = 'ai_ready';
+    else if (sel.value === 'ai_ready' && !isAiHandleablePost(post)) sel.value = 'needs_human';
+  }
+  renderTriageList();
+}
+
 async function runAutoHostTriageAssist(cid, pid, version) {
   const aiMetaEl = document.getElementById('tdAiDraftMeta');
   const btn = document.getElementById('btnAiRedraft');
@@ -3842,12 +3865,16 @@ async function runAutoHostTriageAssist(cid, pid, version) {
     const aiAnalysis = await resp.json();
     if (version !== triageVersion || cid !== CURRENT?.id || SELECTED_TRIAGE_ID !== pid) return;
     const post = CURRENT.posts.find(x => x.id === pid);
-    if (post) post.copilot = aiAnalysis;
+    if (post) {
+      post.copilot = aiAnalysis;
+      if (aiAnalysis?.route) post.route = aiAnalysis.route;
+    }
     applyTriageAnalysisToUI(post || { id: pid, bucket: 'qa', title: '', slots: null }, aiAnalysis, {
       overwriteDraft: !TRIAGE_DRAFT_DIRTY,
       overwritePatch: !TRIAGE_PATCH_DIRTY,
       overwriteStorage: !TRIAGE_STORAGE_DIRTY,
     });
+    if (post) syncTriageQueueWithPost(post);
   } catch {
     if (version === triageVersion && aiMetaEl) {
       aiMetaEl.className = 'badge b-muted';
@@ -3863,6 +3890,10 @@ function applyTriageAnalysisToUI(p, analysis, opts = {}) {
   const overwritePatch = opts.overwritePatch !== false;
   const overwriteStorage = opts.overwriteStorage !== false;
 
+  const badgeEl = document.getElementById('tdRouteBadge');
+  if (badgeEl && (analysis?.route || p?.route)) {
+    badgeEl.outerHTML = `<span id="tdRouteBadge">${routeBadgeHtml(analysis?.route || p.route)}</span>`;
+  }
   renderExplainCard(analysis, p);
 
   const evBox = document.getElementById('tdEvidenceBox');
