@@ -3727,6 +3727,8 @@ async function selectTriagePost(pid, userInitiated = false) {
   TRIAGE_DRAFT_DIRTY = false;
   TRIAGE_PATCH_DIRTY = false;
   TRIAGE_STORAGE_DIRTY = false;
+  const gChkReset = document.getElementById('chkConfirmGlobalScope');
+  if (gChkReset) gChkReset.checked = false;
   if (userInitiated) {
     document.getElementById('host-triage')?.classList.add('mobile-detail-open');
   }
