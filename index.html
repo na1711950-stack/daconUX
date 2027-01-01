@@ -1322,37 +1322,51 @@
 
         <!-- Secondary Actions: Where to save & announcement addition -->
         <div id="tdReplyArea" class="reply-box hidden" style="margin-top:0;">
-          <div id="triageStorageRadioGroup" style="display:flex;flex-direction:column;gap:6px;" role="radiogroup" aria-label="답변 후 처리 방식">
-            <div class="row">
-              <strong style="font-size:13px;color:var(--ink);">답변 후 저장 위치 결정</strong>
-              <span class="badge b-info" id="triageStorageAiBadge">AI 추천</span>
+          <div id="triageStorageSelectedBar" class="row" style="padding:8px 10px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);gap:8px;">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span style="font-size:11px;font-weight:700;color:var(--muted);">답변 후 저장 위치</span>
+              <strong id="triageStorageSummaryText" style="font-size:12.5px;color:var(--ink);">② FAQ·AI 검색에만 저장 (원공고 유지)</strong>
             </div>
-            <div id="triageStorageReason" class="card l-info" style="padding:8px 10px;font-size:12px;color:var(--ink-2);"></div>
-
-            <label class="card" data-storage-card="announcement_and_faq" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
-              <input type="radio" name="triageStorageTarget" id="storageTargetAnnouncement" value="announcement_and_faq" onchange="onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
-              <div style="flex:1;">
-                <div class="row"><strong style="font-size:12.5px;">① 공고 본문에 추가 + FAQ·AI 검색 저장</strong><span class="badge b-err">공통 규칙</span></div>
-                <div style="font-size:11.5px;color:var(--muted);">참가자가 공고만 AI에 물어도 놓치지 않도록 관련 섹션에 자연스러운 규칙 문장을 추가합니다.</div>
-              </div>
-            </label>
-
-            <label class="card" data-storage-card="faq" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
-              <input type="radio" name="triageStorageTarget" id="storageTargetFaq" value="faq" onchange="onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
-              <div style="flex:1;">
-                <div class="row"><strong style="font-size:12.5px;">② FAQ·AI 검색에만 저장 (원공고 유지)</strong><span class="badge b-warn">특수 사례</span></div>
-                <div style="font-size:11.5px;color:var(--muted);">원공고가 길어지지 않게 두고, 비슷한 질문이 다시 들어오면 저장된 답변으로 안내합니다.</div>
-              </div>
-            </label>
-
-            <label class="card" data-storage-card="none" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
-              <input type="radio" name="triageStorageTarget" id="storageTargetNone" value="none" onchange="onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
-              <div style="flex:1;">
-                <div class="row"><strong style="font-size:12.5px;">③ 이번 문의만 답변 (저장 안 함)</strong><span class="badge b-muted">1회성 조치</span></div>
-                <div style="font-size:11.5px;color:var(--muted);">특정 팀·계정·제출 오류 확인 등 1회성 처리이므로 공고와 FAQ 모두 올리지 않습니다.</div>
-              </div>
-            </label>
+            <div class="pills-row">
+              <span class="badge b-info" id="triageStorageAiBadge">AI 추천</span>
+              <button type="button" class="btn btn-sm" id="btnToggleStorageFold" onclick="toggleStorageFold()">변경</button>
+            </div>
           </div>
+
+          <details class="fold-box" id="triageStorageFold">
+            <summary>
+              <span>다른 저장 방식 선택 (① 공고+FAQ · ② FAQ만 · ③ 1회성)</span>
+            </summary>
+            <div class="fold-body">
+              <div id="triageStorageRadioGroup" style="display:flex;flex-direction:column;gap:6px;" role="radiogroup" aria-label="답변 후 처리 방식">
+                <div id="triageStorageReason" class="card l-info" style="padding:8px 10px;font-size:12px;color:var(--ink-2);"></div>
+
+                <label class="card" data-storage-card="announcement_and_faq" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
+                  <input type="radio" name="triageStorageTarget" id="storageTargetAnnouncement" value="announcement_and_faq" onchange="TRIAGE_STORAGE_DIRTY = true; onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
+                  <div style="flex:1;">
+                    <div class="row"><strong style="font-size:12.5px;">① 공고 본문에 추가 + FAQ·AI 검색 저장</strong><span class="badge b-err">공통 규칙</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);">참가자가 공고만 AI에 물어도 놓치지 않도록 관련 섹션에 자연스러운 규칙 문장을 추가합니다.</div>
+                  </div>
+                </label>
+
+                <label class="card" data-storage-card="faq" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
+                  <input type="radio" name="triageStorageTarget" id="storageTargetFaq" value="faq" onchange="TRIAGE_STORAGE_DIRTY = true; onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
+                  <div style="flex:1;">
+                    <div class="row"><strong style="font-size:12.5px;">② FAQ·AI 검색에만 저장 (원공고 유지)</strong><span class="badge b-warn">특수 사례</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);">원공고가 길어지지 않게 두고, 비슷한 질문이 다시 들어오면 저장된 답변으로 안내합니다.</div>
+                  </div>
+                </label>
+
+                <label class="card" data-storage-card="none" style="padding:9px 11px;flex-direction:row;align-items:flex-start;gap:8px;cursor:pointer;">
+                  <input type="radio" name="triageStorageTarget" id="storageTargetNone" value="none" onchange="TRIAGE_STORAGE_DIRTY = true; onTriageStorageChange(this.value)" style="width:16px;height:16px;min-height:auto;margin-top:2px;" />
+                  <div style="flex:1;">
+                    <div class="row"><strong style="font-size:12.5px;">③ 이번 문의만 답변 (저장 안 함)</strong><span class="badge b-muted">1회성 조치</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);">특정 팀·계정·제출 오류 확인 등 1회성 처리이므로 공고와 FAQ 모두 올리지 않습니다.</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </details>
 
           <div id="tdPatchBox" class="hidden" style="display:flex;flex-direction:column;gap:6px;background:var(--surface-2);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--border);">
             <div class="row">
@@ -1368,18 +1382,31 @@
             <div class="diff-box" style="margin:0;">
               <div class="diff-del" id="tdPatchOld"></div>
             </div>
-            <textarea id="tdPatchInput" aria-label="공고 추가 문구" rows="2" oninput="TRIAGE_PATCH_DIRTY = true" style="width:100%;font-size:12.5px;background:#fff;"></textarea>
+            <textarea id="tdPatchInput" aria-label="공고 추가 문구" rows="2" oninput="TRIAGE_PATCH_DIRTY = true; renderTriageImpactPreview(document.querySelector('input[name=&quot;triageStorageTarget&quot;]:checked')?.value || 'faq')" style="width:100%;font-size:12.5px;background:#fff;"></textarea>
           </div>
+
+          <div id="tdImpactPreviewBox" class="card l-info" style="padding:9px 11px;gap:6px;"></div>
 
           <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2);">
             <input type="checkbox" id="chkMailHandoff" style="width:15px;height:15px;min-height:auto;" />
             메일 개별 회신 시 <b>익명 요약 FAQ</b> 함께 남기기
           </label>
 
-          <button class="btn btn-primary" style="width:100%;" onclick="approveSelectedTriage()">답변 등록하기</button>
+          <button class="btn btn-primary" id="btnApproveTriage" style="width:100%;" onclick="approveSelectedTriage()">답변 등록하기</button>
         </div>
 
         <div id="tdEvidenceBox"></div>
+
+        <!-- Approval History & Per-Edit Rollback -->
+        <details class="fold-box" id="hostApprovalHistoryBox">
+          <summary>
+            <span>공고·FAQ 반영 이력 &amp; 되돌리기(복원)</span>
+            <span class="pills-row" id="approvalHistoryBadges"></span>
+          </summary>
+          <div class="fold-body" id="approvalHistoryBody">
+            <div style="font-size:12px;color:var(--muted);">아직 이 대회에서 승인 반영된 규칙·FAQ 변경 이력이 없습니다.</div>
+          </div>
+        </details>
 
         <!-- Living Context DB Evolution Card (HITL Approval -> RuleGap to ExplicitRule -> Cross-Comp Tacit Promotion) -->
         <details class="fold-box" id="hostContextDbCard">
@@ -2050,6 +2077,14 @@
           <input id="pfTitle" aria-label="질문 제목" placeholder="예: Private 점수 확인 여부, 사전학습 weight 허용 범위..." oninput="schedulePreflight()" />
         </label>
 
+        <div id="pfEdgeHelper" class="card l-warn hidden" style="padding:8px 10px;font-size:12px;color:var(--ink-2);">
+          <div><strong>적용 여부 확인 모드</strong>: 기존 답변과 <b>내 상황(예: 특정 외부 API, 프리랜서·유급 인턴 등)이 어떤 점에서 다른지</b> 1줄만 덧붙여 주세요. 운영진에게 [기존 답변 확인 후 예외 문의]로 전달됩니다.</div>
+        </div>
+
+        <div id="pfResolvedBanner" class="card l-ok hidden" style="padding:8px 10px;font-size:12px;color:var(--ink-2);">
+          <div><strong>해결 완료!</strong> 찾으시던 공고·FAQ로 바로 확인되어 질문을 등록하지 않았습니다.</div>
+        </div>
+
         <label style="display:flex;flex-direction:column;gap:5px;">
           <span class="spec-lbl">상세 내용</span>
           <textarea id="pfBody" aria-label="질문 상세 내용" rows="4" placeholder="궁금한 상황이나 오류 내용을 구체적으로 입력해 주세요." oninput="schedulePreflight()"></textarea>
@@ -2066,6 +2101,14 @@
           <h2 class="panel-title">혹시 이 내용인가요? (관련 공고 · 기존 답변)</h2>
         </div>
         <div id="pfExplainHint" class="hidden" style="font-size:11.5px;color:var(--ink-2);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:var(--radius-sm);background:var(--surface-2);border:1px solid var(--border);"></div>
+        <div id="pfCauseBox" class="card l-info hidden" style="padding:9px 11px;gap:6px;">
+          <div style="font-size:12px;font-weight:700;color:var(--ink);">이미 비슷한 답변이 보입니다. 현재 어떤 상황인가요?</div>
+          <div class="pills-row" style="gap:6px;">
+            <button type="button" id="btnCauseResolved" class="btn btn-sm" onclick="setPreflightCause('resolved')">찾던 답이에요 (질문 취소)</button>
+            <button type="button" id="btnCauseUncertain" class="btn btn-sm" onclick="setPreflightCause('applicability_uncertain')">내 상황에 적용되는지 헷갈려요</button>
+            <button type="button" id="btnCauseMissing" class="btn btn-sm" onclick="setPreflightCause('missing_info')">찾는 기준이 아예 없어요</button>
+          </div>
+        </div>
         <div id="pfMatchList" class="scroll-list"></div>
       </div>
     </div>
@@ -2160,6 +2203,7 @@ let submittingQuestion = false;
 let AGENT_STATUS = null;
 let HOST_AUDIT_DATA = null;
 let LAST_AGENT_RESULT = null;
+let PF_CAUSE = null;
 let pollTimer = null;
 const SEEN_NOTIF_IDS = new Set();
 
@@ -3083,6 +3127,7 @@ async function loadCompetition(cid) {
   SELECTED_TRIAGE_ID = null;
   HOST_AUDIT_DATA = null;
   LAST_AGENT_RESULT = null;
+  PF_CAUSE = null;
   clearInterval(pollTimer);
   document.getElementById('hostAuditBox').classList.add('hidden');
   document.getElementById('hostAuditBox').innerHTML = '';
@@ -3173,6 +3218,7 @@ function hydrateHostView() {
   renderTriageList();
   hydrateCompBotSettings();
   refreshContextDbPanel();
+  renderApprovalHistoryPanel();
 }
 
 function renderHostSummaryBadges() {
@@ -3571,6 +3617,7 @@ async function runBatchAiTriage() {
 
 let TRIAGE_DRAFT_DIRTY = false;
 let TRIAGE_PATCH_DIRTY = false;
+let TRIAGE_STORAGE_DIRTY = false;
 
 async function redraftSelectedWithAi() {
   if (!CURRENT || !SELECTED_TRIAGE_ID) return;
@@ -3596,6 +3643,7 @@ async function redraftSelectedWithAi() {
     if (CURRENT?.id === cid && SELECTED_TRIAGE_ID === pid && post) {
       TRIAGE_DRAFT_DIRTY = false;
       TRIAGE_PATCH_DIRTY = false;
+      TRIAGE_STORAGE_DIRTY = false;
       applyTriageAnalysisToUI(post, analysis, { overwriteDraft: true, overwritePatch: true });
     }
     const meta = analysis.ai_draft_meta || {};
@@ -3657,7 +3705,7 @@ function renderTriageList() {
         : (p.status === 'peer_only' ? '<span class="badge b-warn">참가자댓글만</span>' : '<span class="badge b-err">미답변</span>'));
     return `
       <button type="button" class="card clickable ${cls}" data-post-id="${esc(p.id)}" aria-pressed="${p.id === SELECTED_TRIAGE_ID}" onclick="selectTriagePost(this.dataset.postId, true)">
-        <div class="row">${p.bucket === 'qa' ? routeBadgeHtml(p.route) : `<span class="badge b-muted">${esc(p.bucket)}</span>`} <span class="pills-row">${isSlaPriority ? '<span class="badge b-err">SLA 우선</span>' : ''}${st}</span></div>
+        <div class="row">${p.bucket === 'qa' ? routeBadgeHtml(p.route) : `<span class="badge b-muted">${esc(p.bucket)}</span>`} <span class="pills-row">${p.clarification_type === 'applicability_uncertain' ? '<span class="badge b-warn">적용 여부 문의</span>' : ''}${isSlaPriority ? '<span class="badge b-err">SLA 우선</span>' : ''}${st}</span></div>
         <strong style="font-size:13px;">${esc(p.title)}</strong>
         <div style="font-size:11.5px;color:var(--muted);">${esc(p.author)} · ${esc(p.created_at)}</div>
       </button>
@@ -3678,6 +3726,7 @@ async function selectTriagePost(pid, userInitiated = false) {
   SELECTED_TRIAGE_ID = pid;
   TRIAGE_DRAFT_DIRTY = false;
   TRIAGE_PATCH_DIRTY = false;
+  TRIAGE_STORAGE_DIRTY = false;
   if (userInitiated) {
     document.getElementById('host-triage')?.classList.add('mobile-detail-open');
   }
@@ -3761,6 +3810,7 @@ async function runAutoHostTriageAssist(cid, pid, version) {
     applyTriageAnalysisToUI(post || { id: pid, bucket: 'qa', title: '', slots: null }, aiAnalysis, {
       overwriteDraft: !TRIAGE_DRAFT_DIRTY,
       overwritePatch: !TRIAGE_PATCH_DIRTY,
+      overwriteStorage: !TRIAGE_STORAGE_DIRTY,
     });
   } catch {
     if (version === triageVersion && aiMetaEl) {
@@ -3775,8 +3825,9 @@ async function runAutoHostTriageAssist(cid, pid, version) {
 function applyTriageAnalysisToUI(p, analysis, opts = {}) {
   const overwriteDraft = opts.overwriteDraft !== false;
   const overwritePatch = opts.overwritePatch !== false;
+  const overwriteStorage = opts.overwriteStorage !== false;
 
-  renderExplainCard(analysis);
+  renderExplainCard(analysis, p);
 
   const evBox = document.getElementById('tdEvidenceBox');
   let evSections = [];
@@ -3865,14 +3916,16 @@ function applyTriageAnalysisToUI(p, analysis, opts = {}) {
       document.getElementById('tdPatchInput').value = addition;
     }
 
-    const radioMap = {
-      announcement_and_faq: 'storageTargetAnnouncement',
-      faq: 'storageTargetFaq',
-      none: 'storageTargetNone',
-    };
-    const rEl = document.getElementById(radioMap[target] || 'storageTargetFaq');
-    if (rEl) rEl.checked = true;
-    onTriageStorageChange(target);
+    if (overwriteStorage) {
+      const radioMap = {
+        announcement_and_faq: 'storageTargetAnnouncement',
+        faq: 'storageTargetFaq',
+        none: 'storageTargetNone',
+      };
+      const rEl = document.getElementById(radioMap[target] || 'storageTargetFaq');
+      if (rEl) rEl.checked = true;
+      onTriageStorageChange(target);
+    }
   } else {
     draftWrap.classList.add('hidden');
     area.classList.add('hidden');
@@ -3884,6 +3937,72 @@ function onPatchSectionChange(secKey) {
   const txt = String(CURRENT?.sections?.[secKey] || '').trim();
   const preview = txt ? (txt.length > 150 ? '…' + txt.slice(-150) : txt) : '(해당 섹션이 현재 비어 있습니다)';
   document.getElementById('tdPatchOld').textContent = `기존 문단 끝: ${preview}`;
+  const chosenTarget = document.querySelector('input[name="triageStorageTarget"]:checked')?.value || 'faq';
+  renderTriageImpactPreview(chosenTarget);
+}
+
+function toggleStorageFold() {
+  const fold = document.getElementById('triageStorageFold');
+  if (fold) fold.open = !fold.open;
+}
+
+function renderTriageImpactPreview(target) {
+  const box = document.getElementById('tdImpactPreviewBox');
+  if (!box) return;
+  const secLabels = {
+    description: '대회 개요',
+    rules: '대회 규칙',
+    evaluationCriteria: '평가 기준',
+    schedule: '일정',
+    dataDescription: '데이터 안내',
+  };
+  const secKey = document.getElementById('tdPatchSection')?.value || 'rules';
+  const secLabel = secLabels[secKey] || secKey;
+  const patchRaw = (document.getElementById('tdPatchInput')?.value || '').trim();
+  const patchSnippet = patchRaw ? (patchRaw.length > 72 ? patchRaw.slice(0, 72) + '…' : patchRaw) : '(추가 문구 미입력)';
+  const prevChecked = Boolean(document.getElementById('chkConfirmGlobalScope')?.checked);
+
+  if (target === 'announcement_and_faq') {
+    box.className = 'card l-err';
+    box.innerHTML = `
+      <div class="row">
+        <strong style="font-size:12px;color:var(--err);">승인 전 영향 범위 미리보기 (전체 규칙 변경)</strong>
+        <span class="badge b-err">4곳 동시 반영 · 복원 가능</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:2px;">
+        <span>✓ 질문 스레드: <b>운영진 공식 확정</b> 답변 등록</span>
+        <span>✓ 대회 상단: <b>실시간 FAQ</b> 공개</span>
+        <span>✓ 공고 본문 <b>[${esc(secLabel)}]</b> 섹션 추가: "${esc(patchSnippet)}"</span>
+        <span>✓ 외부 AI 문서: <b>llms.md · CONTEST_RULES.md</b> 즉시 갱신</span>
+      </div>
+      <label style="display:flex;align-items:flex-start;gap:7px;font-size:11.5px;color:var(--ink);padding-top:4px;border-top:1px dashed rgba(220,38,38,0.25);cursor:pointer;">
+        <input type="checkbox" id="chkConfirmGlobalScope" ${prevChecked ? 'checked' : ''} style="width:15px;height:15px;min-height:auto;margin-top:2px;" />
+        <span><b>예외 오염 방지 확인:</b> 특정 팀·개인 예외가 아닌 <b>모든 참가자 공통 규칙</b>임을 확인했습니다.</span>
+      </label>
+    `;
+  } else if (target === 'faq') {
+    box.className = 'card l-warn';
+    box.innerHTML = `
+      <div class="row">
+        <strong style="font-size:12px;color:var(--warn);">승인 전 영향 범위 미리보기</strong>
+        <span class="badge b-warn">공고 원문 유지</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--ink-2);">
+        ✓ 질문 스레드 답변 + 상단 <b>FAQ·AI 검색</b>에만 저장됩니다. <b>공고 본문 규칙은 바뀌지 않습니다.</b>
+      </div>
+    `;
+  } else {
+    box.className = 'card l-info';
+    box.innerHTML = `
+      <div class="row">
+        <strong style="font-size:12px;color:var(--primary);">승인 전 영향 범위 미리보기</strong>
+        <span class="badge b-muted">1회성 개별 답변</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--ink-2);">
+        ✓ 이 질문 스레드에만 개별 답변이 등록됩니다. <b>전체 공고·FAQ·AI 검색에는 전혀 반영되지 않습니다.</b>
+      </div>
+    `;
+  }
 }
 
 function onTriageStorageChange(target) {
@@ -3895,10 +4014,22 @@ function onTriageStorageChange(target) {
     badge.textContent = target === aiRec ? 'AI 추천' : '직접 변경';
     badge.className = 'badge ' + (target === aiRec ? 'b-info' : 'b-warn');
   }
+  const summaryMap = {
+    announcement_and_faq: '① 공고 본문에 추가 + FAQ·AI 검색 저장 (공통 규칙)',
+    faq: '② FAQ·AI 검색에만 저장 (원공고 유지)',
+    none: '③ 이번 문의만 답변 (저장 안 함 · 1회성)',
+  };
+  const sumEl = document.getElementById('triageStorageSummaryText');
+  if (sumEl) sumEl.textContent = summaryMap[target] || summaryMap.faq;
+  const foldEl = document.getElementById('triageStorageFold');
+  if (foldEl && target === 'announcement_and_faq') {
+    foldEl.open = true;
+  }
   document.querySelectorAll('#triageStorageRadioGroup [data-storage-card]').forEach(el => {
     const active = el.getAttribute('data-storage-card') === target;
     el.classList.toggle('selected', active);
   });
+  renderTriageImpactPreview(target);
 }
 
 function renderTriageListSelectionOnly(pid) {
@@ -3917,7 +4048,7 @@ function formatRetrievalModeLabel(mode) {
   return '어휘 검색(TF-IDF)';
 }
 
-function renderExplainCard(analysis) {
+function renderExplainCard(analysis, post = null) {
   const card = document.getElementById('tdExplainCard');
   if (!card) return;
   if (!analysis || !analysis.decision_gates) {
@@ -3934,6 +4065,9 @@ function renderExplainCard(analysis) {
     : (state === 'urgent_block'
       ? '<span class="badge b-err">긴급 차단 · 운영진 필수</span>'
       : '<span class="badge b-warn">운영진 검토 필요</span>');
+  const clarifBadge = post?.clarification_type === 'applicability_uncertain'
+    ? '<span class="badge b-warn">적용 여부 문의 (기답변 확인함)</span>'
+    : '';
 
   const retMode = analysis.retrieval_mode || 'lexical_tfidf';
   const isHybrid = String(retMode).startsWith('hybrid_');
@@ -3998,19 +4132,80 @@ function renderExplainCard(analysis) {
   card.className = `card explain-card ${accent}`;
   card.innerHTML = `
     <div class="row">
-      <strong style="font-size:12.5px;color:var(--ink);">AI가 거른 순서와 걸러진 이유 (1→5단계)</strong>
-      <div class="pills-row">${retBadge}${stateBadge}</div>
+      <strong style="font-size:12.5px;color:var(--ink);">핵심 판단 요약</strong>
+      <div class="pills-row">${clarifBadge}${stateBadge}</div>
     </div>
     <div style="font-size:12px;font-weight:700;color:${blocking ? 'var(--err)' : 'var(--ok)'};">${blocking ? '✕' : '✓'} ${esc(flowSummary.headline)}</div>
-    <div class="gate-strip">${gatePills}</div>
-    ${reasonLine ? `<div class="explain-reason">${reasonLine}</div>` : ''}
-    ${chips.length ? `<div class="pills-row">${chips.join('')}</div>` : ''}
-    ${tacitLine}
-    <div class="explain-meta">
-      <span>${scoreHints.length ? esc(scoreHints.join(' · ')) : '일치 근거 없음'}</span>
-      <span>${esc(provText)}${primaryGate?.evidence_id ? ' · ' + esc(primaryGate.evidence_id) : ''}</span>
-    </div>
+    <div style="font-size:12px;color:var(--ink-2);">${primaryGate ? `<b>${esc(pmMeta.title)}:</b> ${esc(primaryGate.reason || '')}` : ''}</div>
+    <details class="fold-box" id="tdExplainDetails" style="margin-top:2px;">
+      <summary>
+        <span>세부 판단 과정 보기 (1→5단계 · 단어/의미 점수 · 주제)</span>
+        <span class="pills-row">${retBadge}</span>
+      </summary>
+      <div class="fold-body">
+        <div class="gate-strip">${gatePills}</div>
+        ${primaryGate?.counter_evidence ? `<div style="font-size:11.5px;color:var(--muted);">참고 확인: ${esc(primaryGate.counter_evidence)}</div>` : ''}
+        ${chips.length ? `<div class="pills-row">${chips.join('')}</div>` : ''}
+        ${tacitLine}
+        <div class="explain-meta">
+          <span>${scoreHints.length ? esc(scoreHints.join(' · ')) : '일치 근거 없음'}</span>
+          <span>${esc(provText)}${primaryGate?.evidence_id ? ' · ' + esc(primaryGate.evidence_id) : ''}</span>
+        </div>
+      </div>
+    </details>
   `;
+}
+
+function renderApprovalHistoryPanel() {
+  const badgesEl = document.getElementById('approvalHistoryBadges');
+  const bodyEl = document.getElementById('approvalHistoryBody');
+  if (!badgesEl || !bodyEl || !CURRENT) return;
+  const hist = CURRENT.approval_history || [];
+  const activeCount = hist.filter(h => !h.reverted && (h.apply_patch || h.sync_faq)).length;
+  badgesEl.innerHTML = hist.length
+    ? `<span class="badge ${activeCount ? 'b-info' : 'b-muted'}">반영 ${activeCount}건 · 전체 ${hist.length}건</span>`
+    : '<span class="badge b-muted">0건</span>';
+  if (!hist.length) {
+    bodyEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">아직 이 대회에서 승인 반영된 규칙·FAQ 변경 이력이 없습니다.</div>';
+    return;
+  }
+  const scopeLabels = {
+    announcement_and_faq: { text: '공고+FAQ 반영', cls: 'b-err' },
+    faq: { text: 'FAQ만 저장', cls: 'b-warn' },
+    none: { text: '1회성 답변', cls: 'b-muted' },
+  };
+  bodyEl.innerHTML = hist.map(h => {
+    const sc = scopeLabels[h.scope] || scopeLabels.none;
+    const canRevert = !h.reverted && (h.apply_patch || h.sync_faq);
+    return `
+      <div class="card" style="padding:8px 10px;gap:5px;background:var(--surface);">
+        <div class="row">
+          <div class="pills-row">
+            <span class="badge ${h.reverted ? 'b-muted' : sc.cls}">${esc(sc.text)}</span>
+            ${h.section_key ? `<span class="badge b-info">${esc(h.section_key)}</span>` : ''}
+            ${h.reverted ? `<span class="badge b-ok">복원 완료 (${esc(h.reverted_at || '')})</span>` : ''}
+          </div>
+          <span style="font-size:11px;color:var(--muted);">${esc(h.created_at || '')}</span>
+        </div>
+        <strong style="font-size:12px;">${esc(h.question_title || '')}</strong>
+        ${h.patch_addition ? `<div style="font-size:11.5px;color:var(--ink-2);background:var(--surface-2);padding:5px 7px;border-radius:4px;">+ ${esc(h.patch_addition)}</div>` : ''}
+        ${canRevert ? `<div class="row" style="justify-content:flex-end;"><button type="button" class="btn btn-sm" data-history-id="${esc(h.id)}" onclick="revertApprovalHistory(this.dataset.historyId)">이 반영 되돌리기(복원)</button></div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+async function revertApprovalHistory(historyId) {
+  if (!CURRENT || !historyId) return;
+  const resp = await apiFetch(
+    `/api/competitions/${encodeURIComponent(CURRENT.id)}/rule-updates/${encodeURIComponent(historyId)}/revert`,
+    { method: 'POST' }
+  );
+  CURRENT = await resp.json();
+  hydrateHostView();
+  hydrateUserView();
+  if (SELECTED_TRIAGE_ID) selectTriagePost(SELECTED_TRIAGE_ID);
+  showToast('선택한 공고·FAQ 반영을 승인 이전 상태로 되돌렸습니다.');
 }
 
 async function approveSelectedTriage() {
@@ -4021,6 +4216,16 @@ async function approveSelectedTriage() {
     return;
   }
   const chosenTarget = document.querySelector('input[name="triageStorageTarget"]:checked')?.value || 'faq';
+  if (chosenTarget === 'announcement_and_faq') {
+    const chkScope = document.getElementById('chkConfirmGlobalScope');
+    if (chkScope && !chkScope.checked) {
+      const foldEl = document.getElementById('triageStorageFold');
+      if (foldEl) foldEl.open = true;
+      showToast('전체 공고 반영 전 "예외 오염 방지 확인"에 체크하거나 ② FAQ·③ 개별 답변을 선택해 주세요.');
+      chkScope.focus();
+      return;
+    }
+  }
   const patchBox = document.getElementById('tdPatchBox');
   const patchText = document.getElementById('tdPatchInput').value.trim();
   const applyPatch = chosenTarget === 'announcement_and_faq' && !patchBox.classList.contains('hidden') && Boolean(patchText);
@@ -5123,13 +5328,19 @@ async function runPreflight() {
   const title = document.getElementById('pfTitle').value;
   const body = document.getElementById('pfBody').value;
   if (!title.trim() && !body.trim()) {
+    PF_CAUSE = null;
     document.getElementById('pfRouteBadge').textContent = '입력 대기';
     document.getElementById('pfMatchList').innerHTML = '<div class="card"><div style="color:var(--muted);font-size:12.5px;">제목이나 질문을 입력하면 공고 조항과 기답변을 즉시 찾아드립니다.</div></div>';
     const pfHint = document.getElementById('pfExplainHint');
     if (pfHint) { pfHint.innerHTML = ''; pfHint.classList.add('hidden'); }
+    document.getElementById('pfCauseBox')?.classList.add('hidden');
+    document.getElementById('pfEdgeHelper')?.classList.add('hidden');
     document.getElementById('pfSlotsBox').classList.add('hidden');
+    const subBtn = document.getElementById('submitQuestionBtn');
+    if (subBtn) subBtn.textContent = '질문 등록하기';
     return;
   }
+  document.getElementById('pfResolvedBanner')?.classList.add('hidden');
   const resp = await apiFetch('/api/competitions/' + encodeURIComponent(CURRENT.id) + '/preflight', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
@@ -5227,10 +5438,42 @@ async function runPreflight() {
       </div>
     `).join('');
   }
+  const hasHits = Boolean((res.intra_hits?.length || 0) + (res.ann_hits?.length || 0) + (res.cross_hits?.length || 0));
+  const causeBox = document.getElementById('pfCauseBox');
+  if (causeBox) causeBox.classList.toggle('hidden', !hasHits);
   if (!html) {
     html = '<div class="card l-warn"><strong>직접 일치 항목 없음</strong><div style="font-size:12.5px;">질문을 등록하시면 운영진 검토 큐로 전달됩니다.</div></div>';
   }
   document.getElementById('pfMatchList').innerHTML = html;
+}
+
+function setPreflightCause(cause) {
+  PF_CAUSE = cause === 'resolved' ? null : cause;
+  const edgeEl = document.getElementById('pfEdgeHelper');
+  const resolvedEl = document.getElementById('pfResolvedBanner');
+  const subBtn = document.getElementById('submitQuestionBtn');
+  document.getElementById('btnCauseUncertain')?.classList.toggle('btn-primary', PF_CAUSE === 'applicability_uncertain');
+  document.getElementById('btnCauseMissing')?.classList.toggle('btn-primary', PF_CAUSE === 'missing_info');
+  if (cause === 'resolved') {
+    document.getElementById('pfTitle').value = '';
+    document.getElementById('pfBody').value = '';
+    edgeEl?.classList.add('hidden');
+    if (resolvedEl) resolvedEl.classList.remove('hidden');
+    document.getElementById('pfCauseBox')?.classList.add('hidden');
+    document.getElementById('pfMatchList').innerHTML = '<div class="card l-ok"><div style="font-size:12.5px;color:var(--ink-2);">기존 안내로 해결되어 불필요한 질문 대기를 줄였습니다.</div></div>';
+    if (subBtn) subBtn.textContent = '질문 등록하기';
+    showToast('기존 답변으로 해결되어 질문을 등록하지 않았습니다.');
+    return;
+  }
+  resolvedEl?.classList.add('hidden');
+  if (PF_CAUSE === 'applicability_uncertain') {
+    edgeEl?.classList.remove('hidden');
+    if (subBtn) subBtn.textContent = '내 상황 적용 여부 질문 등록';
+    document.getElementById('pfBody')?.focus();
+  } else {
+    edgeEl?.classList.add('hidden');
+    if (subBtn) subBtn.textContent = '질문 등록하기';
+  }
 }
 
 async function submitUserQuestion() {
@@ -5270,9 +5513,15 @@ async function submitUserQuestion() {
         author: '참가자_테스트',
         slots,
         async_ai: true,
+        clarification_type: PF_CAUSE,
       }),
     });
     const data = await resp.json();
+    PF_CAUSE = null;
+    document.getElementById('pfEdgeHelper')?.classList.add('hidden');
+    document.getElementById('pfCauseBox')?.classList.add('hidden');
+    document.getElementById('btnCauseUncertain')?.classList.remove('btn-primary');
+    document.getElementById('btnCauseMissing')?.classList.remove('btn-primary');
     CURRENT = data.competition;
     SELECTED_TRIAGE_ID = data.submitted.post_id;
     hydrateHostView();
@@ -5405,7 +5654,7 @@ async function createNewCustomComp(event) {
   showToast('새 공고 초안이 등록되어 즉시 교차 검증되었습니다.');
 }
 
-['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'onLintTypeChange', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'openTriageQueueMobile', 'selectTriagePost', 'onPatchSectionChange', 'onTriageStorageChange', 'approveSelectedTriage', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
+['init', 'renderCompSelect', 'loadCompetition', 'resetCurrent', 'createNewCustomComp', 'runLiveLint', 'onLintTypeChange', 'runHostAiAudit', 'runBatchAiTriage', 'redraftSelectedWithAi', 'applyConflictChoice', 'applyCustomConflict', 'applyAiAuditFix', 'applyAllWarningsFix', 'applyLintFix', 'openTriageQueueMobile', 'selectTriagePost', 'onPatchSectionChange', 'toggleStorageFold', 'onTriageStorageChange', 'revertApprovalHistory', 'approveSelectedTriage', 'setPreflightCause', 'submitUserQuestion', 'saveAgentConfig', 'saveHostAgentPolicy', 'syncAutoAnswerToggle'].forEach(name => {
   const action = window[name];
   window[name] = async (...args) => {
     try { return await action(...args); }
